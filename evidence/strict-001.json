@@ -1,0 +1,31 @@
+{
+  "python": "3.12.3",
+  "implementation": "CPython",
+  "os": "Linux",
+  "arch": "x86_64",
+  "packages": {
+    "grpcio-tools": "1.86.1",
+    "grpcio": "1.86.1",
+    "protobuf": "7.37.1",
+    "jsonschema": "4.26.0",
+    "referencing": "0.37.0",
+    "attrs": "26.1.0",
+    "jsonschema-specifications": "2025.9.1",
+    "rpds-py": "2026.6.3",
+    "typing-extensions": "4.16.0"
+  },
+  "strict": true,
+  "doctor": false,
+  "checks": "NOT_RUN",
+  "warnings": [
+    "reference Python 3.12.16"
+  ],
+  "blockers": [
+    "reference versions required"
+  ],
+  "logs": [],
+  "release_approved": false,
+  "integrity": "PASS",
+  "protoc": "libprotoc 35.1",
+  "status": "BLOCKED"
+}

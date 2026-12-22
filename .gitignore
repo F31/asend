@@ -1,0 +1,6 @@
+/target/
+/.venv/
+/.workbuddy/
+/reference/
+/docs/*
+!/docs/adr/

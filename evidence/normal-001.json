@@ -1,0 +1,84 @@
+{
+  "python": "3.12.3",
+  "implementation": "CPython",
+  "os": "Linux",
+  "arch": "x86_64",
+  "packages": {
+    "grpcio-tools": "1.86.1",
+    "grpcio": "1.86.1",
+    "protobuf": "7.37.1",
+    "jsonschema": "4.26.0",
+    "referencing": "0.37.0",
+    "attrs": "26.1.0",
+    "jsonschema-specifications": "2025.9.1",
+    "rpds-py": "2026.6.3",
+    "typing-extensions": "4.16.0"
+  },
+  "strict": false,
+  "doctor": false,
+  "checks": "PASS",
+  "warnings": [
+    "reference Python 3.12.16"
+  ],
+  "blockers": [],
+  "logs": [
+    {
+      "script": "_checks.py",
+      "rc": 0,
+      "out": "PASS 1.1-r2: descriptor, 33 messages, 32 frames, 37 S / 46 PT references; wire 12, transfer 32, TTL 10, request 10, credit 5, score 4. No live transport.\nPASS: 20 decision replays, 6 scale boundaries, 4 inherited scores. No I/O to peers.\nPASS: 6 capacity rows, 6 boundaries, 6 fanout and release checks. In-memory model only.\nPASS: 8 compiler cases, 24 wire placements, 4 frame size checks. Sample content boundary at L=4096: 3992\nPASS: DOCX fields 128 capabilities 13, file frames 15, storage 12, metrics 16, PT31-46, checksums\nPASS: 5 volumes, 11 inherited file hashes, 12 operations, events, platforms, migration, 206 indexed definitions. No device tests.\nPASS: all five Markdown and DOCX table sets match\nPASS: 5 governance contracts, 16 delivery vectors, 9 congestion sequences, ST01-15 definitions only\nPASS: 5 transport tables, frame scope and memory, 14 stream-shape examples, 9 fallback examples. No sockets opened.\nPASS: AQ01-24 indexed, 6 branches, 9 reasons, decision schema enum. Live tests pending.\nPASS: 20 diagnostic samples accepted, 6 invalid projections rejected.\nPASS: 32 frame dispositions, 24 placement vectors, 7 stats checks, CH01-18 definitions only. No socket or ordering test.\nPASS: metrics, 7 candidate metrics, 20 RG definitions, 206 initial records, 0 live runs. Empty log held.\nPASS: 3 scenarios and 5 interaction types, D01 focus tables.\nPASS: 5 roles, 5 tool scopes, 6 evidence rows, 12 local model examples, 19 separate live definitions. No external interop runs.\nPASS: D01/D02/D03 reference assembly, experimental state and algorithm tables.\nPASS X97 25 candidate tables vs five DOCX volumes\nPASS X98 22 tables in five DOCX volumes\nPASS X99 29 tables in five DOCX volumes\nPASS X100 21 tables in five DOCX volumes\nPASS X101 24 tables in five DOCX volumes\n",
+      "err": ""
+    },
+    {
+      "script": "tools/semantic.py",
+      "rc": 0,
+      "out": "PASS: IO roles and key outcomes, 11 semantic mutations detected, isolated SQLite keys, fanout, null native references, duplicate and orphan rejection.\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model96.py",
+      "rc": 0,
+      "out": "PASS: 5 assembly plans, 511 coverage combinations, selected X96 paths and window examples, 17 negative cases rejected. 24 field definitions, no device runs.\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model97.py",
+      "rc": 0,
+      "out": "PASS X97 model: 640 clip combinations, 32 join combinations, SQLite CAS/epoch/audience/receipt guards, 3 capacity examples. 30 cases defined only.\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model98.py",
+      "rc": 0,
+      "out": "PASS X98: 512 decision combinations, 7 precommit cancellations, commit-first, 12 event orders, ledger constraints and counts. 30 field definitions only.\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model99.py",
+      "rc": 0,
+      "out": "PASS X99 definitions=40; heat, ranges, single-minute alerts, serialized leases, queue; synthetic t=1800s complete=660 active=60 expired=4280; field runs=0\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model100.py",
+      "rc": 0,
+      "out": "PASS X100 definitions=40, policy combinations=32, event orders=24, reminders=1960, reference cases=5. Field runs=0.\n",
+      "err": ""
+    },
+    {
+      "script": "tools/model101.py",
+      "rc": 0,
+      "out": "PASS X101 definitions=48, quorum sets 2/3/5, approvals, 720 cursor permutations, 32 grants, source and bandwidth examples. Field runs=0.\n",
+      "err": ""
+    },
+    {
+      "script": "contracts/negative.py",
+      "rc": 0,
+      "out": "DETECTED storage.yaml baseline storage\nDETECTED performance.yaml baseline performance\nDETECTED transfer.yaml missing event @timeout\nDETECTED frames.yaml 25\nDETECTED matrix.csv S01\nDETECTED asend.proto descriptor drift\nDETECTED capabilities.yaml sealed\nDETECTED errors.yaml error FINAL\nDETECTED capabilities.yaml cycle\nDETECTED requests.yaml response\nPASS 10 single faults\n",
+      "err": ""
+    }
+  ],
+  "release_approved": false,
+  "integrity": "PASS",
+  "protoc": "libprotoc 35.1",
+  "status": "PASS_WITH_WARNINGS"
+}
