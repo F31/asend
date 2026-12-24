@@ -539,3 +539,5 @@
 - 2026-12-24 R48：m1-console-telemetry 2.3b-local本地只读权限/离线负向测试。core新增MessageStore::open_read_only（SQLITE_OPEN_READ_ONLY+query_only，不建库/不迁移），console改用只读打开；新增read_only_store测试（缺失不建库、写入被拒绝、字节不变）与CLI console重复读取/字节不变断言；192全量/fmt/clippy/openspec126通过；远端遥测/账号权限撤权模型单列2.3b-permission NOT_RUN。证据evidence/m1-console-negative-local-001.md。
 
 - 2026-12-24 R49：Console只读诊断真实Windows实机验证。重建Windows CLI，attrib +R只读messages.db，Windows console退出0、输出脱敏counts、执行前后SHA-256相同；清理临时目录。仍无远端遥测/账号权限撤权模型与桌面/移动宿主证据。证据evidence/m1-console-windows-readonly-001.md。
+
+- 2026-12-24 R50：平台证据矩阵与门禁拆分。m1-desktop-prototype 2.4a汇总Windows CLI/Desktop、跨OS文件、101消息Chrome真实后端/CDP交互/AX/高DPI模拟、四视口与安全边界证据；2.4b Tauri/系统WebView/屏幕阅读器/OS高DPI/多平台保持NOT_RUN；m1-console-telemetry 2.4a本地只读Windows主机证据，2.4b宿主/策略/账号/远端遥测NOT_RUN。证据evidence/m1-desktop-prototype-platform-evidence-001.md。
