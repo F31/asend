@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 
 use crate::protocol::{
     decode_frame_with_limit, decode_message, encode_message, Envelope, Message, Receipt,
@@ -552,6 +552,14 @@ impl MessageStore {
              CREATE INDEX IF NOT EXISTS idx_deliveries_conversation
                  ON deliveries (conversation_id, created_ms, message_id);",
         )?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    pub fn open_read_only(path: &Path) -> Result<Self, StorageError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.execute_batch("PRAGMA busy_timeout=0; PRAGMA query_only=ON;")?;
         Ok(Self {
             conn: Mutex::new(conn),
         })

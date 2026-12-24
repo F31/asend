@@ -233,7 +233,7 @@ async fn run_console(data_dir: &Path) -> i32 {
         eprintln!("asend-console failed: db not found");
         return 1;
     }
-    let store = match MessageStore::open(&db) {
+    let store = match MessageStore::open_read_only(&db) {
         Ok(store) => store,
         Err(error) => {
             eprintln!("asend-console failed: {error}");

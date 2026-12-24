@@ -1586,6 +1586,16 @@ fn console_cli_shows_sanitized_snapshot_without_content() {
         "out={stdout:?}"
     );
     assert!(!stdout.contains("console-secret"));
+    let db_after = std::fs::read(dir.join("messages.db")).unwrap();
+    assert!(!db_after.is_empty());
+    let rerun = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .arg("console")
+        .arg("--data-dir")
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(rerun.status.success());
+    assert_eq!(std::fs::read(dir.join("messages.db")).unwrap(), db_after);
     let empty = dir.join("empty");
     std::fs::create_dir_all(&empty).unwrap();
     let missing = Command::new(env!("CARGO_BIN_EXE_asend-cli"))

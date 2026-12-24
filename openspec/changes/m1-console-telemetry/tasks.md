@@ -6,7 +6,8 @@
 - [x] 2.1 平台/框架/隐私/依赖评估（已完成 platform-review.md：本地只读CLI/JSON首选、无远控/默认上传、无新增依赖；真实宿主NOT_RUN）
 - [x] 2.2 最小界面或辅助流程原型（本地只读诊断 CLI console 辅助流程已落地 m1-console-cli，只读快照接口已抽核心 m1-core-snapshot；桌面/移动宿主 UI 未做）
 - [x] 2.3a 边界失败负向测试（console 缺失/损坏数据库不覆盖与参数退出2；由 m1-console-boundary 实施）
-- [ ] 2.3b 权限、撤权、离线/恢复负向测试（相关产品模型未实现）
+- [x] 2.3b-local 本地只读权限与离线/恢复负向测试：核心新增 MessageStore::open_read_only（SQLite READ_ONLY + query_only），console 改用只读打开；缺失库不创建、损坏库不覆盖、只读句柄写入被拒绝、数据库字节前后不变、重复读取结果稳定；证据 evidence/m1-console-negative-local-001.md
+- [ ] 2.3b-permission 远端遥测/用户权限/撤权/策略与账号模型负向测试（相关产品模型未实现，NOT_RUN）
 - [ ] 2.4 收集真实平台/模型证据；无结果/失败/NOT_RUN 保留原始分母
 
 ## 3. 放行（未开始）
