@@ -4744,7 +4744,31 @@ async fn runtime_start(
             return Err((400, "RUNTIME_LISTEN", error.to_string()));
         }
     };
-    let data_bind = data_bind.unwrap_or_else(|| SocketAddr::new(listen.ip(), 0));
+    let data_bind = match data_bind {
+        Some(addr) => {
+            if discover_listen.is_some() && addr.port() != local_addr.port().saturating_add(1) {
+                let _ = runtime.shutdown(SystemTime::now()).await;
+                return Err((
+                    400,
+                    "RUNTIME_LISTEN",
+                    "discover mode requires data port = control port + 1".to_string(),
+                ));
+            }
+            addr
+        }
+        None if discover_listen.is_some() => {
+            let Some(port) = local_addr.port().checked_add(1) else {
+                let _ = runtime.shutdown(SystemTime::now()).await;
+                return Err((
+                    400,
+                    "RUNTIME_LISTEN",
+                    "control port has no adjacent data port".to_string(),
+                ));
+            };
+            SocketAddr::new(local_addr.ip(), port)
+        }
+        None => SocketAddr::new(listen.ip(), 0),
+    };
     let data_listener = match TcpListener::bind(data_bind).await {
         Ok(listener) => listener,
         Err(error) => {

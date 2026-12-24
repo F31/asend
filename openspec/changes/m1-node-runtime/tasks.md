@@ -9,7 +9,7 @@
 - [x] 2.2b1 配对码最小流程与业务接入（CLI pair 交换 PairCode 持久化 pending；node 无 --trust 加载 pending 接受并 AGREE 后激活；send 成功；图形/取消/多连接窗口未做）
 - [x] 2.2b2a 无头/桌面共用核心会话处理（handle_message 处理 Ping/Pong/Envelope/拒绝/回执；CLI 切为调用核心）
 - [x] 2.2b2b-cli-file CLI 文件业务命令：新增 send-file/receive-file 子命令，复用核心 TLS 业务连接、FileManifest/FileManager 与 send_file_transfer/receive_file_transfer（C 协调 + D 数据通道），单文件清单、显式信任端点、接收端 output 保存与最终摘要证据；双进程回环真实 TLS/data 传输测试通过；Windows 实机发送↔WSL 接收真实 OS 文件传输通过（localhost forwarding，20,000字节一致），Windows 桌面新壳静态加载通过；第二台物理机/Windows 接收端/断点续传回归未测
-- [x] 2.2b2b1d 桌面运行时发现响应器：runtime/start 可选 discover_listen，启动 UDP DiscoveryResponder 公布控制端口/别名 asend-desktop；桌面 UI 可配置；快照测试验证 Probe/Response 与负向保持通过；见 evidence/m1-runtime-discover-responder-001.md
+- [x] 2.2b2b1d 桌面运行时发现响应器：runtime/start 可选 discover_listen，启动 UDP DiscoveryResponder 公布控制端口/别名 asend-desktop；发现模式自动绑定控制端口+1 数据端口（显式不匹配拒绝）；桌面 UI 可配置；快照测试验证 Probe/Response 与负向；见 evidence/m1-runtime-discover-responder-001.md
 - [x] 2.2b2b1c 桌面附近设备扫描：核心 browse_once 多候选探测；POST /api/v1/nearby/scan 受令牌/Origin 保护返回 address/alias/instance 且不自动信任；桌面附近设备面板可扫描/展示；回环快照测试通过；见 evidence/m1-nearby-desktop-scan-001.md
 - [x] 2.2b2b1b CLI 文件 UDP 发现：receive-file --discover 响应 Probe，discover --addr 列出附近接收端（alias/instance/addr），send-file --discover 自动选择唯一接收端（控制端口+1 数据端口），无/多响应明确失败并列出多候选且发现不自动信任；回环测试与负向通过；见 evidence/m1-nearby-udp-discover-001.md
 - [x] 2.2b2b1a CLI 记住已信任设备：成功显式指纹传输后持久化 Active 绑定，后续 `--trust DOMAIN:PEER` 或省略 `--trust`（唯一绑定时）复用，缺省/多端点/未绑定失败；见 evidence/m1-remembered-trust-cli-001.md

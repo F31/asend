@@ -2041,13 +2041,43 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     assert!(stopped_value["listen_addr"].is_null());
     let stopped_again = post("/api/v1/runtime/stop", "{}");
     assert!(stopped_again.starts_with("HTTP/1.1 200 OK"));
+    let mut consecutive = None;
+    for _ in 0..200 {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = first.local_addr().unwrap().port();
+        if port == u16::MAX {
+            continue;
+        }
+        if let Ok(second) = std::net::TcpListener::bind(("127.0.0.1", port + 1)) {
+            drop(second);
+            drop(first);
+            consecutive = Some(port);
+            break;
+        }
+    }
+    let control_port = consecutive.expect("consecutive ports");
     let disc_socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let disc_addr = disc_socket.local_addr().unwrap();
     drop(disc_socket);
+    let mismatched_data = post(
+        "/api/v1/runtime/start",
+        &serde_json::json!({
+            "listen": format!("127.0.0.1:{control_port}"),
+            "data_listen": format!("127.0.0.1:{}", control_port + 2),
+            "discover_listen": disc_addr.to_string(),
+            "domain": "aa".repeat(16), "peer": "bb".repeat(16)
+        })
+        .to_string(),
+    );
+    assert!(
+        mismatched_data.starts_with("HTTP/1.1 400"),
+        "mismatched={mismatched_data}"
+    );
+    assert!(mismatched_data.contains("RUNTIME_LISTEN"));
     let explicit_data_start = post(
         "/api/v1/runtime/start",
         &serde_json::json!({
-            "listen": "127.0.0.1:0", "data_listen": "127.0.0.1:0",
+            "listen": format!("127.0.0.1:{control_port}"),
             "discover_listen": disc_addr.to_string(),
             "domain": "aa".repeat(16), "peer": "bb".repeat(16)
         })
@@ -2060,15 +2090,10 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     let (_, explicit_body) = explicit_data_start.split_once("\r\n\r\n").unwrap();
     let explicit_value: serde_json::Value = serde_json::from_str(explicit_body).unwrap();
     let explicit_data = explicit_value["data_listen_addr"].as_str().unwrap();
-    assert!(explicit_data.starts_with("127.0.0.1:"));
+    assert_eq!(explicit_data, format!("127.0.0.1:{}", control_port + 1));
     drop(TcpStream::connect(explicit_data).unwrap());
     let explicit_control = explicit_value["listen_addr"].as_str().unwrap();
-    let control_port = explicit_control
-        .rsplit_once(':')
-        .unwrap()
-        .1
-        .parse::<u16>()
-        .unwrap();
+    assert_eq!(explicit_control, format!("127.0.0.1:{control_port}"));
     let probe_socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     probe_socket
         .set_read_timeout(Some(std::time::Duration::from_secs(3)))
