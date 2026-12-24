@@ -2681,6 +2681,7 @@ async fn pairing_start(
     let mut session_id_bytes = [0u8; 16];
     getrandom::fill(&mut session_id_bytes).map_err(|error| (500, "IO_ERROR", error.to_string()))?;
     let session_id = hex(&session_id_bytes);
+    let verification_code = channel.session().verification_code();
     state
         .pairing_sessions
         .lock()
@@ -2692,6 +2693,7 @@ async fn pairing_start(
         "mode": mode,
         "local_code": local_code,
         "remote_code_preview": remote_code,
+        "verification_code": verification_code,
         "remote_endpoint_id": hex(&remote_endpoint),
         "state": "awaiting_confirmation",
         "requires_explicit_confirmation": true,

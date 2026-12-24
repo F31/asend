@@ -551,3 +551,5 @@
 - 2026-12-24 R54：真实双机反向文件传输（Windows笔记本→WSL 192.168.124.5）。笔记本 send-file→WSL receive-file 成功，25字节文件，transfer_id/manifest_id/final_digest两端一致，输出/tmp/asend-data-a/files/output/return.txt内容一致；宿主机临时49210/49213防火墙规则已清理。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
 
 - 2026-12-24 R55：真实双机文件错误指纹负向通过。笔记本错误trust（接收端endpoint末尾00→01）发送，send-file报peer SPKI fingerprint mismatch；WSL接收端HandshakeFailure，输出目录无wrong-fp.txt。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
+
+- 2026-12-24 R56：配对短核对码体验。核心PairingSession新增6位verification_code（双方身份+nonce无序BLAKE3派生）；CLI pair输出verify_code并支持比较后输入yes确认（保留完整码）；桌面API/UI显示核对码，确认按钮留空时使用TLS已收remote_code_preview；核心/CLI/桌面快照测试通过，全量测试/fmt/clippy/openspec126/Windows CLI/Desktop重建通过。限制：短码仅SAS核对不能静默确认，多播自动发现/QR扫描未实现。证据evidence/m1-pair-short-code-001.md。

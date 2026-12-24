@@ -106,6 +106,7 @@
   var connectStatus = document.getElementById("connect-status");
   var connectSessionStatus = document.getElementById("connect-session-status");
   var connectSessionId = "";
+  var connectSessionData = null;
   var runtimeMessage = document.getElementById("runtime-message");
   var memberStatus = document.getElementById("member-status");
   var assistantStatus = document.getElementById("assistant-status");
@@ -1153,14 +1154,16 @@
       var data = await response.json().catch(function () { return null; });
       if (!response.ok) throw new Error(data && data.error ? data.error.code : "HTTP " + response.status);
       connectSessionId = data.session_id;
+      connectSessionData = data;
       connectResult.replaceChildren();
       var card = el("div", "notice-card");
       card.append(el("strong", "", "配对会话 " + data.session_id.slice(0, 10)));
+      card.append(el("div", "meta", "核对码（两边应一致）：" + data.verification_code));
       card.append(el("div", "meta", "本机码：" + data.local_code));
-      card.append(el("div", "meta", "对端码（需人工核对）：" + data.remote_code_preview));
-      card.append(el("div", "meta", "状态：等待显式确认 · 未自动绑定"));
+      card.append(el("div", "meta", "对端码：" + data.remote_code_preview));
+      card.append(el("div", "meta", "状态：请核对两边 6 位核对码一致后点击确认 · 未自动绑定"));
       connectResult.append(card);
-      connectSessionStatus.textContent = "等待确认对端码";
+      connectSessionStatus.textContent = "等待核对 6 位核对码";
     } catch (error) {
       connectSessionStatus.className = "error";
       connectSessionStatus.textContent = "建立配对失败：" + (error && error.message ? error.message : "未知错误");
@@ -1185,6 +1188,7 @@
       if (!response.ok) throw new Error(data && data.error ? data.error.code : "HTTP " + response.status);
       connectSessionStatus.textContent = label + "完成：" + data.state;
       connectSessionId = "";
+      connectSessionData = null;
       connectResult.replaceChildren();
     } catch (error) {
       connectSessionStatus.className = "error";
@@ -1193,7 +1197,9 @@
   }
   document.getElementById("connect-start").addEventListener("click", connectStart);
   document.getElementById("connect-confirm").addEventListener("click", function () {
-    connectSessionAction("confirm", { remote_code: connectField("connect-remote-code").value.trim() }, "确认配对");
+    var typed = connectField("connect-remote-code").value.trim();
+    var remoteCode = typed || (connectSessionData && connectSessionData.remote_code_preview) || "";
+    connectSessionAction("confirm", { remote_code: remoteCode }, "确认配对");
   });
   document.getElementById("connect-cancel").addEventListener("click", function () {
     connectSessionAction("cancel", {}, "取消配对");

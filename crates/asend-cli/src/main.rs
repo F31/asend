@@ -798,13 +798,22 @@ async fn run_pair(args: PairArgs) -> i32 {
         "asend-pair local_code={}",
         channel.session().local_pair_code()
     );
+    let verification = channel.session().verification_code();
+    if let Some(code) = &verification {
+        println!("asend-pair verify_code={code}");
+    }
     let _ = io::stdout().flush();
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
-        eprintln!("asend-pair remote code required on stdin");
+        eprintln!("asend-pair remote code or yes required on stdin");
         return 1;
     }
-    let remote_code = line.trim().to_string();
+    let input = line.trim();
+    let remote_code = if input.eq_ignore_ascii_case("yes") {
+        channel.remote_pair_code().unwrap_or_default()
+    } else {
+        input.to_string()
+    };
     match channel
         .confirm(Some(&remote_code), 1, SystemTime::now())
         .await

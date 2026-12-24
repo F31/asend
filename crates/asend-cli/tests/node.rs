@@ -1147,13 +1147,25 @@ fn pair_cli_exchanges_codes_and_persists_pending_binding() {
         .strip_prefix("asend-pair local_code=")
         .unwrap_or_else(|| panic!("client line={client_code_line:?}"))
         .to_string();
-    server_in
-        .write_all(format!("{client_code}\n").as_bytes())
-        .unwrap();
+    assert!(server_code.starts_with("asend-pair:1:"));
+    assert!(client_code.starts_with("asend-pair:1:"));
+    let mut server_verify_line = String::new();
+    let mut client_verify_line = String::new();
+    server_out.read_line(&mut server_verify_line).unwrap();
+    client_out.read_line(&mut client_verify_line).unwrap();
+    let server_verify = server_verify_line
+        .trim()
+        .strip_prefix("asend-pair verify_code=")
+        .unwrap_or_else(|| panic!("server verify={server_verify_line:?}"));
+    let client_verify = client_verify_line
+        .trim()
+        .strip_prefix("asend-pair verify_code=")
+        .unwrap_or_else(|| panic!("client verify={client_verify_line:?}"));
+    assert_eq!(server_verify, client_verify);
+    assert_eq!(server_verify.len(), 6);
+    server_in.write_all(b"yes\n").unwrap();
     drop(server_in);
-    client_in
-        .write_all(format!("{server_code}\n").as_bytes())
-        .unwrap();
+    client_in.write_all(b"yes\n").unwrap();
     drop(client_in);
     let mut server_confirmed = String::new();
     let mut client_confirmed = String::new();

@@ -2349,6 +2349,11 @@ fn desktop_pairing_session_exchanges_codes_confirms_and_persists_pending_binding
     let remote_b = value_b["remote_code_preview"].as_str().unwrap().to_string();
     assert_eq!(local_a, remote_b);
     assert_eq!(local_b, remote_a);
+    let verify_a = value_a["verification_code"].as_str().unwrap();
+    let verify_b = value_b["verification_code"].as_str().unwrap();
+    assert_eq!(verify_a, verify_b);
+    assert_eq!(verify_a.len(), 6);
+    assert!(verify_a.bytes().all(|byte| byte.is_ascii_digit()));
     let endpoint_a = value_a["remote_endpoint_id"].as_str().unwrap().to_string();
     let endpoint_b = value_b["remote_endpoint_id"].as_str().unwrap().to_string();
     assert_eq!(endpoint_a.len(), 64);

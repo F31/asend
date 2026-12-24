@@ -69,6 +69,11 @@ fn session_pair(
         .unwrap();
     a.on_remote_frame(&b_frame, id_b.endpoint_id(), now)
         .unwrap();
+    let a_code = a.verification_code().unwrap();
+    let b_code = b.verification_code().unwrap();
+    assert_eq!(a_code, b_code);
+    assert_eq!(a_code.len(), 6);
+    assert!(a_code.bytes().all(|byte| byte.is_ascii_digit()));
     (a, b, id_a, id_b)
 }
 

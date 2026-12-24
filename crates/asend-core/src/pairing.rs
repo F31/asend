@@ -273,6 +273,37 @@ impl PairingSession {
         self.remote.as_ref().map(|r| r.endpoint_id)
     }
 
+    pub fn verification_code(&self) -> Option<String> {
+        let remote = self.remote.as_ref()?;
+        let mut local = Vec::with_capacity(80);
+        local.extend_from_slice(&self.local_domain_id);
+        local.extend_from_slice(&self.local_peer_id);
+        local.extend_from_slice(&self.local_endpoint_id);
+        local.extend_from_slice(&self.local_nonce);
+        let mut peer = Vec::with_capacity(80);
+        peer.extend_from_slice(&remote.domain_id);
+        peer.extend_from_slice(&remote.peer_id);
+        peer.extend_from_slice(&remote.endpoint_id);
+        peer.extend_from_slice(&remote.nonce);
+        let (first, second) = if local <= peer {
+            (local, peer)
+        } else {
+            (peer, local)
+        };
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"asend-pair-verify-v1");
+        hasher.update(&first);
+        hasher.update(&second);
+        let digest = hasher.finalize();
+        let value = u32::from_be_bytes([
+            digest.as_bytes()[0],
+            digest.as_bytes()[1],
+            digest.as_bytes()[2],
+            digest.as_bytes()[3],
+        ]) % 1_000_000;
+        Some(format!("{value:06}"))
+    }
+
     pub fn remote_pair_code(&self) -> Option<String> {
         self.remote.as_ref().map(|r| {
             PairCode {

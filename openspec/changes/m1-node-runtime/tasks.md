@@ -5,6 +5,7 @@
 ## 2. 实施（未开始）
 - [x] 2.1 设计评审与依赖/许可证/平台影响评估（已形成 design-review.md 内部自审记录；外部评审/真实平台验收仍 NOT_RUN）
 - [x] 2.2a 无头节点最小链路（共享骨架、身份目录、信任/撤销持久化、监听、TLS/业务接受、Ping、Envelope收/发/回执/拒绝/去重、等级1/2/3、有限重试、停机排空；由 m1-node-runtime-core/cli/config/identity-dir/listen/accept/cli-accept/bindings-store/session-ping/envelope-receipt/revoke/cli-send-envelope/send-outbound-store/drain/send-retry/envelope-reject/send-delivery-level/send-delivery-one 实施）
+- [x] 2.2b1a 配对短核对码体验：核心派生双方一致的 6 位 verify_code；CLI 支持核对后输入 yes，桌面 API/UI 显示核对码并在用户比较一致后确认，保留完整码粘贴路径；见 evidence/m1-pair-short-code-001.md
 - [x] 2.2b1 配对码最小流程与业务接入（CLI pair 交换 PairCode 持久化 pending；node 无 --trust 加载 pending 接受并 AGREE 后激活；send 成功；图形/取消/多连接窗口未做）
 - [x] 2.2b2a 无头/桌面共用核心会话处理（handle_message 处理 Ping/Pong/Envelope/拒绝/回执；CLI 切为调用核心）
 - [x] 2.2b2b-cli-file CLI 文件业务命令：新增 send-file/receive-file 子命令，复用核心 TLS 业务连接、FileManifest/FileManager 与 send_file_transfer/receive_file_transfer（C 协调 + D 数据通道），单文件清单、显式信任端点、接收端 output 保存与最终摘要证据；双进程回环真实 TLS/data 传输测试通过；Windows 实机发送↔WSL 接收真实 OS 文件传输通过（localhost forwarding，20,000字节一致），Windows 桌面新壳静态加载通过；第二台物理机/Windows 接收端/断点续传回归未测
