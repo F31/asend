@@ -527,3 +527,5 @@
 - 2026-12-24 R42：真实浏览器真实数据种子扩展（D5.2b2b1d）。live_browser.mjs启动双真实desktop serve/运行时，A经真实API向B发送101条消息、真实文件并绑定会话，B保存联系人备注/草稿；Windows Chrome headless通过WSL转发访问B页面，断言标题/101未读/最新消息/首屏分页边界/load-older可见/草稿/成员/共享文件/接收SAVED/文件事件/无读取失败全部通过；截图evidence/UI-01/live-browser.png。未做真实点击交互/屏幕阅读器/高DPI。证据更新。
 
 - 2026-12-24 R43：真实浏览器CDP交互/高DPI/可访问性树（D5.2b2b1e）。live_browser.mjs追加Chrome CDP：AX树含加载更早消息/文件/设置；deviceScaleFactor=2无横向溢出并输出evidence/UI-01/live-browser-highdpi.png；真实点击load-older后到001、101消息节点、按钮隐藏；点击文件/消息导航切换通过。限制：高DPI为模拟、非真实屏幕阅读器/人工手动/多平台。证据更新。
+
+- 2026-12-24 R44：检查点提交70439d0；真实Windows桌面发送API→WSL桌面运行时文件闭环（D4.3b2b1g）。Windows桌面/files/send发送12000字节到WSL运行时成功，Windows outgoing SAVED/事件LIST→SAVED outgoing，WSL incoming SAVED/事件LIST→ARMED→SAVED incoming，输出逐字节一致；修复发送方LIST事件方向未更新为outgoing并补核心断言；190测试/fmt/clippy/openspec126通过；清理临时进程/目录。未决：WSL→Windows数据通道、物理双机、资源引用绑定。证据evidence/desktop-v0102-windows-desktop-send-001.md。

@@ -66,6 +66,7 @@
 - [x] D4.3b2b1d 发送方 outgoing 文件任务与运行时握手竞态修复：core 新增 FileManager::record_outgoing_saved（SAVED/最终摘要/confirmed_end/conversation_id）；POST /api/v1/files/send 成功后登记发送方 files.sqlite 并在 /api/v1/files 显示 outgoing SAVED；修复 run_runtime_host 中 accept_one 被 join_next 分支取消导致 TLS EOF 的竞态（改为 try_join_next 非阻塞回收）；核心/桌面回环测试覆盖；190 测试通过；真实 Windows 发送/物理双机仍 NOT_RUN
 - [x] D4.3b2b1e 文件事件投影与方向展示：files.sqlite transfers 增 direction（旧库迁移默认 incoming，outgoing 由发送登记写入），新增 file_events 追加事件表与 FileManager::list_file_events；在 create/accept/outgoing saved/commit saved/pause/cancel/reject 记录事件（仅 ID/会话/方向/状态/时间，不含路径内容）；GET /api/v1/files/events 返回最近事件，/api/v1/files 增 direction；文件中心卡片显示发出/接收，新增文件事件列表；核心/桌面/前端契约测试覆盖；190测试/真实Chrome布局通过；事件未覆盖全部恢复/重试分支与真实双机
 - [x] D4.3b2b1f Windows 桌面运行时文件接收与事件复验：Windows 实机桌面运行时接收本机 CLI 文件，输出逐字节一致，/api/v1/files 显示 incoming SAVED/saved_evidence，/api/v1/files/events 显示 LIST→ARMED→SAVED；WSL→Windows 跨 OS 经 loopback forwarding 完成控制/Offer 与 LIST/ARMED，但 D 数据通道 TLS 超时/EOF（同 Windows 运行时本机发送成功，WSL↔WSL 与 Windows→WSL 成功），记录为路径/环境未决风险；物理双机仍 NOT_RUN
+- [x] D4.3b2b1g 真实 Windows 桌面发送 API → WSL 桌面运行时文件闭环：Windows 桌面 API 发送 12000 字节到 WSL 运行时，双方输出/摘要/方向/会话/事件全部正确（发送方 LIST→SAVED outgoing，接收方 LIST→ARMED→SAVED incoming），文件逐字节一致；修复发送方 LIST 事件方向未随 outgoing 更新；190 测试通过；WSL→Windows 数据通道、物理双机与 B 端资源引用绑定仍 NOT_RUN
 - [ ] D4.3b2b 文件/托管/治理真实双机流程与平台验收（NOT_RUN）
 - [x] D4.4a 浏览器剪贴板显式复制成功门槛（仅用户点击复制时先写浏览器剪贴板，成功后调用后端 copy 确认；不可用/写入失败不标记已复制；Ctrl+Alt+V 只聚焦）
 - [x] D4.4b1 浏览器端用户触发提示音/待办角标适配（AudioContext 试听遵循声音开关/静音/请勿打扰/音量；navigator.setAppBadge 仅点击时同步未读+接力待办；API 不可用明确提示；前端契约测试覆盖）

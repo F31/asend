@@ -1169,6 +1169,10 @@ impl FileManager {
         if changed == 0 {
             return Err(FileError::Storage("transfer not found".into()));
         }
+        tx.execute(
+            "UPDATE file_events SET direction='outgoing' WHERE transfer_id=?1",
+            params![key.transfer_id.as_slice()],
+        )?;
         Self::record_event(&tx, key, TransferState::Saved, now_ms)?;
         tx.execute(
             "UPDATE transfer_files SET confirmed_end=size

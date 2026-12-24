@@ -194,5 +194,6 @@ fn outgoing_saved_record_marks_saved_evidence_and_conversation() {
     assert_eq!(events[0].direction, "outgoing");
     assert_eq!(events[0].conversation_id, Some(conversation_id));
     assert_eq!(events[1].state, "LIST");
+    assert_eq!(events[1].direction, "outgoing");
     std::fs::remove_dir_all(&dir).unwrap();
 }
