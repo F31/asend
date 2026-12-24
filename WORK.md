@@ -529,3 +529,7 @@
 - 2026-12-24 R43：真实浏览器CDP交互/高DPI/可访问性树（D5.2b2b1e）。live_browser.mjs追加Chrome CDP：AX树含加载更早消息/文件/设置；deviceScaleFactor=2无横向溢出并输出evidence/UI-01/live-browser-highdpi.png；真实点击load-older后到001、101消息节点、按钮隐藏；点击文件/消息导航切换通过。限制：高DPI为模拟、非真实屏幕阅读器/人工手动/多平台。证据更新。
 
 - 2026-12-24 R44：检查点提交70439d0；真实Windows桌面发送API→WSL桌面运行时文件闭环（D4.3b2b1g）。Windows桌面/files/send发送12000字节到WSL运行时成功，Windows outgoing SAVED/事件LIST→SAVED outgoing，WSL incoming SAVED/事件LIST→ARMED→SAVED incoming，输出逐字节一致；修复发送方LIST事件方向未更新为outgoing并补核心断言；190测试/fmt/clippy/openspec126通过；清理临时进程/目录。未决：WSL→Windows数据通道、物理双机、资源引用绑定。证据evidence/desktop-v0102-windows-desktop-send-001.md。
+
+- 2026-12-24 R45：提交7049679后补齐m1-desktop-prototype 2.3负向映射与文件发送边界测试（无信任端点403 NOT_TRUSTED、缺失路径400 INVALID_FILE_SEND、缺失会话404）；证据evidence/m1-desktop-prototype-negative-001.md，覆盖认证/Origin、成员撤权过期版本、群发/接力超时重试、文件操作冲突、草稿/联系人边界；190测试通过；2.4真实平台/模型/宿主与3.1联合放行仍NOT_RUN。
+
+- 2026-12-24 R46：m1-ai-assist 2.3b本地负向闭环。桌面快照增损坏desktop-assistant.json→500 CORRUPT_ASSISTANT并恢复；前端契约增隐藏草稿计数与确认遇SOURCE_CHANGED重新加载且保留错误提示（修复assistantPost被loadAssistant覆盖错误状态）；本地幂等/冲突/来源失效/清理缺失已有覆盖；190测试/fmt/clippy/openspec126通过；真实模型边界另列2.3b-real/2.4 NOT_RUN。证据evidence/m1-ai-assist-negative-local-001.md。

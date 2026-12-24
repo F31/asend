@@ -898,6 +898,16 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     );
     assert!(discard_missing.starts_with("HTTP/1.1 404"));
     assert!(discard_missing.contains("DRAFT_NOT_FOUND"));
+    let assistant_path = dir.join("desktop-assistant.json");
+    let assistant_backup = std::fs::read(&assistant_path).unwrap();
+    std::fs::write(&assistant_path, b"{broken").unwrap();
+    let corrupt_assistant = authed("/api/v1/assistant");
+    assert!(
+        corrupt_assistant.starts_with("HTTP/1.1 500"),
+        "corrupt_assistant={corrupt_assistant}"
+    );
+    assert!(corrupt_assistant.contains("CORRUPT_ASSISTANT"));
+    std::fs::write(&assistant_path, assistant_backup).unwrap();
     let snap_notice = authed("/api/v1/snapshot");
     let (_, snap_notice_body) = snap_notice.split_once("\r\n\r\n").unwrap();
     let snap_notice_value: serde_json::Value = serde_json::from_str(snap_notice_body).unwrap();
@@ -2854,6 +2864,50 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
                     && event["conversation_id"] == conversation_id
             }),
         "sender_events={sender_events_value}"
+    );
+    let mut untrusted_file: serde_json::Value = serde_json::from_str(&api_send_body).unwrap();
+    untrusted_file["operation_id"] = serde_json::json!("send-file-untrusted");
+    untrusted_file["target_endpoint"] = serde_json::json!("cc".repeat(32));
+    let untrusted_file = request(
+        &host_a,
+        &token_a,
+        "POST",
+        "/api/v1/files/send",
+        &untrusted_file.to_string(),
+    );
+    assert!(
+        untrusted_file.starts_with("HTTP/1.1 403"),
+        "untrusted_file={untrusted_file}"
+    );
+    assert!(untrusted_file.contains("NOT_TRUSTED"));
+    let mut missing_path: serde_json::Value = serde_json::from_str(&api_send_body).unwrap();
+    missing_path["operation_id"] = serde_json::json!("send-file-missing-path");
+    missing_path["path"] = serde_json::json!(base.join("missing.bin").to_string_lossy());
+    let missing_path = request(
+        &host_a,
+        &token_a,
+        "POST",
+        "/api/v1/files/send",
+        &missing_path.to_string(),
+    );
+    assert!(
+        missing_path.starts_with("HTTP/1.1 400"),
+        "missing_path={missing_path}"
+    );
+    assert!(missing_path.contains("INVALID_FILE_SEND"));
+    let mut missing_conversation: serde_json::Value = serde_json::from_str(&api_send_body).unwrap();
+    missing_conversation["operation_id"] = serde_json::json!("send-file-missing-conversation");
+    missing_conversation["conversation_id"] = serde_json::json!("fe".repeat(16));
+    let missing_conversation = request(
+        &host_a,
+        &token_a,
+        "POST",
+        "/api/v1/files/send",
+        &missing_conversation.to_string(),
+    );
+    assert!(
+        missing_conversation.starts_with("HTTP/1.1 404"),
+        "missing_conversation={missing_conversation}"
     );
     let api_send_replay = request(
         &host_a,

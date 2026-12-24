@@ -1068,7 +1068,11 @@
     } catch (error) {
       assistantStatus.className = "error";
       assistantStatus.textContent = label + "失败：" + (error && error.message ? error.message : "未知错误");
-      if (error && error.message === "SOURCE_CHANGED") await loadAssistant();
+      if (error && error.message === "SOURCE_CHANGED") {
+        await loadAssistant();
+        assistantStatus.className = "error";
+        assistantStatus.textContent = label + "失败：SOURCE_CHANGED";
+      }
       return null;
     }
   }

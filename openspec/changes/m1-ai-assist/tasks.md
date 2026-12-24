@@ -6,7 +6,8 @@
 - [x] 2.1 平台/框架/隐私/依赖评估（已完成 platform-review.md：独立可选适配层+默认关闭+假提供方测试缝；真实模型/硬件NOT_RUN）
 - [x] 2.2 最小界面或辅助流程原型（核心库级辅助流程 asend_core::assist 已落地 m1-assist-core；无 UI/真实模型）
 - [x] 2.3a 核心权限/撤权/边界/指令文本负向测试（由 m1-assist-core 实施）
-- [ ] 2.3b 离线/恢复、UI 与真实模型边界负向测试（未开始）
+- [x] 2.3b-local 本地离线/恢复与 UI 负向测试：损坏 desktop-assistant.json 返回 500 CORRUPT_ASSISTANT；前端显示隐藏草稿计数；确认草稿遇 SOURCE_CHANGED 重新读取并保留错误提示；既有操作键幂等/冲突/来源失效/清理缺失 404 覆盖本地恢复边界；证据 evidence/m1-ai-assist-negative-local-001.md
+- [ ] 2.3b-real 真实模型提供方边界负向测试（无真实模型/适配层，NOT_RUN；不将确定性核心当作模型证据）
 - [ ] 2.4 收集真实平台/模型证据；无结果/失败/NOT_RUN 保留原始分母
 
 ## 3. 放行（未开始）

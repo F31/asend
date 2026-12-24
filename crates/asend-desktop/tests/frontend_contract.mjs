@@ -166,6 +166,9 @@ async function fetchMock(url, options = {}) {
   if (method === "POST" && url === "/api/v1/messages/send") {
     return { ok: true, status: 200, json: async () => responses["/api/v1/messages/send"] };
   }
+  if (method === "POST" && url === "/api/v1/assistant/drafts/ad1/confirm") {
+    return { ok: false, status: 409, json: async () => ({ error: { code: "SOURCE_CHANGED", message: "source version changed" } }) };
+  }
   if (method === "POST" && url === "/api/v1/files/send") {
     const body = JSON.parse(options.body);
     return { ok: true, status: 200, json: async () => ({ api_version: 1, operation_id: body.operation_id, status: "applied", kind: "send", transfer_id: "dd".repeat(16), conversation_id: body.conversation_id, state: "SAVED", final_digest: "ee".repeat(32), epoch: 1 }) };
@@ -682,3 +685,16 @@ await new Promise(resolve => setTimeout(resolve, 450));
 const draftCall = calls.find(call => call.method === "PUT" && call.url === "/api/v1/conversations/" + sampleThreads[0].conversation_id + "/draft");
 assert.ok(draftCall, "autosave draft not issued");
 assert.equal(JSON.parse(draftCall.body).text, "persisted draft");
+
+responses["/api/v1/assistant"] = { api_version: 1, provider_state: "local_deterministic_core_assist", hidden_drafts: 1,
+  drafts: [{ draft_id: "ad1", kind: "summary", audience: "group-main", status: "draft",
+    claims: [{ text: "辅助声明", citations: [{ source_notice_id: "group-main", version: 1, locator: "chars:0-2" }] }] }] };
+await ui("refresh").click();
+await settle();
+assert.ok(ui("assistant").children.some(card => card.children.some(child => child.textContent === "辅助声明")), "assistant draft should render");
+assert.ok(ui("assistant-status").textContent.includes("隐藏 1"), "hidden assistant drafts should be counted");
+const assistantConfirm = ui("assistant").children.find(card => card.children.some(child => child.textContent === "确认草稿"));
+assert.ok(assistantConfirm, "assistant confirm button should render");
+await assistantConfirm.children.find(child => child.textContent === "确认草稿").click();
+await settle();
+assert.ok(ui("assistant-status").textContent.includes("确认草稿失败：SOURCE_CHANGED"), "assistant UI should surface SOURCE_CHANGED");
