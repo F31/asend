@@ -296,3 +296,148 @@ fn auto_trust_rejects_multiple_saved_bindings() {
     );
     let _ = std::fs::remove_dir_all(base);
 }
+
+fn free_consecutive_ports() -> (u16, u16) {
+    for _ in 0..200 {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = first.local_addr().unwrap().port();
+        if port == u16::MAX {
+            continue;
+        }
+        if let Ok(second) = std::net::TcpListener::bind(("127.0.0.1", port + 1)) {
+            drop(second);
+            drop(first);
+            return (port, port + 1);
+        }
+    }
+    panic!("no consecutive ports");
+}
+
+#[test]
+fn send_file_discovers_receiver_and_uses_explicit_trust() {
+    let base = uniq("discover");
+    let sender_dir = base.join("sender");
+    let receiver_dir = base.join("receiver");
+    std::fs::create_dir_all(&sender_dir).unwrap();
+    std::fs::create_dir_all(&receiver_dir).unwrap();
+    let sender_identity = load_or_generate_in_dir(&sender_dir).unwrap();
+    let receiver_identity = load_or_generate_in_dir(&receiver_dir).unwrap();
+    let sender_domain = hex16(0x11);
+    let sender_peer = hex16(0x12);
+    let receiver_domain = hex16(0x21);
+    let receiver_peer = hex16(0x22);
+    let source_dir = base.join("source");
+    std::fs::create_dir_all(&source_dir).unwrap();
+    let source_file = source_dir.join("discover.txt");
+    std::fs::write(&source_file, b"discovery-file-content").unwrap();
+    let (control_port, data_port) = free_consecutive_ports();
+    let udp_probe = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let udp_addr = udp_probe.local_addr().unwrap();
+    drop(udp_probe);
+    let mut receiver = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            receiver_dir.to_str().unwrap(),
+            "--control-listen",
+            &format!("127.0.0.1:{control_port}"),
+            "--data-listen",
+            &format!("127.0.0.1:{data_port}"),
+            "--discover",
+            &udp_addr.to_string(),
+            "--alias",
+            "discover-test",
+            "--domain",
+            &receiver_domain,
+            "--peer",
+            &receiver_peer,
+            "--trust",
+            &format!(
+                "{sender_domain}:{sender_peer}:{}",
+                hex(&sender_identity.endpoint_id())
+            ),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut receiver_out = BufReader::new(receiver.stdout.take().unwrap());
+    let mut ready = String::new();
+    receiver_out.read_line(&mut ready).unwrap();
+    assert!(
+        ready.starts_with("asend-receive-file ready "),
+        "ready={ready:?}"
+    );
+    let sender = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "send-file",
+            "--data-dir",
+            sender_dir.to_str().unwrap(),
+            "--discover",
+            &udp_addr.to_string(),
+            "--domain",
+            &sender_domain,
+            "--peer",
+            &sender_peer,
+            "--trust",
+            &format!(
+                "{receiver_domain}:{receiver_peer}:{}",
+                hex(&receiver_identity.endpoint_id())
+            ),
+            "--file",
+            source_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        sender.status.success(),
+        "sender stderr={}",
+        String::from_utf8_lossy(&sender.stderr)
+    );
+    assert!(receiver.wait().unwrap().success());
+    assert_eq!(
+        std::fs::read(
+            receiver_dir
+                .join("files")
+                .join("output")
+                .join("discover.txt")
+        )
+        .unwrap(),
+        b"discovery-file-content"
+    );
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn send_file_discovery_reports_no_receiver() {
+    let base = uniq("discover-missing");
+    let sender_dir = base.join("sender");
+    std::fs::create_dir_all(&sender_dir).unwrap();
+    let source_file = base.join("missing.txt");
+    std::fs::write(&source_file, b"no-receiver").unwrap();
+    let probe = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let probe_addr = probe.local_addr().unwrap();
+    drop(probe);
+    let output = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "send-file",
+            "--data-dir",
+            sender_dir.to_str().unwrap(),
+            "--discover",
+            &probe_addr.to_string(),
+            "--domain",
+            &hex16(0x11),
+            "--peer",
+            &hex16(0x12),
+            "--trust",
+            &format!("{}:{}:{}", hex16(0x21), hex16(0x22), hex(&[0x44; 32])),
+            "--file",
+            source_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("no nearby receiver"), "stderr={stderr}");
+    let _ = std::fs::remove_dir_all(base);
+}

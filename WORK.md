@@ -557,3 +557,5 @@
 - 2026-12-24 R57：CLI记住已信任设备。文件传输成功后将显式trust绑定激活并存bindings.json；send-file/receive-file支持--trust DOMAIN:PEER查找唯一未过期绑定，缺少/多端点失败；保留显式指纹路径；回环双进程连续两次传输(二次免指纹)及缺失绑定负向测试通过，全量测试/fmt/clippy/openspec126/Windows CLI重建通过。证据evidence/m1-remembered-trust-cli-001.md。
 
 - 2026-12-24 R58：CLI记忆绑定进一步便利化。send-file/receive-file的--trust改为可选：唯一未过期绑定时自动复用，多绑定或缺失明确要求--trust；回环测试第二次双方省略--trust成功，多绑定拒绝测试通过；全量测试/clippy/Windows CLI重建通过。证据更新evidence/m1-remembered-trust-cli-001.md。
+
+- 2026-12-24 R59：CLI文件UDP发现最小闭环。receive-file新增--discover/--alias响应现有DiscoveryPacket Probe（固定控制端口且数据端口=控制端口+1）；send-file新增--discover自动找唯一接收端，无响应或多响应失败、不自动信任；回环发现发送/无接收端负向测试通过，全量测试/fmt/clippy/openspec126/Windows CLI重建通过。限制：真实跨机UDP广播/防火墙、桌面附近列表、免配对快传未实现。证据evidence/m1-nearby-udp-discover-001.md。

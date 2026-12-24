@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use tokio::net::UdpSocket;
+
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
+use asend_core::discovery::{DiscoveryPacket, DiscoveryResponder, PacketKind};
 use asend_core::files::{FileManager, FileManifest, ManifestEntry};
 use asend_core::identity::load_or_generate_in_dir;
 use asend_core::load::LoadControl;
@@ -19,8 +22,9 @@ const CAPS: [&str; 4] = ["durable_receipt", "envelope", "file_v1", "route_epoch"
 
 struct SendFileArgs {
     data_dir: PathBuf,
-    addr: SocketAddr,
-    data_addr: SocketAddr,
+    addr: Option<SocketAddr>,
+    data_addr: Option<SocketAddr>,
+    discover: Option<SocketAddr>,
     domain: [u8; 16],
     peer: [u8; 16],
     trust: Option<FileTrust>,
@@ -32,6 +36,8 @@ struct ReceiveFileArgs {
     data_dir: PathBuf,
     control_listen: SocketAddr,
     data_listen: SocketAddr,
+    discover: Option<SocketAddr>,
+    alias: Option<String>,
     domain: [u8; 16],
     peer: [u8; 16],
     trust: Option<FileTrust>,
@@ -152,7 +158,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli send-file --data-dir DIR --addr ADDR --data-addr ADDR --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]] --file PATH [--transfer-id HEX]");
+                eprintln!("usage: asend-cli send-file --data-dir DIR ( --addr ADDR --data-addr ADDR | --discover UDP_ADDR ) --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]] --file PATH [--transfer-id HEX]");
                 2
             }
         },
@@ -169,7 +175,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]]");
+                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR [--discover UDP_ADDR --alias NAME] --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]]");
                 2
             }
         },
@@ -213,6 +219,7 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
     let mut data_dir = None;
     let mut addr = None;
     let mut data_addr = None;
+    let mut discover = None;
     let mut domain = None;
     let mut peer = None;
     let mut trust = None;
@@ -226,6 +233,7 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
             "--data-dir" if !value.is_empty() => data_dir = Some(PathBuf::from(value)),
             "--addr" => addr = Some(parse_addr(value, "--addr")?),
             "--data-addr" => data_addr = Some(parse_addr(value, "--data-addr")?),
+            "--discover" => discover = Some(parse_addr(value, "--discover")?),
             "--domain" => domain = Some(parse_hex_arg::<16>(value, "--domain")?),
             "--peer" => peer = Some(parse_hex_arg::<16>(value, "--peer")?),
             "--trust" => {
@@ -239,10 +247,17 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
             _ => return Err(format!("invalid send-file flag: {flag}")),
         }
     }
+    if discover.is_some() && (addr.is_some() || data_addr.is_some()) {
+        return Err("--discover cannot be combined with --addr/--data-addr".to_string());
+    }
+    if discover.is_none() && (addr.is_none() || data_addr.is_none()) {
+        return Err("missing --addr/--data-addr or --discover".to_string());
+    }
     Ok(SendFileArgs {
         data_dir: data_dir.ok_or_else(|| "missing --data-dir".to_string())?,
-        addr: addr.ok_or_else(|| "missing --addr".to_string())?,
-        data_addr: data_addr.ok_or_else(|| "missing --data-addr".to_string())?,
+        addr,
+        data_addr,
+        discover,
         domain: domain.ok_or_else(|| "missing --domain".to_string())?,
         peer: peer.ok_or_else(|| "missing --peer".to_string())?,
         trust,
@@ -255,6 +270,8 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
     let mut data_dir = None;
     let mut control_listen = None;
     let mut data_listen = None;
+    let mut discover = None;
+    let mut alias = None;
     let mut domain = None;
     let mut peer = None;
     let mut trust = None;
@@ -266,6 +283,8 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
             "--data-dir" if !value.is_empty() => data_dir = Some(PathBuf::from(value)),
             "--control-listen" => control_listen = Some(parse_addr(value, "--control-listen")?),
             "--data-listen" => data_listen = Some(parse_addr(value, "--data-listen")?),
+            "--discover" => discover = Some(parse_addr(value, "--discover")?),
+            "--alias" if !value.is_empty() => alias = Some(value.to_string()),
             "--domain" => domain = Some(parse_hex_arg::<16>(value, "--domain")?),
             "--peer" => peer = Some(parse_hex_arg::<16>(value, "--peer")?),
             "--trust" => {
@@ -277,10 +296,22 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
             _ => return Err(format!("invalid receive-file flag: {flag}")),
         }
     }
+    let control_listen = control_listen.ok_or_else(|| "missing --control-listen".to_string())?;
+    let data_listen = data_listen.ok_or_else(|| "missing --data-listen".to_string())?;
+    if discover.is_some()
+        && (control_listen.port() == 0 || data_listen.port() != control_listen.port() + 1)
+    {
+        return Err(
+            "discover mode requires fixed control port and data port = control port + 1"
+                .to_string(),
+        );
+    }
     Ok(ReceiveFileArgs {
         data_dir: data_dir.ok_or_else(|| "missing --data-dir".to_string())?,
-        control_listen: control_listen.ok_or_else(|| "missing --control-listen".to_string())?,
-        data_listen: data_listen.ok_or_else(|| "missing --data-listen".to_string())?,
+        control_listen,
+        data_listen,
+        discover,
+        alias,
         domain: domain.ok_or_else(|| "missing --domain".to_string())?,
         peer: peer.ok_or_else(|| "missing --peer".to_string())?,
         trust,
@@ -333,17 +364,84 @@ fn manifest_for_file(
     Ok((manifest, source_dir))
 }
 
+async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr), String> {
+    let socket = UdpSocket::bind("0.0.0.0:0")
+        .await
+        .map_err(|error| format!("bind discovery socket: {error}"))?;
+    socket
+        .set_broadcast(true)
+        .map_err(|error| format!("enable broadcast: {error}"))?;
+    let mut probe_id = local_id(4);
+    while probe_id.iter().all(|byte| *byte == 0) {
+        probe_id = local_id(5);
+    }
+    let packet = DiscoveryPacket::probe(probe_id, local_id(6), None);
+    let bytes = packet.encode().map_err(|error| error.to_string())?;
+    socket
+        .send_to(&bytes, target)
+        .await
+        .map_err(|error| format!("send discovery probe: {error}"))?;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let mut candidates: Vec<SocketAddr> = Vec::new();
+    let mut buf = [0u8; 1200];
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let (n, src) = match tokio::time::timeout(remaining, socket.recv_from(&mut buf)).await {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => return Err(format!("discovery receive: {error}")),
+            Err(_) => break,
+        };
+        let Ok(response) = DiscoveryPacket::decode(&buf[..n]) else {
+            continue;
+        };
+        if response.kind != PacketKind::Response || response.probe.probe_id != probe_id {
+            continue;
+        }
+        let Some(port) = response.probe.port else {
+            continue;
+        };
+        if port == 0 || port == u16::MAX {
+            continue;
+        }
+        let address = SocketAddr::new(src.ip(), port);
+        if !candidates.contains(&address) {
+            candidates.push(address);
+        }
+    }
+    match candidates.as_slice() {
+        [address] => Ok((*address, SocketAddr::new(address.ip(), address.port() + 1))),
+        [] => {
+            Err("no nearby receiver responded; check UDP discovery port and firewall".to_string())
+        }
+        _ => {
+            Err("multiple nearby receivers responded; use explicit --addr/--data-addr".to_string())
+        }
+    }
+}
+
 async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     let identity = load_or_generate_in_dir(&args.data_dir).map_err(|error| error.to_string())?;
     let started = now();
     let transfer_id = args.transfer_id.unwrap_or_else(|| local_id(3));
     let (manifest, source_dir) = manifest_for_file(&args.file, transfer_id)?;
     let trust = resolve_file_trust(&args.data_dir, args.trust.as_ref(), started)?;
+    let (addr, data_addr) = if let Some(target) = args.discover {
+        discover_receiver(target).await?
+    } else {
+        (
+            args.addr.ok_or_else(|| "missing --addr".to_string())?,
+            args.data_addr
+                .ok_or_else(|| "missing --data-addr".to_string())?,
+        )
+    };
     let mut bindings = load_file_bindings(&args.data_dir)?;
     register_peer(&mut bindings, &trust, started)?;
     let config = business_config(args.domain, args.peer)?;
     let mut connection = connect_business(
-        args.addr,
+        addr,
         &ProviderPolicy::default(),
         &identity,
         &config,
@@ -356,7 +454,7 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     .map_err(|error| error.to_string())?;
     let echo = send_file_transfer(
         &mut connection,
-        args.data_addr,
+        data_addr,
         &identity,
         trust.endpoint,
         &manifest,
@@ -399,6 +497,27 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     let data_addr = data_listener
         .local_addr()
         .map_err(|error| error.to_string())?;
+    if let Some(discover) = args.discover {
+        let socket = Arc::new(
+            UdpSocket::bind(discover)
+                .await
+                .map_err(|error| format!("bind discovery listener: {error}"))?,
+        );
+        let mut responder =
+            DiscoveryResponder::new(local_id(7), control_addr.port(), args.alias.as_deref())
+                .map_err(|error| error.to_string())?;
+        tokio::spawn(async move {
+            loop {
+                if responder
+                    .respond_once(&socket, SystemTime::now())
+                    .await
+                    .is_err()
+                {
+                    tokio::task::yield_now().await;
+                }
+            }
+        });
+    }
     println!("asend-receive-file ready control_addr={control_addr} data_addr={data_addr}");
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let mut connection = accept_business(
