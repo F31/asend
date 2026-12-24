@@ -893,30 +893,34 @@ pub async fn accept_pairing(
     deadline: SystemTime,
     now: SystemTime,
 ) -> Result<PairingChannel, PairingError> {
+    const HANDSHAKE_STEP: Duration = Duration::from_secs(5);
     let acceptor = TlsAcceptor::from(config);
-    let wait = remaining(deadline)?;
-    let (stream, _) = tokio::time::timeout(wait, listener.accept())
-        .await
-        .map_err(|_| PairingError::Expired)?
-        .map_err(|e| PairingError::Io(e.to_string()))?;
-    let wait = remaining(deadline)?;
-    let stream = tokio::time::timeout(wait, acceptor.accept(stream))
-        .await
-        .map_err(|_| PairingError::Expired)?
-        .map_err(|e| PairingError::Tls(e.to_string()))?;
-    let stream = TlsStream::Server(stream);
-    let peer_pin = peer_pin_from_tls(&stream)?;
-    let session = PairingSession::new(
-        local_domain_id,
-        local_peer_id,
-        identity.endpoint_id(),
-        expected_remote_pin,
-        deadline,
-        now,
-    )?;
-    Ok(PairingChannel {
-        stream,
-        session,
-        peer_pin,
-    })
+    loop {
+        let wait = remaining(deadline)?;
+        let (stream, _) = tokio::time::timeout(wait, listener.accept())
+            .await
+            .map_err(|_| PairingError::Expired)?
+            .map_err(|e| PairingError::Io(e.to_string()))?;
+        let step = remaining(deadline)?.min(HANDSHAKE_STEP);
+        let stream = match tokio::time::timeout(step, acceptor.accept(stream)).await {
+            Ok(Ok(stream)) => TlsStream::Server(stream),
+            Ok(Err(_)) | Err(_) => continue,
+        };
+        let Ok(peer_pin) = peer_pin_from_tls(&stream) else {
+            continue;
+        };
+        let session = PairingSession::new(
+            local_domain_id,
+            local_peer_id,
+            identity.endpoint_id(),
+            expected_remote_pin,
+            deadline,
+            now,
+        )?;
+        return Ok(PairingChannel {
+            stream,
+            session,
+            peer_pin,
+        });
+    }
 }

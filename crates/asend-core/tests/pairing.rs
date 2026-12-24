@@ -2,6 +2,8 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use tokio::io::AsyncWriteExt;
+
 use asend_core::identity::{
     generate_identity_at, pairing_client_config, pairing_server_config, validate_certificate,
     EndpointIdentity, IdentityError, BUSINESS_ALPN, PAIR_ALPN,
@@ -453,6 +455,49 @@ async fn tls_pairing_exchange(
     let client_outcome = client.confirm(Some(&code), 1, t).await.unwrap();
     let server_outcome = server.await.unwrap();
     (server_outcome, client_outcome)
+}
+
+#[tokio::test]
+async fn accept_pairing_ignores_non_tls_probe_connection() {
+    let t = now();
+    let deadline = t + Duration::from_secs(120);
+    let id_a = generate_identity_at(t, 311).unwrap();
+    let id_b = generate_identity_at(t, 312).unwrap();
+    let (domain_a, peer_a) = ids(13);
+    let (domain_b, peer_b) = ids(14);
+    let server_cfg = pairing_server_config(&id_a, None, &[], PAIR_ALPN).unwrap();
+    let client_cfg = pairing_client_config(&id_b, None, &[], PAIR_ALPN).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    let id_a_task = id_a.clone();
+    let server = tokio::spawn(async move {
+        let mut ch = accept_pairing(
+            &listener, server_cfg, &id_a_task, domain_a, peer_a, None, deadline, t,
+        )
+        .await
+        .unwrap();
+        ch.start(t).await.unwrap();
+        let code = ch.remote_pair_code().unwrap();
+        ch.confirm(Some(&code), 1, t).await.unwrap()
+    });
+
+    let mut probe = tokio::net::TcpStream::connect(addr).await.unwrap();
+    probe
+        .write_all(b"GET / HTTP/1.1\r\nHost: probe\r\n\r\n")
+        .await
+        .unwrap();
+    drop(probe);
+
+    let mut client = connect_pairing(addr, client_cfg, &id_b, domain_b, peer_b, None, deadline, t)
+        .await
+        .unwrap();
+    client.start(t).await.unwrap();
+    let code = client.remote_pair_code().unwrap();
+    assert_eq!(
+        client.confirm(Some(&code), 1, t).await.unwrap(),
+        PairingOutcome::Confirmed
+    );
+    assert_eq!(server.await.unwrap(), PairingOutcome::Confirmed);
 }
 
 #[tokio::test]
