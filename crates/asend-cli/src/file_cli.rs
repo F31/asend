@@ -162,6 +162,59 @@ pub async fn run(args: &[String]) -> i32 {
                 2
             }
         },
+        Some("discover") => {
+            let mut target = None;
+            let mut index = 1;
+            while index < args.len() {
+                let flag = args[index].as_str();
+                let value = match next_value(args, &mut index, flag) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        eprintln!("{error}");
+                        return 2;
+                    }
+                };
+                if flag == "--addr" {
+                    match parse_addr(value, "--addr") {
+                        Ok(addr) => target = Some(addr),
+                        Err(error) => {
+                            eprintln!("{error}");
+                            return 2;
+                        }
+                    }
+                } else {
+                    eprintln!("invalid discover flag: {flag}");
+                    eprintln!("usage: asend-cli discover --addr UDP_ADDR");
+                    return 2;
+                }
+            }
+            let Some(target) = target else {
+                eprintln!("missing --addr");
+                eprintln!("usage: asend-cli discover --addr UDP_ADDR");
+                return 2;
+            };
+            match probe_nearby(target).await {
+                Ok(candidates) if candidates.is_empty() => {
+                    eprintln!("no nearby receiver responded");
+                    1
+                }
+                Ok(candidates) => {
+                    for candidate in candidates {
+                        println!(
+                            "nearby addr={} alias={} instance={}",
+                            candidate.addr,
+                            candidate.alias.as_deref().unwrap_or("-"),
+                            hex(&candidate.instance_hint)
+                        );
+                    }
+                    0
+                }
+                Err(error) => {
+                    eprintln!("asend-discover failed: {error}");
+                    1
+                }
+            }
+        }
         Some("receive-file") => match parse_receive_file_args(&args[1..]) {
             Ok(args) => match run_receive_file(args).await {
                 Ok(line) => {
@@ -180,7 +233,7 @@ pub async fn run(args: &[String]) -> i32 {
             }
         },
         _ => {
-            eprintln!("usage: asend-cli send-file|receive-file");
+            eprintln!("usage: asend-cli send-file|receive-file|discover");
             2
         }
     }
@@ -364,7 +417,13 @@ fn manifest_for_file(
     Ok((manifest, source_dir))
 }
 
-async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr), String> {
+struct NearbyCandidate {
+    addr: SocketAddr,
+    alias: Option<String>,
+    instance_hint: [u8; 16],
+}
+
+async fn probe_nearby(target: SocketAddr) -> Result<Vec<NearbyCandidate>, String> {
     let socket = UdpSocket::bind("0.0.0.0:0")
         .await
         .map_err(|error| format!("bind discovery socket: {error}"))?;
@@ -382,7 +441,7 @@ async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr
         .await
         .map_err(|error| format!("send discovery probe: {error}"))?;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    let mut candidates: Vec<SocketAddr> = Vec::new();
+    let mut candidates: Vec<NearbyCandidate> = Vec::new();
     let mut buf = [0u8; 1200];
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -406,18 +465,38 @@ async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr
         if port == 0 || port == u16::MAX {
             continue;
         }
-        let address = SocketAddr::new(src.ip(), port);
-        if !candidates.contains(&address) {
-            candidates.push(address);
+        let addr = SocketAddr::new(src.ip(), port);
+        if candidates.iter().any(|candidate| candidate.addr == addr) {
+            continue;
         }
+        candidates.push(NearbyCandidate {
+            addr,
+            alias: response.probe.alias,
+            instance_hint: response.probe.instance_hint,
+        });
     }
+    Ok(candidates)
+}
+
+async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr), String> {
+    let candidates = probe_nearby(target).await?;
     match candidates.as_slice() {
-        [address] => Ok((*address, SocketAddr::new(address.ip(), address.port() + 1))),
+        [candidate] => Ok((
+            candidate.addr,
+            SocketAddr::new(candidate.addr.ip(), candidate.addr.port() + 1),
+        )),
         [] => {
             Err("no nearby receiver responded; check UDP discovery port and firewall".to_string())
         }
         _ => {
-            Err("multiple nearby receivers responded; use explicit --addr/--data-addr".to_string())
+            let list = candidates
+                .iter()
+                .map(|candidate| candidate.addr.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            Err(format!(
+                "multiple nearby receivers responded: {list}; use explicit --addr/--data-addr"
+            ))
         }
     }
 }

@@ -80,7 +80,7 @@ async fn main() {
     }
     if matches!(
         args.first().map(String::as_str),
-        Some("send-file" | "receive-file")
+        Some("send-file" | "receive-file" | "discover")
     ) {
         let code = file_cli::run(&args).await;
         std::process::exit(code);

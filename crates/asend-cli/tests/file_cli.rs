@@ -368,6 +368,22 @@ fn send_file_discovers_receiver_and_uses_explicit_trust() {
         ready.starts_with("asend-receive-file ready "),
         "ready={ready:?}"
     );
+    let discovered = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args(["discover", "--addr", &udp_addr.to_string()])
+        .output()
+        .unwrap();
+    assert!(
+        discovered.status.success(),
+        "discover stderr={}",
+        String::from_utf8_lossy(&discovered.stderr)
+    );
+    let discovered_stdout = String::from_utf8_lossy(&discovered.stdout);
+    assert!(
+        discovered_stdout.contains(&format!(
+            "nearby addr=127.0.0.1:{control_port} alias=discover-test instance="
+        )),
+        "discover stdout={discovered_stdout}"
+    );
     let sender = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
         .args([
             "send-file",

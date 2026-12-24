@@ -11,3 +11,9 @@
   - 负向：无响应返回 `no nearby receiver responded`；
   - 全量 workspace tests、fmt、clippy -D warnings、OpenSpec strict 126/126 通过；Windows CLI release 重建。
 - 限制：未实现 LocalSend 式自动信任/一次性免配对；发现协议只广播/单播一个控制端口，数据端口约定为控制端口+1；多设备只拒绝不提供列表；真实跨机 UDP 广播/防火墙尚未验证；桌面 UI 附近设备列表仍 NOT_RUN。
+
+## 附近列表与多候选提示
+
+- 新增 `asend-cli discover --addr UDP_ADDR`：发送 Probe 并列出附近响应器 `nearby addr=IP:CONTROL_PORT alias=NAME instance=HEX`，无响应退出 1。
+- `send-file --discover` 在多响应时列出所有候选地址并拒绝自动选择；无响应/多响应均要求用户检查或使用显式 `--addr/--data-addr`。
+- 回环测试新增 `discover` 列表断言，确认显式 `--alias` 与源 IP/控制端口出现在列表中；全量测试、fmt、clippy、OpenSpec strict 126/126 通过；Windows CLI 重建。
