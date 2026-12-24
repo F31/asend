@@ -338,11 +338,35 @@ async fn data_channel_open_blocks_data_end_ticket_consumption_and_large_block() 
     let ticket2 = mgr.ticket(&key2).unwrap();
     assert!(matches!(
         mgr.consume_ticket(&key2, &ticket2, 1, 1000 + 60_001),
-        Err(FileError::TicketInvalid)
+        Err(FileError::TicketExpired)
     ));
     // Fresh ticket still valid after one failed attempt (< 3).
     let ticket2 = mgr.ticket(&key2).unwrap();
     mgr.consume_ticket(&key2, &ticket2, 1, 1000 + 1000).unwrap();
+
+    // Three failures invalidate an unused ticket even when the value is correct.
+    let tid_fail = [0x47u8; 16];
+    let key_fail = TransferKey::new(local, origin, receiver_pin, tid_fail);
+    let manifest_fail = FileManifest::build(
+        tid_fail,
+        4,
+        vec![ManifestEntry::new(1, "f.bin", 1, 1).unwrap()],
+    )
+    .unwrap();
+    mgr.create_offer(&key_fail, &manifest_fail, 1000).unwrap();
+    mgr.accept(&key_fail, 1000).unwrap();
+    let good_ticket = mgr.ticket(&key_fail).unwrap();
+    let wrong = [0x99u8; 32];
+    for _ in 0..3 {
+        assert!(matches!(
+            mgr.consume_ticket(&key_fail, &wrong, 1, 1000 + 1000),
+            Err(FileError::TicketInvalid)
+        ));
+    }
+    assert!(matches!(
+        mgr.consume_ticket(&key_fail, &good_ticket, 1, 1000 + 1000),
+        Err(FileError::TicketInvalid)
+    ));
 
     // Non-OPEN first frame on D is rejected.
     let tid3 = [0x46u8; 16];

@@ -1,13 +1,17 @@
 use std::fmt;
 use std::fs::{self, OpenOptions};
+use std::future::Future;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::hashing::blake3_file_cancellable;
 use crate::load::LoadError;
+use crate::protocol::Envelope;
 use crate::storage::Subject;
 
 const MAX_COUNT: usize = 120_000;
@@ -24,9 +28,17 @@ pub enum FileError {
     MissingBlock,
     InvalidState,
     StaleEpoch,
+    Busy,
+    Rejected(String),
+    SourceChanged,
     FinalDigestMismatch,
     TargetExists,
     TicketInvalid,
+    TicketExpired,
+    CheckTimeout,
+    CommitTimeout,
+    CheckCancelled,
+    ConfirmTimeout,
     Load(LoadError),
     Tls(String),
     Storage(String),
@@ -44,9 +56,17 @@ impl fmt::Display for FileError {
             Self::MissingBlock => f.write_str("MISSING_BLOCK"),
             Self::InvalidState => f.write_str("INVALID_STATE"),
             Self::StaleEpoch => f.write_str("STALE_EPOCH"),
+            Self::Busy => f.write_str("BUSY"),
+            Self::Rejected(code) => write!(f, "REJECTED: {code}"),
+            Self::SourceChanged => f.write_str("SOURCE_CHANGED"),
             Self::FinalDigestMismatch => f.write_str("FINAL_DIGEST_MISMATCH"),
             Self::TargetExists => f.write_str("target already exists"),
-            Self::TicketInvalid => f.write_str("transfer ticket invalid/expired/consumed"),
+            Self::TicketInvalid => f.write_str("transfer ticket invalid/consumed"),
+            Self::TicketExpired => f.write_str("transfer ticket expired"),
+            Self::CheckTimeout => f.write_str("CHECK_TIMEOUT"),
+            Self::CommitTimeout => f.write_str("COMMIT_TIMEOUT"),
+            Self::CheckCancelled => f.write_str("CHECK_CANCELLED"),
+            Self::ConfirmTimeout => f.write_str("CONFIRM_TIMEOUT"),
             Self::Load(e) => write!(f, "load control: {e}"),
             Self::Tls(e) => write!(f, "data channel tls error: {e}"),
             Self::Storage(e) => write!(f, "file storage error: {e}"),
@@ -80,6 +100,25 @@ pub fn compute_final_digest(manifest_id: &[u8; 32], regular_file_digests: &[[u8;
         hasher.update(digest);
     }
     *hasher.finalize().as_bytes()
+}
+
+pub trait ManifestPolicy: Send + Sync {
+    fn review(&self, manifest: &FileManifest) -> Result<(), &'static str>;
+}
+
+pub struct AcceptAll;
+
+impl ManifestPolicy for AcceptAll {
+    fn review(&self, _manifest: &FileManifest) -> Result<(), &'static str> {
+        Ok(())
+    }
+}
+
+pub trait ManifestConfirmation: Send + Sync {
+    fn confirm<'a>(
+        &'a self,
+        manifest: &'a FileManifest,
+    ) -> Pin<Box<dyn Future<Output = Result<(), &'static str>> + Send + 'a>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,6 +373,55 @@ impl TransferState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferSummary {
+    pub local: Subject,
+    pub origin: Subject,
+    pub endpoint_id: [u8; 32],
+    pub transfer_id: [u8; 16],
+    pub state: TransferState,
+    pub epoch: u64,
+    pub file_count: usize,
+    pub total_bytes: u64,
+    pub final_digest_present: bool,
+    pub saved_evidence: bool,
+    pub checkpoint_present: bool,
+    pub conversation_id: Option<[u8; 16]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceReference {
+    pub transfer_id: [u8; 16],
+    pub conversation_id: [u8; 16],
+}
+
+pub fn parse_resource_reference(envelope: &Envelope) -> Option<ResourceReference> {
+    if envelope.kind != 5
+        || envelope.content_type != "application/vnd.asend.resource"
+        || envelope.delivery != 3
+        || envelope.content.len() != 16
+        || envelope.conversation_id.len() != 16
+    {
+        return None;
+    }
+    let required_capabilities = ["file_v1", "resource_ref_v1"];
+    if !required_capabilities
+        .iter()
+        .all(|capability| envelope.required.iter().any(|item| item == capability))
+    {
+        return None;
+    }
+    let transfer_id: [u8; 16] = envelope.content.as_slice().try_into().ok()?;
+    let conversation_id: [u8; 16] = envelope.conversation_id.as_slice().try_into().ok()?;
+    if transfer_id.iter().all(|byte| *byte == 0) || conversation_id.iter().all(|byte| *byte == 0) {
+        return None;
+    }
+    Some(ResourceReference {
+        transfer_id,
+        conversation_id,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferStatus {
     pub state: TransferState,
     pub epoch: u64,
@@ -376,6 +464,34 @@ type TransferRowRaw = (
     Option<String>,
 );
 
+type TicketRowRaw = (Option<Vec<u8>>, i64, i64, i64, Vec<u8>);
+
+pub fn staged_final_digest(root: &Path, manifest: &FileManifest) -> Result<[u8; 32], FileError> {
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    staged_final_digest_cancellable(root, manifest, &cancel)
+}
+
+pub fn staged_final_digest_cancellable(
+    root: &Path,
+    manifest: &FileManifest,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<[u8; 32], FileError> {
+    let staging = root.join("staging").join(hex(&manifest.transfer_id));
+    let mut digests = Vec::new();
+    for entry in manifest.regular_entries() {
+        let path = staging.join(&entry.path);
+        let digest = match blake3_file_cancellable(&path, cancel) {
+            Ok((size, digest)) if size == entry.size => digest,
+            Ok(_) => return Err(FileError::MissingBlock),
+            Err(FileError::CheckCancelled) => return Err(FileError::CheckCancelled),
+            Err(_) if entry.size == 0 => blake3_32(&[]),
+            Err(_) => return Err(FileError::MissingBlock),
+        };
+        digests.push(digest);
+    }
+    Ok(compute_final_digest(&manifest.manifest_id, &digests))
+}
+
 pub struct FileManager {
     conn: Mutex<Connection>,
     root: PathBuf,
@@ -383,6 +499,13 @@ pub struct FileManager {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn wall_now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl FileManager {
@@ -410,9 +533,29 @@ impl FileManager {
                  ticket BLOB, ticket_expires_ms INTEGER NOT NULL DEFAULT 0,
                  ticket_consumed INTEGER NOT NULL DEFAULT 0,
                  ticket_failures INTEGER NOT NULL DEFAULT 0,
+                 check_started_ms INTEGER NOT NULL DEFAULT 0,
+                 commit_started_ms INTEGER NOT NULL DEFAULT 0,
+                 control_id BLOB NOT NULL DEFAULT X'0000000000000000000000000000000000000000000000000000000000000000',
+                 conversation_id BLOB,
                  PRIMARY KEY (
                      local_domain, local_peer, origin_domain, origin_peer,
                      endpoint_id, transfer_id
+                 )
+             );
+             CREATE TABLE IF NOT EXISTS transfer_conversation_links (
+                 transfer_id BLOB PRIMARY KEY,
+                 conversation_id BLOB NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS transfer_resumes (
+                 local_domain BLOB NOT NULL, local_peer BLOB NOT NULL,
+                 origin_domain BLOB NOT NULL, origin_peer BLOB NOT NULL,
+                 endpoint_id BLOB NOT NULL, transfer_id BLOB NOT NULL,
+                 resume_id BLOB NOT NULL, from_epoch INTEGER NOT NULL,
+                 new_epoch INTEGER NOT NULL, ranges_json TEXT NOT NULL,
+                 control_id BLOB NOT NULL DEFAULT X'0000000000000000000000000000000000000000000000000000000000000000',
+                 PRIMARY KEY (
+                     local_domain, local_peer, origin_domain, origin_peer,
+                     endpoint_id, transfer_id, resume_id
                  )
              );
              CREATE TABLE IF NOT EXISTS transfer_files (
@@ -429,6 +572,19 @@ impl FileManager {
              );",
         )
         .map_err(|e| FileError::Storage(e.to_string()))?;
+        let has_conversation_column = conn
+            .prepare("PRAGMA table_info(transfers)")
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .iter()
+            .any(|name| name == "conversation_id");
+        if !has_conversation_column {
+            conn.execute("ALTER TABLE transfers ADD COLUMN conversation_id BLOB", [])
+                .map_err(|error| FileError::Storage(error.to_string()))?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
             root: root_dir.to_path_buf(),
@@ -439,6 +595,122 @@ impl FileManager {
         self.conn
             .lock()
             .map_err(|_| FileError::Storage("lock poisoned".into()))
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn sanitized_transfers(db_path: &Path) -> Result<Vec<TransferSummary>, FileError> {
+        if !db_path.exists() {
+            return Ok(Vec::new());
+        }
+        let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let has_conversation_column = conn
+            .prepare("PRAGMA table_info(transfers)")
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .iter()
+            .any(|name| name == "conversation_id");
+        let conversation_column = if has_conversation_column {
+            "conversation_id"
+        } else {
+            "NULL"
+        };
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT local_domain, local_peer, origin_domain, origin_peer,
+                        endpoint_id, transfer_id, manifest_json, state, epoch,
+                        final_digest, resume_id, {conversation_column}
+                 FROM transfers
+                 ORDER BY local_domain, local_peer, origin_domain, origin_peer, transfer_id"
+            ))
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, Vec<u8>>(0)?,
+                    row.get::<_, Vec<u8>>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                    row.get::<_, Vec<u8>>(3)?,
+                    row.get::<_, Vec<u8>>(4)?,
+                    row.get::<_, Vec<u8>>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, i64>(8)?,
+                    row.get::<_, Option<Vec<u8>>>(9)?,
+                    row.get::<_, Option<Vec<u8>>>(10)?,
+                    row.get::<_, Option<Vec<u8>>>(11)?,
+                ))
+            })
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let mut summaries = Vec::new();
+        for row in rows {
+            let (
+                local_d,
+                local_p,
+                origin_d,
+                origin_p,
+                endpoint,
+                transfer_id,
+                manifest_json,
+                state,
+                epoch,
+                final_digest,
+                resume_id,
+                conversation_id,
+            ) = row.map_err(|error| FileError::Storage(error.to_string()))?;
+            let manifest: FileManifest = serde_json::from_str(&manifest_json)
+                .map_err(|error| FileError::Storage(format!("corrupt manifest: {error}")))?;
+            let state = TransferState::parse(&state)?;
+            let final_digest_present = final_digest.is_some_and(|digest| digest.len() == 32);
+            let saved_evidence = state == TransferState::Saved && final_digest_present;
+            summaries.push(TransferSummary {
+                local: Subject::new(
+                    local_d
+                        .try_into()
+                        .map_err(|_| FileError::Storage("bad local domain".into()))?,
+                    local_p
+                        .try_into()
+                        .map_err(|_| FileError::Storage("bad local peer".into()))?,
+                ),
+                origin: Subject::new(
+                    origin_d
+                        .try_into()
+                        .map_err(|_| FileError::Storage("bad origin domain".into()))?,
+                    origin_p
+                        .try_into()
+                        .map_err(|_| FileError::Storage("bad origin peer".into()))?,
+                ),
+                endpoint_id: endpoint
+                    .try_into()
+                    .map_err(|_| FileError::Storage("bad endpoint".into()))?,
+                transfer_id: transfer_id
+                    .try_into()
+                    .map_err(|_| FileError::Storage("bad transfer id".into()))?,
+                state,
+                epoch: epoch
+                    .try_into()
+                    .map_err(|_| FileError::Storage("bad epoch".into()))?,
+                file_count: manifest.entries.len(),
+                total_bytes: manifest.total_bytes,
+                final_digest_present,
+                saved_evidence,
+                checkpoint_present: resume_id.is_some(),
+                conversation_id: conversation_id
+                    .map(|bytes| {
+                        bytes
+                            .try_into()
+                            .map_err(|_| FileError::Storage("bad conversation_id".into()))
+                    })
+                    .transpose()?,
+            });
+        }
+        Ok(summaries)
     }
 
     fn staging_root(&self, transfer_id: &[u8; 16]) -> PathBuf {
@@ -575,6 +847,31 @@ impl FileManager {
                 TransferState::List.as_str(),
             ],
         )?;
+        let pending_conversation: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT conversation_id FROM transfer_conversation_links WHERE transfer_id=?1",
+                params![key.transfer_id.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(conversation) = pending_conversation {
+            if conversation.len() == 16 {
+                tx.execute(
+                    "UPDATE transfers SET conversation_id=?1
+                     WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5
+                       AND endpoint_id=?6 AND transfer_id=?7",
+                    params![
+                        conversation,
+                        key.local.domain_id.as_slice(),
+                        key.local.peer_id.as_slice(),
+                        key.origin.domain_id.as_slice(),
+                        key.origin.peer_id.as_slice(),
+                        key.endpoint_id.as_slice(),
+                        key.transfer_id.as_slice(),
+                    ],
+                )?;
+            }
+        }
         tx.execute(
             "DELETE FROM transfer_files
              WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
@@ -612,6 +909,167 @@ impl FileManager {
         Ok(())
     }
 
+    pub fn set_transfer_conversation(
+        &self,
+        key: &TransferKey,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE transfers SET conversation_id=?1
+                 WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5
+                   AND endpoint_id=?6 AND transfer_id=?7",
+                params![
+                    conversation_id.map(|id| id.to_vec()),
+                    key.local.domain_id.as_slice(),
+                    key.local.peer_id.as_slice(),
+                    key.origin.domain_id.as_slice(),
+                    key.origin.peer_id.as_slice(),
+                    key.endpoint_id.as_slice(),
+                    key.transfer_id.as_slice(),
+                ],
+            )
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        if changed == 0 {
+            return Err(FileError::Storage("transfer not found".into()));
+        }
+        Self::write_conversation_link(&conn, key.transfer_id, conversation_id)?;
+        Ok(())
+    }
+
+    fn write_conversation_link(
+        conn: &Connection,
+        transfer_id: [u8; 16],
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        match conversation_id {
+            Some(conversation_id) => {
+                conn.execute(
+                    "INSERT INTO transfer_conversation_links (transfer_id, conversation_id)
+                     VALUES (?1, ?2)
+                     ON CONFLICT(transfer_id) DO UPDATE SET conversation_id=excluded.conversation_id",
+                    params![transfer_id.as_slice(), conversation_id.as_slice()],
+                )
+                .map_err(|error| FileError::Storage(error.to_string()))?;
+            }
+            None => {
+                conn.execute(
+                    "DELETE FROM transfer_conversation_links WHERE transfer_id=?1",
+                    params![transfer_id.as_slice()],
+                )
+                .map_err(|error| FileError::Storage(error.to_string()))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn associate_conversation(
+        &self,
+        transfer_id: [u8; 16],
+        conversation_id: [u8; 16],
+    ) -> Result<usize, FileError> {
+        if transfer_id.iter().all(|byte| *byte == 0)
+            || conversation_id.iter().all(|byte| *byte == 0)
+        {
+            return Err(FileError::InvalidManifest(
+                "zero transfer or conversation_id",
+            ));
+        }
+        let conn = self.lock()?;
+        Self::write_conversation_link(&conn, transfer_id, Some(conversation_id))?;
+        conn.execute(
+            "UPDATE transfers SET conversation_id=?1 WHERE transfer_id=?2",
+            params![conversation_id.as_slice(), transfer_id.as_slice()],
+        )
+        .map_err(|error| FileError::Storage(error.to_string()))
+    }
+
+    pub fn record_outgoing_saved(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        final_digest: [u8; 32],
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        if key.transfer_id != manifest.transfer_id {
+            return Err(FileError::InvalidManifest("transfer_id mismatch"));
+        }
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            self.associate_conversation(key.transfer_id, conversation_id)?;
+        }
+        self.create_offer(key, manifest, now_ms)?;
+        let conn = self.lock()?;
+        let tx = conn.unchecked_transaction()?;
+        let changed = tx.execute(
+            "UPDATE transfers
+             SET state=?1, epoch=1, computed_final_digest=?2, final_digest=?2,
+                 commit_phase='SAVED', resume_id=NULL, ticket=NULL,
+                 ticket_expires_ms=0, ticket_consumed=0, ticket_failures=0
+             WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6
+               AND endpoint_id=?7 AND transfer_id=?8",
+            params![
+                TransferState::Saved.as_str(),
+                final_digest.as_slice(),
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice(),
+            ],
+        )?;
+        if changed == 0 {
+            return Err(FileError::Storage("transfer not found".into()));
+        }
+        tx.execute(
+            "UPDATE transfer_files SET confirmed_end=size
+             WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
+               AND endpoint_id=?5 AND transfer_id=?6",
+            params![
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice(),
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn bind_conversation_by_transfer_id(
+        &self,
+        transfer_id: [u8; 16],
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<usize, FileError> {
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE transfers SET conversation_id=?1 WHERE transfer_id=?2",
+                params![
+                    conversation_id.map(|id| id.to_vec()),
+                    transfer_id.as_slice()
+                ],
+            )
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        if changed > 0 {
+            Self::write_conversation_link(&conn, transfer_id, conversation_id)?;
+        }
+        Ok(changed)
+    }
+
     fn issue_ticket(
         conn: &Connection,
         key: &TransferKey,
@@ -638,6 +1096,15 @@ impl FileManager {
     }
 
     pub fn accept(&self, key: &TransferKey, now_ms: u64) -> Result<(), FileError> {
+        self.accept_on(key, now_ms, [0u8; 32])
+    }
+
+    pub fn accept_on(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        control_id: [u8; 32],
+    ) -> Result<(), FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
         if row.state != TransferState::List {
@@ -645,6 +1112,18 @@ impl FileManager {
         }
         Self::update_state(&conn, key, TransferState::Armed, None)?;
         Self::issue_ticket(&conn, key, 1, now_ms)?;
+        conn.execute(
+            "UPDATE transfers SET control_id=?1 WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5 AND endpoint_id=?6 AND transfer_id=?7",
+            params![
+                control_id.as_slice(),
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+        )?;
         Ok(())
     }
 
@@ -675,11 +1154,22 @@ impl FileManager {
         epoch: u64,
         now_ms: u64,
     ) -> Result<(), FileError> {
+        self.consume_ticket_on(key, ticket, epoch, now_ms, [0u8; 32])
+    }
+
+    pub fn consume_ticket_on(
+        &self,
+        key: &TransferKey,
+        ticket: &[u8; 32],
+        epoch: u64,
+        now_ms: u64,
+        control_id: [u8; 32],
+    ) -> Result<(), FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
-        let raw: Option<(Option<Vec<u8>>, i64, i64, i64)> = conn
+        let raw: Option<TicketRowRaw> = conn
             .query_row(
-                "SELECT ticket, ticket_expires_ms, ticket_consumed, ticket_failures FROM transfers WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
+                "SELECT ticket, ticket_expires_ms, ticket_consumed, ticket_failures, control_id FROM transfers WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
                 params![
                     key.local.domain_id.as_slice(),
                     key.local.peer_id.as_slice(),
@@ -688,18 +1178,19 @@ impl FileManager {
                     key.endpoint_id.as_slice(),
                     key.transfer_id.as_slice()
                 ],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
-        let Some((stored, expires, consumed, failures)) = raw else {
+        let Some((stored, expires, consumed, failures, owner)) = raw else {
             return Err(FileError::InvalidState);
         };
-        let ok = row.state == TransferState::Armed
+        let base_ok = row.state == TransferState::Armed
             && row.epoch == epoch
             && stored.as_deref() == Some(ticket.as_slice())
             && consumed == 0
-            && (now_ms as i64) <= expires;
-        if !ok {
+            && owner.as_slice() == control_id.as_slice();
+        let expired = base_ok && (now_ms as i64) > expires;
+        if !base_ok || expired {
             let failures = failures + 1;
             let consumed = if failures >= 3 { 1 } else { consumed };
             conn.execute(
@@ -715,7 +1206,11 @@ impl FileManager {
                     key.transfer_id.as_slice()
                 ],
             )?;
-            return Err(FileError::TicketInvalid);
+            return Err(if expired {
+                FileError::TicketExpired
+            } else {
+                FileError::TicketInvalid
+            });
         }
         conn.execute(
             "UPDATE transfers SET ticket_consumed=1 WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
@@ -877,24 +1372,10 @@ impl FileManager {
     }
 
     fn compute_staged_final_digest(&self, manifest: &FileManifest) -> Result<[u8; 32], FileError> {
-        let staging = self.staging_root(&manifest.transfer_id);
-        let mut digests = Vec::new();
-        for entry in manifest.regular_entries() {
-            let path = staging.join(&entry.path);
-            let bytes = match fs::read(&path) {
-                Ok(b) => b,
-                Err(_) if entry.size == 0 => Vec::new(),
-                Err(_) => return Err(FileError::MissingBlock),
-            };
-            if bytes.len() as u64 != entry.size {
-                return Err(FileError::MissingBlock);
-            }
-            digests.push(blake3_32(&bytes));
-        }
-        Ok(compute_final_digest(&manifest.manifest_id, &digests))
+        staged_final_digest(&self.root, manifest)
     }
 
-    pub fn data_end(&self, key: &TransferKey, epoch: u64) -> Result<(), FileError> {
+    pub fn begin_check(&self, key: &TransferKey, epoch: u64, now_ms: u64) -> Result<(), FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
         if row.epoch != epoch {
@@ -911,6 +1392,50 @@ impl FileManager {
                 return Err(FileError::MissingBlock);
             }
         }
+        conn.execute(
+            "UPDATE transfers SET check_started_ms=?1 WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5 AND endpoint_id=?6 AND transfer_id=?7",
+            params![
+                now_ms as i64,
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn complete_check(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        timeout: std::time::Duration,
+    ) -> Result<[u8; 32], FileError> {
+        let conn = self.lock()?;
+        let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
+        if row.state != TransferState::Check {
+            return Err(FileError::InvalidState);
+        }
+        let started: i64 = conn.query_row(
+            "SELECT check_started_ms FROM transfers WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
+            params![
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+            |r| r.get(0),
+        )?;
+        let timeout_ms = timeout.as_millis().min(i64::MAX as u128) as u64;
+        if now_ms.saturating_sub(started.max(0) as u64) > timeout_ms {
+            Self::update_state(&conn, key, TransferState::Paused, None)?;
+            return Err(FileError::CheckTimeout);
+        }
+        let compute_started = std::time::Instant::now();
         let final_digest = match self.compute_staged_final_digest(&row.manifest) {
             Ok(d) => d,
             Err(e) => {
@@ -918,8 +1443,69 @@ impl FileManager {
                 return Err(e);
             }
         };
+        let elapsed_ms = now_ms
+            .saturating_sub(started.max(0) as u64)
+            .saturating_add(compute_started.elapsed().as_millis().min(u64::MAX as u128) as u64);
+        if elapsed_ms > timeout_ms {
+            Self::update_state(&conn, key, TransferState::Paused, None)?;
+            return Err(FileError::CheckTimeout);
+        }
         conn.execute(
-            "UPDATE transfers SET state=?1, computed_final_digest=?2 WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6 AND endpoint_id=?7 AND transfer_id=?8",
+            "UPDATE transfers SET state=?1, computed_final_digest=?2, check_started_ms=0 WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6 AND endpoint_id=?7 AND transfer_id=?8",
+            params![
+                TransferState::Ready.as_str(),
+                final_digest.as_slice(),
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+        )?;
+        Ok(final_digest)
+    }
+
+    pub fn timeout_check(&self, key: &TransferKey) -> Result<(), FileError> {
+        let conn = self.lock()?;
+        let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
+        if row.state == TransferState::Check {
+            Self::update_state(&conn, key, TransferState::Paused, None)?;
+        }
+        Ok(())
+    }
+
+    pub fn complete_check_with_digest(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        timeout: std::time::Duration,
+        final_digest: [u8; 32],
+    ) -> Result<(), FileError> {
+        let conn = self.lock()?;
+        let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
+        if row.state != TransferState::Check {
+            return Err(FileError::InvalidState);
+        }
+        let started: i64 = conn.query_row(
+            "SELECT check_started_ms FROM transfers WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
+            params![
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+            |r| r.get(0),
+        )?;
+        let timeout_ms = timeout.as_millis().min(i64::MAX as u128) as u64;
+        if now_ms.saturating_sub(started.max(0) as u64) > timeout_ms {
+            Self::update_state(&conn, key, TransferState::Paused, None)?;
+            return Err(FileError::CheckTimeout);
+        }
+        conn.execute(
+            "UPDATE transfers SET state=?1, computed_final_digest=?2, check_started_ms=0 WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6 AND endpoint_id=?7 AND transfer_id=?8",
             params![
                 TransferState::Ready.as_str(),
                 final_digest.as_slice(),
@@ -934,10 +1520,29 @@ impl FileManager {
         Ok(())
     }
 
+    pub fn data_end(&self, key: &TransferKey, epoch: u64) -> Result<(), FileError> {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        self.begin_check(key, epoch, now_ms)?;
+        self.complete_check(key, now_ms, std::time::Duration::from_secs(60))?;
+        Ok(())
+    }
+
     pub fn commit_prepare(
         &self,
         key: &TransferKey,
         final_digest: [u8; 32],
+    ) -> Result<CommitEcho, FileError> {
+        self.commit_prepare_at(key, final_digest, wall_now_ms())
+    }
+
+    pub fn commit_prepare_at(
+        &self,
+        key: &TransferKey,
+        final_digest: [u8; 32],
+        now_ms: u64,
     ) -> Result<CommitEcho, FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
@@ -949,10 +1554,11 @@ impl FileManager {
             return Err(FileError::FinalDigestMismatch);
         }
         conn.execute(
-            "UPDATE transfers SET state=?1, final_digest=?2, commit_phase='INTENT' WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6 AND endpoint_id=?7 AND transfer_id=?8",
+            "UPDATE transfers SET state=?1, final_digest=?2, commit_phase='INTENT', commit_started_ms=?3 WHERE local_domain=?4 AND local_peer=?5 AND origin_domain=?6 AND origin_peer=?7 AND endpoint_id=?8 AND transfer_id=?9",
             params![
                 TransferState::Committing.as_str(),
                 final_digest.as_slice(),
+                now_ms as i64,
                 key.local.domain_id.as_slice(),
                 key.local.peer_id.as_slice(),
                 key.origin.domain_id.as_slice(),
@@ -967,6 +1573,22 @@ impl FileManager {
             final_digest,
             route_epoch: row.epoch,
         })
+    }
+
+    fn commit_elapsed_ms(conn: &Connection, key: &TransferKey) -> Result<u64, FileError> {
+        let started: i64 = conn.query_row(
+            "SELECT commit_started_ms FROM transfers WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4 AND endpoint_id=?5 AND transfer_id=?6",
+            params![
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+            |r| r.get(0),
+        )?;
+        Ok(started.max(0) as u64)
     }
 
     fn publish_inner(
@@ -1004,10 +1626,25 @@ impl FileManager {
     }
 
     pub fn publish_rename(&self, key: &TransferKey) -> Result<(), FileError> {
+        self.publish_rename_at(key, wall_now_ms(), std::time::Duration::from_secs(60))
+    }
+
+    pub fn publish_rename_at(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        timeout: std::time::Duration,
+    ) -> Result<(), FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
         if row.state != TransferState::Committing || row.commit_phase.as_deref() != Some("INTENT") {
             return Err(FileError::InvalidState);
+        }
+        let started = Self::commit_elapsed_ms(&conn, key)?;
+        let timeout_ms = timeout.as_millis().min(i64::MAX as u128) as u64;
+        if now_ms.saturating_sub(started) > timeout_ms {
+            Self::update_state(&conn, key, TransferState::Failed, None)?;
+            return Err(FileError::CommitTimeout);
         }
         if let Err(e) = self.publish_inner(&conn, key, &row) {
             if matches!(e, FileError::TargetExists) {
@@ -1019,6 +1656,15 @@ impl FileManager {
     }
 
     pub fn commit_finish(&self, key: &TransferKey) -> Result<CommitEcho, FileError> {
+        self.commit_finish_at(key, wall_now_ms(), std::time::Duration::from_secs(60))
+    }
+
+    pub fn commit_finish_at(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        timeout: std::time::Duration,
+    ) -> Result<CommitEcho, FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
         let echo = CommitEcho {
@@ -1030,6 +1676,11 @@ impl FileManager {
         match (row.state, row.commit_phase.as_deref()) {
             (TransferState::Saved, _) => Ok(echo),
             (TransferState::Committing, Some("PUBLISHED")) => {
+                let started = Self::commit_elapsed_ms(&conn, key)?;
+                let timeout_ms = timeout.as_millis().min(i64::MAX as u128) as u64;
+                if now_ms.saturating_sub(started) > timeout_ms {
+                    return Err(FileError::CommitTimeout);
+                }
                 conn.execute(
                     "UPDATE transfers SET state=?1, commit_phase='SAVED' WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5 AND endpoint_id=?6 AND transfer_id=?7",
                     params![
@@ -1225,10 +1876,99 @@ impl FileManager {
         resume_id: [u8; 16],
         last_epoch: u64,
     ) -> Result<ResumeInfo, FileError> {
-        let conn = self.lock()?;
-        let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        self.resume_at(key, resume_id, last_epoch, now_ms)
+    }
+
+    pub fn resume_at(
+        &self,
+        key: &TransferKey,
+        resume_id: [u8; 16],
+        last_epoch: u64,
+        now_ms: u64,
+    ) -> Result<ResumeInfo, FileError> {
+        self.resume_at_on(key, resume_id, last_epoch, now_ms, [0u8; 32])
+    }
+
+    pub fn resume_at_on(
+        &self,
+        key: &TransferKey,
+        resume_id: [u8; 16],
+        last_epoch: u64,
+        now_ms: u64,
+        control_id: [u8; 32],
+    ) -> Result<ResumeInfo, FileError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| FileError::Storage(e.to_string()))?;
+        let row = Self::load_row(&tx, key)?.ok_or(FileError::InvalidState)?;
+        if resume_id.iter().all(|b| *b == 0) {
+            return Err(FileError::InvalidState);
+        }
+        if row.state == TransferState::Recover {
+            return Err(FileError::Busy);
+        }
         if last_epoch != row.epoch {
-            return Err(FileError::StaleEpoch);
+            let replay: Option<(i64, i64, String, Vec<u8>)> = tx
+                .query_row(
+                    "SELECT from_epoch, new_epoch, ranges_json, control_id FROM transfer_resumes
+                     WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
+                       AND endpoint_id=?5 AND transfer_id=?6 AND resume_id=?7",
+                    params![
+                        key.local.domain_id.as_slice(),
+                        key.local.peer_id.as_slice(),
+                        key.origin.domain_id.as_slice(),
+                        key.origin.peer_id.as_slice(),
+                        key.endpoint_id.as_slice(),
+                        key.transfer_id.as_slice(),
+                        resume_id.as_slice()
+                    ],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()
+                .map_err(|e| FileError::Storage(e.to_string()))?;
+            let Some((from_epoch, new_epoch, ranges_json, owner)) = replay else {
+                return Err(FileError::StaleEpoch);
+            };
+            let ticket_state: (i64, i64, Vec<u8>) = tx
+                .query_row(
+                    "SELECT ticket_consumed, ticket_expires_ms, control_id FROM transfers
+                     WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
+                       AND endpoint_id=?5 AND transfer_id=?6",
+                    params![
+                        key.local.domain_id.as_slice(),
+                        key.local.peer_id.as_slice(),
+                        key.origin.domain_id.as_slice(),
+                        key.origin.peer_id.as_slice(),
+                        key.endpoint_id.as_slice(),
+                        key.transfer_id.as_slice()
+                    ],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(|e| FileError::Storage(e.to_string()))?
+                .ok_or(FileError::InvalidState)?;
+            if from_epoch != last_epoch as i64
+                || new_epoch != row.epoch as i64
+                || row.state != TransferState::Armed
+                || ticket_state.0 != 0
+                || now_ms > ticket_state.1 as u64
+                || owner.as_slice() != control_id.as_slice()
+                || ticket_state.2.as_slice() != control_id.as_slice()
+            {
+                return Err(FileError::InvalidState);
+            }
+            let ranges: Vec<(u32, u64, u64)> = serde_json::from_str(&ranges_json)
+                .map_err(|e| FileError::Storage(e.to_string()))?;
+            return Ok(ResumeInfo {
+                resume_id,
+                new_epoch: new_epoch as u64,
+                ranges,
+            });
         }
         if !matches!(
             row.state,
@@ -1239,23 +1979,42 @@ impl FileManager {
         ) {
             return Err(FileError::InvalidState);
         }
-        if resume_id.iter().all(|b| *b == 0) {
-            return Err(FileError::InvalidState);
-        }
         let new_epoch = row.epoch + 1;
         let mut ranges = Vec::new();
         for entry in row.manifest.regular_entries() {
-            let confirmed = Self::confirmed_end(&conn, key, entry.file_id)?;
+            let confirmed = Self::confirmed_end(&tx, key, entry.file_id)?;
             if confirmed < entry.size {
                 ranges.push((entry.file_id, confirmed, entry.size));
             }
         }
-        conn.execute(
-            "UPDATE transfers SET state=?1, epoch=?2, resume_id=?3 WHERE local_domain=?4 AND local_peer=?5 AND origin_domain=?6 AND origin_peer=?7 AND endpoint_id=?8 AND transfer_id=?9",
+        let ranges_json =
+            serde_json::to_string(&ranges).map_err(|e| FileError::Storage(e.to_string()))?;
+        tx.execute(
+            "INSERT OR REPLACE INTO transfer_resumes
+             (local_domain, local_peer, origin_domain, origin_peer, endpoint_id, transfer_id,
+              resume_id, from_epoch, new_epoch, ranges_json, control_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice(),
+                resume_id.as_slice(),
+                last_epoch as i64,
+                new_epoch as i64,
+                ranges_json,
+                control_id.as_slice()
+            ],
+        )?;
+        tx.execute(
+            "UPDATE transfers SET state=?1, epoch=?2, resume_id=?3, control_id=?4 WHERE local_domain=?5 AND local_peer=?6 AND origin_domain=?7 AND origin_peer=?8 AND endpoint_id=?9 AND transfer_id=?10",
             params![
                 TransferState::Recover.as_str(),
                 new_epoch as i64,
                 resume_id.as_slice(),
+                control_id.as_slice(),
                 key.local.domain_id.as_slice(),
                 key.local.peer_id.as_slice(),
                 key.origin.domain_id.as_slice(),
@@ -1264,6 +2023,7 @@ impl FileManager {
                 key.transfer_id.as_slice()
             ],
         )?;
+        tx.commit().map_err(|e| FileError::Storage(e.to_string()))?;
         Ok(ResumeInfo {
             resume_id,
             new_epoch,
@@ -1272,17 +2032,34 @@ impl FileManager {
     }
 
     pub fn accept_resume(&self, key: &TransferKey) -> Result<(), FileError> {
+        self.accept_resume_on(key, wall_now_ms(), [0u8; 32])
+    }
+
+    pub fn accept_resume_on(
+        &self,
+        key: &TransferKey,
+        now_ms: u64,
+        control_id: [u8; 32],
+    ) -> Result<(), FileError> {
         let conn = self.lock()?;
         let row = Self::load_row(&conn, key)?.ok_or(FileError::InvalidState)?;
         if row.state != TransferState::Recover {
             return Err(FileError::InvalidState);
         }
         Self::update_state(&conn, key, TransferState::Armed, None)?;
-        let now_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
         Self::issue_ticket(&conn, key, row.epoch, now_ms)?;
+        conn.execute(
+            "UPDATE transfers SET control_id=?1 WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5 AND endpoint_id=?6 AND transfer_id=?7",
+            params![
+                control_id.as_slice(),
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice()
+            ],
+        )?;
         Ok(())
     }
 }

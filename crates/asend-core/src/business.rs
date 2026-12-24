@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use rustls::pki_types::ServerName;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Mutex as AsyncMutex;
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 
 use crate::identity::{
@@ -22,6 +23,8 @@ use crate::protocol::{
 pub const MIN_MAX_CONTROL: u32 = 4_096;
 pub const MAX_MAX_CONTROL: u32 = 65_536;
 pub const HANDSHAKE_STEP_TIMEOUT: Duration = Duration::from_secs(10);
+pub const DEFAULT_BUSINESS_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const BUSINESS_READ_CHUNK: usize = 8192;
 pub const PROTOCOL_MAJOR: u32 = 1;
 pub const PROTOCOL_MINOR: u32 = 1;
 
@@ -445,8 +448,8 @@ fn validate_agree(received: &Agree, expected: &Agree) -> Result<(), BusinessErro
     Ok(())
 }
 
-async fn read_frame(
-    stream: &mut TlsStream<TcpStream>,
+async fn read_frame<R: AsyncRead + Unpin>(
+    stream: &mut R,
     max_len: u32,
 ) -> Result<Vec<u8>, BusinessError> {
     let mut prefix = [0u8; 4];
@@ -472,11 +475,22 @@ async fn read_frame(
     Ok(frame)
 }
 
-async fn write_frame(stream: &mut TlsStream<TcpStream>, frame: &[u8]) -> Result<(), BusinessError> {
-    tokio::time::timeout(HANDSHAKE_STEP_TIMEOUT, stream.write_all(frame))
-        .await
-        .map_err(|_| BusinessError::HandshakeTimeout)?
-        .map_err(|e| BusinessError::Io(e.to_string()))
+async fn write_frame<W: AsyncWrite + Unpin>(
+    stream: &mut W,
+    frame: &[u8],
+) -> Result<(), BusinessError> {
+    tokio::time::timeout(HANDSHAKE_STEP_TIMEOUT, async {
+        stream
+            .write_all(frame)
+            .await
+            .map_err(|e| BusinessError::Io(e.to_string()))?;
+        stream
+            .flush()
+            .await
+            .map_err(|e| BusinessError::Io(e.to_string()))
+    })
+    .await
+    .map_err(|_| BusinessError::HandshakeTimeout)?
 }
 
 fn map_decode(e: DecodeError) -> BusinessError {
@@ -514,19 +528,63 @@ fn active_cm_frame(frame_type: u32) -> Result<(), BusinessError> {
     }
 }
 
-pub struct BusinessConnection {
-    stream: TlsStream<TcpStream>,
+type BusinessWriterHalf = Arc<AsyncMutex<WriteHalf<TlsStream<TcpStream>>>>;
+
+fn peer_subject_from_hello(hello: &Hello) -> Option<crate::storage::Subject> {
+    let domain: [u8; 16] = hello.domain_id.as_slice().try_into().ok()?;
+    let peer: [u8; 16] = hello.peer_id.as_slice().try_into().ok()?;
+    Some(crate::storage::Subject::new(domain, peer))
+}
+
+async fn send_on_writer(
+    writer: &BusinessWriterHalf,
+    negotiated: &Negotiated,
+    load: Option<&Arc<LoadControl>>,
+    peer_subject: Option<crate::storage::Subject>,
+    peer_endpoint_id: [u8; 32],
+    message: &Message,
+) -> Result<(), BusinessError> {
+    let frame_type = message.frame_type();
+    active_cm_frame(frame_type)?;
+    let frame = protocol::encode_message(message).map_err(map_decode)?;
+    let len = (frame.len() - 4) as u32;
+    if len > negotiated.max_control {
+        return Err(BusinessError::FrameTooLarge(len));
+    }
+    let mut writer = writer.lock().await;
+    if let Some(load) = load {
+        let is_app = matches!(message, Message::Envelope(_));
+        let lifecycle = load.lifecycle();
+        if lifecycle == Lifecycle::Stopped || (is_app && lifecycle != Lifecycle::Running) {
+            return Err(BusinessError::Load(LoadError::Busy));
+        }
+        if let Some(target) = peer_subject {
+            load.check_write(&target)?;
+        }
+        if is_app {
+            let endpoint: [u8; 16] = peer_endpoint_id[..16].try_into().unwrap_or([0u8; 16]);
+            let guard = load.budget.reserve_application(endpoint, frame.len())?;
+            let result = write_frame(&mut *writer, &frame).await;
+            drop(guard);
+            return result;
+        }
+        let guard = load.budget.reserve_control(frame.len())?;
+        let result = write_frame(&mut *writer, &frame).await;
+        drop(guard);
+        return result;
+    }
+    write_frame(&mut *writer, &frame).await
+}
+
+pub struct BusinessWriteHalf {
+    writer: BusinessWriterHalf,
     negotiated: Negotiated,
     peer_hello: Hello,
     peer_endpoint_id: [u8; 32],
     load: Option<Arc<LoadControl>>,
 }
 
-impl BusinessConnection {
-    pub fn negotiated(&self) -> &Negotiated {
-        &self.negotiated
-    }
-
+impl BusinessWriteHalf {
     pub fn peer_hello(&self) -> &Hello {
         &self.peer_hello
     }
@@ -540,57 +598,159 @@ impl BusinessConnection {
     }
 
     fn peer_subject(&self) -> Option<crate::storage::Subject> {
-        let domain: [u8; 16] = self.peer_hello.domain_id.as_slice().try_into().ok()?;
-        let peer: [u8; 16] = self.peer_hello.peer_id.as_slice().try_into().ok()?;
-        Some(crate::storage::Subject::new(domain, peer))
+        peer_subject_from_hello(&self.peer_hello)
     }
 
     pub async fn send(&mut self, message: &Message) -> Result<(), BusinessError> {
-        let frame_type = message.frame_type();
-        active_cm_frame(frame_type)?;
-        let frame = protocol::encode_message(message).map_err(map_decode)?;
-        let len = (frame.len() - 4) as u32;
-        if len > self.negotiated.max_control {
-            return Err(BusinessError::FrameTooLarge(len));
-        }
-        if let Some(load) = self.load.as_ref() {
-            let is_app = matches!(message, Message::Envelope(_));
-            let lifecycle = load.lifecycle();
-            if lifecycle == Lifecycle::Stopped || (is_app && lifecycle != Lifecycle::Running) {
-                return Err(BusinessError::Load(LoadError::Busy));
-            }
-            if let Some(target) = self.peer_subject() {
-                load.check_write(&target)?;
-            }
-            if is_app {
-                let endpoint: [u8; 16] =
-                    self.peer_endpoint_id[..16].try_into().unwrap_or([0u8; 16]);
-                let guard = load.budget.reserve_application(endpoint, frame.len())?;
-                let result = write_frame(&mut self.stream, &frame).await;
-                drop(guard);
-                return result;
-            }
-            let guard = load.budget.reserve_control(frame.len())?;
-            let result = write_frame(&mut self.stream, &frame).await;
-            drop(guard);
-            return result;
-        }
-        write_frame(&mut self.stream, &frame).await
+        send_on_writer(
+            &self.writer,
+            &self.negotiated,
+            self.load.as_ref(),
+            self.peer_subject(),
+            self.peer_endpoint_id,
+            message,
+        )
+        .await
+    }
+
+    pub async fn shutdown(&self) -> Result<(), BusinessError> {
+        let mut writer = self.writer.lock().await;
+        writer
+            .shutdown()
+            .await
+            .map_err(|e| BusinessError::Io(e.to_string()))
+    }
+}
+
+pub struct BusinessReadHalf {
+    reader: ReadHalf<TlsStream<TcpStream>>,
+    writer: BusinessWriterHalf,
+    negotiated: Negotiated,
+    buffer: Vec<u8>,
+    timeout: Duration,
+}
+
+impl BusinessReadHalf {
+    pub fn set_timeout(&mut self, timeout: Duration) {
+        self.timeout = timeout;
     }
 
     pub async fn receive(&mut self) -> Result<Message, BusinessError> {
-        let frame = read_frame(&mut self.stream, self.negotiated.max_control).await?;
-        let decoded = protocol::decode_frame(&frame).map_err(map_decode)?;
-        active_cm_frame(decoded.frame_type)?;
-        let message = protocol::decode_message(&decoded).map_err(map_decode)?;
-        if decoded.frame_type == 5 {
-            if let Message::Ping(ping) = &message {
-                let pong =
-                    protocol::encode_message(&Message::Pong(ping.clone())).map_err(map_decode)?;
-                write_frame(&mut self.stream, &pong).await?;
+        loop {
+            if self.buffer.len() >= 4 {
+                let len = u32::from_be_bytes(self.buffer[..4].try_into().expect("prefix"));
+                if len == 0 {
+                    self.buffer.clear();
+                    return Err(BusinessError::Decode("zero length frame".into()));
+                }
+                if len > self.negotiated.max_control {
+                    self.buffer.clear();
+                    return Err(BusinessError::FrameTooLarge(len));
+                }
+                let total = 4 + len as usize;
+                if self.buffer.len() >= total {
+                    let frame: Vec<u8> = self.buffer.drain(..total).collect();
+                    let decoded = protocol::decode_frame(&frame).map_err(map_decode)?;
+                    active_cm_frame(decoded.frame_type)?;
+                    let message = protocol::decode_message(&decoded).map_err(map_decode)?;
+                    if decoded.frame_type == 5 {
+                        if let Message::Ping(ping) = &message {
+                            let pong = protocol::encode_message(&Message::Pong(ping.clone()))
+                                .map_err(map_decode)?;
+                            let mut writer = self.writer.lock().await;
+                            write_frame(&mut *writer, &pong).await?;
+                        }
+                    }
+                    return Ok(message);
+                }
             }
+            let mut chunk = [0u8; BUSINESS_READ_CHUNK];
+            let n = tokio::time::timeout(self.timeout, self.reader.read(&mut chunk))
+                .await
+                .map_err(|_| BusinessError::Io("read timeout".into()))?
+                .map_err(|e| BusinessError::Io(e.to_string()))?;
+            if n == 0 {
+                return Err(BusinessError::Io("connection closed".into()));
+            }
+            self.buffer.extend_from_slice(&chunk[..n]);
         }
-        Ok(message)
+    }
+}
+
+pub struct BusinessConnection {
+    read: BusinessReadHalf,
+    write: BusinessWriteHalf,
+}
+
+impl BusinessConnection {
+    fn from_stream(
+        stream: TlsStream<TcpStream>,
+        negotiated: Negotiated,
+        peer_hello: Hello,
+        peer_endpoint_id: [u8; 32],
+    ) -> Self {
+        let (reader, writer) = tokio::io::split(stream);
+        let writer = Arc::new(AsyncMutex::new(writer));
+        let read_negotiated = negotiated.clone();
+        Self {
+            read: BusinessReadHalf {
+                reader,
+                writer: Arc::clone(&writer),
+                negotiated: read_negotiated,
+                buffer: Vec::new(),
+                timeout: DEFAULT_BUSINESS_READ_TIMEOUT,
+            },
+            write: BusinessWriteHalf {
+                writer,
+                negotiated,
+                peer_hello,
+                peer_endpoint_id,
+                load: None,
+            },
+        }
+    }
+
+    pub fn into_split(self) -> (BusinessReadHalf, BusinessWriteHalf) {
+        (self.read, self.write)
+    }
+
+    pub fn set_read_timeout(&mut self, timeout: Duration) {
+        self.read.set_timeout(timeout);
+    }
+
+    pub fn negotiated(&self) -> &Negotiated {
+        &self.write.negotiated
+    }
+
+    pub fn connection_id(&self) -> [u8; 32] {
+        let mut id = [0u8; 32];
+        id[..16].copy_from_slice(&self.write.negotiated.initiator_nonce);
+        id[16..].copy_from_slice(&self.write.negotiated.responder_nonce);
+        id
+    }
+
+    pub fn peer_hello(&self) -> &Hello {
+        self.write.peer_hello()
+    }
+
+    pub fn peer_endpoint_id(&self) -> [u8; 32] {
+        self.write.peer_endpoint_id()
+    }
+
+    pub fn attach_load(&mut self, load: Arc<LoadControl>) {
+        self.write.attach_load(load);
+    }
+
+    pub async fn send(&mut self, message: &Message) -> Result<(), BusinessError> {
+        self.write.send(message).await
+    }
+
+    pub async fn receive(&mut self) -> Result<Message, BusinessError> {
+        self.read.receive().await
+    }
+
+    pub async fn shutdown(&mut self) -> Result<(), BusinessError> {
+        self.write.shutdown().await
     }
 }
 
@@ -675,13 +835,12 @@ pub async fn connect_business(
     bindings
         .activate_after_agree(actual_pin, now, true)
         .map_err(map_binding_error)?;
-    Ok(BusinessConnection {
+    Ok(BusinessConnection::from_stream(
         stream,
         negotiated,
-        peer_hello: remote_hello,
-        peer_endpoint_id: actual_pin,
-        load: None,
-    })
+        remote_hello,
+        actual_pin,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -760,13 +919,12 @@ pub async fn accept_business(
     bindings
         .activate_after_agree(actual_pin, now, true)
         .map_err(map_binding_error)?;
-    Ok(BusinessConnection {
+    Ok(BusinessConnection::from_stream(
         stream,
         negotiated,
-        peer_hello: remote_hello,
-        peer_endpoint_id: actual_pin,
-        load: None,
-    })
+        remote_hello,
+        actual_pin,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]

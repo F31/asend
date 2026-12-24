@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Mutex, RwLock};
+use std::time::{Duration, SystemTime};
 
 use crate::storage::Subject;
 
@@ -357,6 +358,33 @@ impl NodeBudget {
         direction: Direction,
         bytes: usize,
     ) -> Result<BudgetGuard<'_>, LoadError> {
+        self.try_acquire_file_slot(direction, bytes)?;
+        Ok(BudgetGuard {
+            budget: self,
+            kind: BudgetKind::FileSlot { direction },
+            bytes,
+        })
+    }
+
+    pub fn reserve_manifest(&self, bytes: usize) -> Result<BudgetGuard<'_>, LoadError> {
+        let mut st = self.state.lock().map_err(|_| LoadError::InvalidState)?;
+        if st.manifest_bytes + bytes > MANIFEST_MAX_BYTES {
+            return Err(LoadError::ManifestBudgetExceeded);
+        }
+        st.manifest_bytes += bytes;
+        st.peak_manifest_bytes = st.peak_manifest_bytes.max(st.manifest_bytes);
+        Ok(BudgetGuard {
+            budget: self,
+            kind: BudgetKind::Manifest,
+            bytes,
+        })
+    }
+
+    pub fn try_acquire_file_slot(
+        &self,
+        direction: Direction,
+        bytes: usize,
+    ) -> Result<(), LoadError> {
         if bytes == 0 || bytes > FILE_SLOT_BYTES {
             return Err(LoadError::InvalidSize);
         }
@@ -377,25 +405,17 @@ impl NodeBudget {
                 st.peak_rx_slots = st.peak_rx_slots.max(st.rx_slots);
             }
         }
-        Ok(BudgetGuard {
-            budget: self,
-            kind: BudgetKind::FileSlot { direction },
-            bytes,
-        })
+        Ok(())
     }
 
-    pub fn reserve_manifest(&self, bytes: usize) -> Result<BudgetGuard<'_>, LoadError> {
-        let mut st = self.state.lock().map_err(|_| LoadError::InvalidState)?;
-        if st.manifest_bytes + bytes > MANIFEST_MAX_BYTES {
-            return Err(LoadError::ManifestBudgetExceeded);
+    pub fn release_file_slot(&self, direction: Direction) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        match direction {
+            Direction::Tx => st.tx_slots = st.tx_slots.saturating_sub(1),
+            Direction::Rx => st.rx_slots = st.rx_slots.saturating_sub(1),
         }
-        st.manifest_bytes += bytes;
-        st.peak_manifest_bytes = st.peak_manifest_bytes.max(st.manifest_bytes);
-        Ok(BudgetGuard {
-            budget: self,
-            kind: BudgetKind::Manifest,
-            bytes,
-        })
     }
 
     pub fn try_acquire_control(&self, bytes: usize) -> Result<(), LoadError> {
@@ -543,6 +563,7 @@ pub struct ShutdownReport {
     pub paused_unfinished: usize,
     pub queued: usize,
     pub checkpoint_saved: bool,
+    pub timed_out: bool,
 }
 
 pub struct ShutdownController {
@@ -551,6 +572,9 @@ pub struct ShutdownController {
     paused_unfinished: usize,
     permits_revoked: bool,
     checkpoint_saved: bool,
+    handles: usize,
+    timers: usize,
+    deadline: Option<SystemTime>,
 }
 
 impl ShutdownController {
@@ -561,6 +585,9 @@ impl ShutdownController {
             paused_unfinished: 0,
             permits_revoked: false,
             checkpoint_saved: false,
+            handles: 0,
+            timers: 0,
+            deadline: None,
         }
     }
 
@@ -570,6 +597,46 @@ impl ShutdownController {
 
     pub fn permits_revoked(&self) -> bool {
         self.permits_revoked
+    }
+
+    pub fn handles(&self) -> usize {
+        self.handles
+    }
+
+    pub fn timers(&self) -> usize {
+        self.timers
+    }
+
+    pub fn acquire_handle(&mut self) -> Result<(), LoadError> {
+        if self.state != Lifecycle::Running {
+            return Err(LoadError::Busy);
+        }
+        self.handles += 1;
+        Ok(())
+    }
+
+    pub fn release_handle(&mut self) -> Result<(), LoadError> {
+        if self.handles == 0 {
+            return Err(LoadError::InvalidState);
+        }
+        self.handles -= 1;
+        Ok(())
+    }
+
+    pub fn acquire_timer(&mut self) -> Result<(), LoadError> {
+        if self.state != Lifecycle::Running {
+            return Err(LoadError::Busy);
+        }
+        self.timers += 1;
+        Ok(())
+    }
+
+    pub fn release_timer(&mut self) -> Result<(), LoadError> {
+        if self.timers == 0 {
+            return Err(LoadError::InvalidState);
+        }
+        self.timers -= 1;
+        Ok(())
     }
 
     pub fn enqueue(&mut self) -> Result<(), LoadError> {
@@ -586,6 +653,21 @@ impl ShutdownController {
         }
         self.state = Lifecycle::Stopping;
         self.permits_revoked = true;
+        self.deadline = None;
+        Ok(())
+    }
+
+    pub fn begin_shutdown_at(
+        &mut self,
+        now: SystemTime,
+        timeout: Duration,
+    ) -> Result<(), LoadError> {
+        if self.state == Lifecycle::Stopped {
+            return Err(LoadError::InvalidState);
+        }
+        self.state = Lifecycle::Stopping;
+        self.permits_revoked = true;
+        self.deadline = Some(now.checked_add(timeout).unwrap_or(now));
         Ok(())
     }
 
@@ -605,14 +687,44 @@ impl ShutdownController {
     }
 
     pub fn finish_shutdown(&mut self) -> Result<ShutdownReport, LoadError> {
-        if self.state != Lifecycle::Stopping || !self.checkpoint_saved {
+        self.finish_shutdown_inner(None)
+    }
+
+    pub fn finish_shutdown_at(&mut self, now: SystemTime) -> Result<ShutdownReport, LoadError> {
+        self.finish_shutdown_inner(Some(now))
+    }
+
+    fn finish_shutdown_inner(
+        &mut self,
+        now: Option<SystemTime>,
+    ) -> Result<ShutdownReport, LoadError> {
+        if self.state != Lifecycle::Stopping {
             return Err(LoadError::InvalidState);
+        }
+        let timed_out = now.is_some_and(|now| self.deadline.is_some_and(|deadline| now > deadline));
+        if timed_out {
+            self.handles = 0;
+            self.timers = 0;
+            self.state = Lifecycle::Stopped;
+            return Ok(ShutdownReport {
+                paused_unfinished: self.paused_unfinished,
+                queued: self.queued,
+                checkpoint_saved: self.checkpoint_saved,
+                timed_out: true,
+            });
+        }
+        if !self.checkpoint_saved {
+            return Err(LoadError::InvalidState);
+        }
+        if self.handles != 0 || self.timers != 0 {
+            return Err(LoadError::Busy);
         }
         self.state = Lifecycle::Stopped;
         Ok(ShutdownReport {
             paused_unfinished: self.paused_unfinished,
             queued: self.queued,
             checkpoint_saved: self.checkpoint_saved,
+            timed_out: false,
         })
     }
 }
@@ -706,6 +818,50 @@ impl LoadControl {
             .lock()
             .expect("shutdown lock")
             .finish_shutdown()
+    }
+
+    pub fn begin_shutdown_at(&self, now: SystemTime, timeout: Duration) -> Result<(), LoadError> {
+        self.shutdown
+            .lock()
+            .expect("shutdown lock")
+            .begin_shutdown_at(now, timeout)
+    }
+
+    pub fn finish_shutdown_at(&self, now: SystemTime) -> Result<ShutdownReport, LoadError> {
+        self.shutdown
+            .lock()
+            .expect("shutdown lock")
+            .finish_shutdown_at(now)
+    }
+
+    pub fn acquire_handle(&self) -> Result<(), LoadError> {
+        self.shutdown
+            .lock()
+            .expect("shutdown lock")
+            .acquire_handle()
+    }
+
+    pub fn release_handle(&self) -> Result<(), LoadError> {
+        self.shutdown
+            .lock()
+            .expect("shutdown lock")
+            .release_handle()
+    }
+
+    pub fn handles(&self) -> usize {
+        self.shutdown.lock().expect("shutdown lock").handles()
+    }
+
+    pub fn timers(&self) -> usize {
+        self.shutdown.lock().expect("shutdown lock").timers()
+    }
+
+    pub fn acquire_timer(&self) -> Result<(), LoadError> {
+        self.shutdown.lock().expect("shutdown lock").acquire_timer()
+    }
+
+    pub fn release_timer(&self) -> Result<(), LoadError> {
+        self.shutdown.lock().expect("shutdown lock").release_timer()
     }
 
     pub fn drain_unfinished_to_paused(&self) -> usize {

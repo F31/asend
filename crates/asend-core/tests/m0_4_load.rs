@@ -519,3 +519,139 @@ async fn mixed_text_control_and_file_blocks_with_budget_peaks_and_revocation() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn data_receiver_rx_slot_backpressure_and_release() {
+    let t = SystemTime::now();
+    let sender_id = generate_identity_at(t, 1401).unwrap();
+    let receiver_id = generate_identity_at(t, 1402).unwrap();
+    let sender_pin = sender_id.endpoint_id();
+    let receiver_pin = receiver_id.endpoint_id();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let dir = uniq("rxslot");
+    let mgr = FileManager::open(&dir.join("f.sqlite"), &dir.join("root")).unwrap();
+    let tid = [0x79u8; 16];
+    let key = TransferKey::new(subj(41), subj(42), receiver_pin, tid);
+    let manifest = FileManifest::build(
+        tid,
+        4096,
+        vec![ManifestEntry::new(1, "a.bin", 4, 1).unwrap()],
+    )
+    .unwrap();
+    mgr.create_offer(&key, &manifest, now_ms()).unwrap();
+    mgr.accept(&key, now_ms()).unwrap();
+    let ticket = mgr.ticket(&key).unwrap();
+    let load = Arc::new(LoadControl::new(8));
+    let target = subj(43);
+
+    let mut guards = Vec::new();
+    for _ in 0..4 {
+        guards.push(load.budget.reserve_file_slot(Direction::Rx, 1).unwrap());
+    }
+    let receiver_load = load.clone();
+    let sender = tokio::spawn({
+        let sender_id = sender_id.clone();
+        async move {
+            let mut ch = DataChannel::connect(addr, &sender_id, Some(receiver_pin), &[])
+                .await
+                .unwrap();
+            ch.send_open_id(tid, 1, &ticket).await.unwrap();
+            ch
+        }
+    });
+    let mut recv_ch = DataChannel::accept(&listener, &receiver_id, Some(sender_pin), &[])
+        .await
+        .unwrap();
+    recv_ch.attach_load(receiver_load, target);
+    let result = recv_ch.receive_open(&mgr, &key, now_ms()).await;
+    assert!(matches!(
+        result,
+        Err(FileError::Load(LoadError::FileSlotsExhausted))
+    ));
+    let _sender = sender.await.unwrap();
+    drop(recv_ch);
+    drop(guards);
+    assert_eq!(load.budget.snapshot().rx_slots, 0);
+    assert_eq!(mgr.status(&key).unwrap().epoch, 1);
+
+    let receiver_load = load.clone();
+    let sender = tokio::spawn({
+        let sender_id = sender_id.clone();
+        async move {
+            let mut ch = DataChannel::connect(addr, &sender_id, Some(receiver_pin), &[])
+                .await
+                .unwrap();
+            ch.send_open_id(tid, 1, &ticket).await.unwrap();
+            ch
+        }
+    });
+    let mut recv_ch = DataChannel::accept(&listener, &receiver_id, Some(sender_pin), &[])
+        .await
+        .unwrap();
+    recv_ch.attach_load(receiver_load, target);
+    recv_ch.receive_open(&mgr, &key, now_ms()).await.unwrap();
+    assert_eq!(load.budget.snapshot().rx_slots, 1);
+    let _sender = sender.await.unwrap();
+    drop(recv_ch);
+    assert_eq!(load.budget.snapshot().rx_slots, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn shutdown_reclaims_resources_and_enforces_timeout() {
+    let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+    let mut shutdown = ShutdownController::new();
+    shutdown.acquire_handle().unwrap();
+    shutdown.acquire_timer().unwrap();
+    shutdown.enqueue().unwrap();
+    assert_eq!(shutdown.handles(), 1);
+    assert_eq!(shutdown.timers(), 1);
+    shutdown
+        .begin_shutdown_at(t0, Duration::from_millis(100))
+        .unwrap();
+    assert_eq!(shutdown.drain_unfinished_to_paused(), 1);
+    shutdown.save_checkpoint().unwrap();
+    assert!(matches!(
+        shutdown.finish_shutdown_at(t0 + Duration::from_millis(50)),
+        Err(LoadError::Busy)
+    ));
+    shutdown.release_handle().unwrap();
+    shutdown.release_timer().unwrap();
+    let report = shutdown
+        .finish_shutdown_at(t0 + Duration::from_millis(60))
+        .unwrap();
+    assert!(!report.timed_out);
+    assert_eq!(shutdown.handles(), 0);
+    assert_eq!(shutdown.timers(), 0);
+    assert_eq!(shutdown.state(), Lifecycle::Stopped);
+
+    let mut timed_out = ShutdownController::new();
+    timed_out.acquire_handle().unwrap();
+    timed_out.acquire_timer().unwrap();
+    timed_out
+        .begin_shutdown_at(t0, Duration::from_millis(100))
+        .unwrap();
+    timed_out.save_checkpoint().unwrap();
+    let report = timed_out
+        .finish_shutdown_at(t0 + Duration::from_millis(101))
+        .unwrap();
+    assert!(report.timed_out);
+    assert_eq!(timed_out.handles(), 0);
+    assert_eq!(timed_out.timers(), 0);
+    assert_eq!(timed_out.state(), Lifecycle::Stopped);
+
+    let mut missing = ShutdownController::new();
+    assert!(matches!(
+        missing.release_handle(),
+        Err(LoadError::InvalidState)
+    ));
+    assert!(matches!(
+        missing.release_timer(),
+        Err(LoadError::InvalidState)
+    ));
+    assert!(matches!(
+        missing.finish_shutdown_at(t0),
+        Err(LoadError::InvalidState)
+    ));
+}

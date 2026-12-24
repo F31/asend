@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/asend-core", "crates/asend-cli", "crates/asend-bench"]
+members = ["crates/asend-core", "crates/asend-cli", "crates/asend-mobile", "crates/asend-desktop", "crates/asend-bench"]
 
 [workspace.package]
 version = "0.1.0"

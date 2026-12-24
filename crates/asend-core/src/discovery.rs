@@ -1,14 +1,39 @@
+use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use tokio::net::UdpSocket;
+use tokio::sync::watch;
 
 const MAGIC: &[u8; 4] = b"ASND";
 const VERSION: u8 = 1;
 const MAX_DATAGRAM: usize = 1200;
 const MAX_WAIT: Duration = Duration::from_secs(5);
 const CACHE_TTL: Duration = Duration::from_secs(90);
+const RESPONSE_BURST: u64 = 16;
+const RESPONSE_PER_SECOND: u64 = 8;
+const DEDUP_TTL: Duration = Duration::from_secs(5);
+const ROUND_MIN: Duration = Duration::from_secs(30);
+const JITTER_MAX: Duration = Duration::from_secs(5);
+const PROBE_BUDGET_BYTES: u64 = 16 * 1024;
+const PROBE_BUDGET_WINDOW: Duration = Duration::from_secs(60);
+const RESPONSE_DELAY_MAX_MS: u16 = 400;
+
+pub fn response_delay(seed: u16) -> Duration {
+    Duration::from_millis(u64::from(seed % (RESPONSE_DELAY_MAX_MS + 1)))
+}
+
+pub fn random_jitter(seed: u16) -> Duration {
+    Duration::from_millis(u64::from(seed) % 5001)
+}
+
+fn draw_jitter() -> Result<Duration, DiscoveryError> {
+    let mut seed = [0u8; 2];
+    getrandom::fill(&mut seed).map_err(|e| DiscoveryError::Io(e.to_string()))?;
+    Ok(random_jitter(u16::from_le_bytes(seed)))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscoveryError {
@@ -297,6 +322,208 @@ pub struct DiscoveryCandidate {
     pub observed_at: SystemTime,
 }
 
+pub struct DiscoveryProbeBudget {
+    available_milli: u64,
+    last_refill: SystemTime,
+}
+
+impl DiscoveryProbeBudget {
+    pub fn new(now: SystemTime) -> Self {
+        Self {
+            available_milli: PROBE_BUDGET_BYTES * 1000,
+            last_refill: now,
+        }
+    }
+
+    fn refill(&mut self, now: SystemTime) {
+        let Ok(elapsed) = now.duration_since(self.last_refill) else {
+            return;
+        };
+        self.last_refill = now;
+        let capacity = u128::from(PROBE_BUDGET_BYTES * 1000);
+        let add = elapsed.as_nanos() * capacity / PROBE_BUDGET_WINDOW.as_nanos();
+        self.available_milli = (self.available_milli + add as u64).min(PROBE_BUDGET_BYTES * 1000);
+    }
+
+    pub fn try_spend(&mut self, now: SystemTime, bytes: u64) -> bool {
+        self.refill(now);
+        let Some(cost) = bytes.checked_mul(1000) else {
+            return false;
+        };
+        if bytes == 0 || cost > self.available_milli {
+            return false;
+        }
+        self.available_milli -= cost;
+        true
+    }
+}
+
+pub struct DiscoveryCadence {
+    next_due: Option<SystemTime>,
+}
+
+impl DiscoveryCadence {
+    pub fn start(now: SystemTime, jitter: Duration) -> Result<Self, DiscoveryError> {
+        if jitter > JITTER_MAX {
+            return Err(DiscoveryError::BadField("jitter"));
+        }
+        Ok(Self {
+            next_due: Some(now + ROUND_MIN + jitter),
+        })
+    }
+
+    pub fn start_random(now: SystemTime) -> Result<Self, DiscoveryError> {
+        Self::start(now, draw_jitter()?)
+    }
+
+    pub fn restart_random(&mut self, now: SystemTime) -> Result<(), DiscoveryError> {
+        self.restart(now, draw_jitter()?)
+    }
+
+    pub fn on_sent_random(&mut self, now: SystemTime) -> Result<SystemTime, DiscoveryError> {
+        self.on_sent(now, draw_jitter()?)
+    }
+
+    pub fn stop(&mut self) {
+        self.next_due = None;
+    }
+
+    pub fn restart(&mut self, now: SystemTime, jitter: Duration) -> Result<(), DiscoveryError> {
+        if jitter > JITTER_MAX {
+            return Err(DiscoveryError::BadField("jitter"));
+        }
+        self.next_due = Some(now + ROUND_MIN + jitter);
+        Ok(())
+    }
+
+    pub fn on_sent(
+        &mut self,
+        now: SystemTime,
+        jitter: Duration,
+    ) -> Result<SystemTime, DiscoveryError> {
+        if jitter > JITTER_MAX {
+            return Err(DiscoveryError::BadField("jitter"));
+        }
+        let next = now + ROUND_MIN + jitter;
+        self.next_due = Some(next);
+        Ok(next)
+    }
+
+    pub fn is_due(&self, now: SystemTime) -> bool {
+        self.next_due.is_some_and(|due| now >= due)
+    }
+
+    pub fn next_due(&self) -> Option<SystemTime> {
+        self.next_due
+    }
+}
+
+pub struct DiscoveryResponder {
+    instance_hint: [u8; 16],
+    tcp_port: u16,
+    alias: Option<String>,
+    tokens_milli: u64,
+    last_refill: SystemTime,
+    seen: HashMap<(IpAddr, [u8; 16]), SystemTime>,
+}
+
+impl DiscoveryResponder {
+    pub fn new(
+        instance_hint: [u8; 16],
+        tcp_port: u16,
+        alias: Option<&str>,
+    ) -> Result<Self, DiscoveryError> {
+        if instance_hint.iter().all(|b| *b == 0) {
+            return Err(DiscoveryError::BadField("zero id"));
+        }
+        if tcp_port == 0 {
+            return Err(DiscoveryError::BadField("port"));
+        }
+        if alias.is_some_and(|a| a.len() > 64) {
+            return Err(DiscoveryError::BadField("alias"));
+        }
+        Ok(Self {
+            instance_hint,
+            tcp_port,
+            alias: alias.map(str::to_string),
+            tokens_milli: RESPONSE_BURST * 1000,
+            last_refill: SystemTime::UNIX_EPOCH,
+            seen: HashMap::new(),
+        })
+    }
+
+    fn refill(&mut self, now: SystemTime) {
+        if self.last_refill == SystemTime::UNIX_EPOCH {
+            self.last_refill = now;
+            return;
+        }
+        let Ok(elapsed) = now.duration_since(self.last_refill) else {
+            return;
+        };
+        self.last_refill = now;
+        let add = (elapsed.as_nanos() * u128::from(RESPONSE_PER_SECOND) / 1_000_000) as u64;
+        self.tokens_milli = (self.tokens_milli + add).min(RESPONSE_BURST * 1000);
+    }
+
+    fn prune_seen(&mut self, now: SystemTime) {
+        self.seen.retain(|_, at| {
+            now.duration_since(*at)
+                .map(|d| d < DEDUP_TTL)
+                .unwrap_or(false)
+        });
+    }
+
+    pub fn response_for(
+        &mut self,
+        packet: &DiscoveryPacket,
+        src: SocketAddr,
+        now: SystemTime,
+    ) -> Option<DiscoveryPacket> {
+        if packet.kind != PacketKind::Probe {
+            return None;
+        }
+        self.refill(now);
+        self.prune_seen(now);
+        let key = (src.ip(), packet.probe.probe_id);
+        if self.seen.contains_key(&key) || self.tokens_milli < 1000 {
+            return None;
+        }
+        self.tokens_milli -= 1000;
+        self.seen.insert(key, now);
+        Some(DiscoveryPacket::response(
+            packet.probe.probe_id,
+            self.instance_hint,
+            self.tcp_port,
+            self.alias.as_deref(),
+        ))
+    }
+
+    pub async fn respond_once(
+        &mut self,
+        socket: &UdpSocket,
+        now: SystemTime,
+    ) -> Result<bool, DiscoveryError> {
+        let mut buf = [0u8; MAX_DATAGRAM];
+        let (n, src) = socket
+            .recv_from(&mut buf)
+            .await
+            .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+        let packet = DiscoveryPacket::decode(&buf[..n])?;
+        let Some(response) = self.response_for(&packet, src, now) else {
+            return Ok(false);
+        };
+        let mut seed = [0u8; 2];
+        getrandom::fill(&mut seed).map_err(|e| DiscoveryError::Io(e.to_string()))?;
+        tokio::time::sleep(response_delay(u16::from_le_bytes(seed))).await;
+        let bytes = response.encode()?;
+        socket
+            .send_to(&bytes, src)
+            .await
+            .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+        Ok(true)
+    }
+}
+
 pub async fn respond_once(
     socket: &UdpSocket,
     instance_hint: [u8; 16],
@@ -394,5 +621,153 @@ impl DiscoveryCache {
                 .unwrap_or(false)
         });
         self.entries.clone()
+    }
+}
+
+pub struct DiscoveryService {
+    socket: Arc<UdpSocket>,
+    responder: DiscoveryResponder,
+    cadence: DiscoveryCadence,
+    budget: DiscoveryProbeBudget,
+    cache: DiscoveryCache,
+    instance_hint: [u8; 16],
+    alias: Option<String>,
+    targets: Vec<SocketAddr>,
+    pending: HashSet<[u8; 16]>,
+}
+
+impl DiscoveryService {
+    pub fn new(
+        socket: Arc<UdpSocket>,
+        instance_hint: [u8; 16],
+        tcp_port: u16,
+        alias: Option<&str>,
+        targets: Vec<SocketAddr>,
+        now: SystemTime,
+    ) -> Result<Self, DiscoveryError> {
+        Ok(Self {
+            socket,
+            responder: DiscoveryResponder::new(instance_hint, tcp_port, alias)?,
+            cadence: DiscoveryCadence::start_random(now)?,
+            budget: DiscoveryProbeBudget::new(now),
+            cache: DiscoveryCache::default(),
+            instance_hint,
+            alias: alias.map(str::to_string),
+            targets,
+            pending: HashSet::new(),
+        })
+    }
+
+    pub fn remember_probe(&mut self, probe_id: [u8; 16]) {
+        self.pending.insert(probe_id);
+    }
+
+    pub fn candidates(&mut self, now: SystemTime) -> Vec<DiscoveryCandidate> {
+        self.cache.candidates(now)
+    }
+
+    pub async fn probe_round(&mut self, now: SystemTime) -> Result<usize, DiscoveryError> {
+        if self.targets.is_empty() {
+            return Ok(0);
+        }
+        let mut probe_id = [0u8; 16];
+        loop {
+            getrandom::fill(&mut probe_id).map_err(|e| DiscoveryError::Io(e.to_string()))?;
+            if probe_id.iter().any(|b| *b != 0) {
+                break;
+            }
+        }
+        self.pending.insert(probe_id);
+        let packet = DiscoveryPacket::probe(probe_id, self.instance_hint, self.alias.as_deref());
+        let bytes = packet.encode()?;
+        let mut sent = 0;
+        for target in &self.targets {
+            if !self.budget.try_spend(now, bytes.len() as u64) {
+                break;
+            }
+            self.socket
+                .send_to(&bytes, target)
+                .await
+                .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+            sent += 1;
+        }
+        Ok(sent)
+    }
+
+    pub async fn handle_datagram(
+        &mut self,
+        bytes: &[u8],
+        src: SocketAddr,
+        now: SystemTime,
+    ) -> Result<(), DiscoveryError> {
+        let Ok(packet) = DiscoveryPacket::decode(bytes) else {
+            return Ok(());
+        };
+        match packet.kind {
+            PacketKind::Probe => {
+                let Some(response) = self.responder.response_for(&packet, src, now) else {
+                    return Ok(());
+                };
+                let mut seed = [0u8; 2];
+                getrandom::fill(&mut seed).map_err(|e| DiscoveryError::Io(e.to_string()))?;
+                tokio::time::sleep(response_delay(u16::from_le_bytes(seed))).await;
+                let bytes = response.encode()?;
+                self.socket
+                    .send_to(&bytes, src)
+                    .await
+                    .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+            }
+            PacketKind::Response => {
+                if !self.pending.contains(&packet.probe.probe_id) {
+                    return Ok(());
+                }
+                let Some(port) = packet.probe.port else {
+                    return Ok(());
+                };
+                let candidate = DiscoveryCandidate {
+                    address: SocketAddr::new(src.ip(), port),
+                    instance_hint: packet.probe.instance_hint,
+                    alias: packet.probe.alias,
+                    probe_id: packet.probe.probe_id,
+                    observed_at: now,
+                };
+                self.cache.add(candidate, now);
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn run(&mut self, mut stop: watch::Receiver<bool>) -> Result<(), DiscoveryError> {
+        let mut buf = [0u8; MAX_DATAGRAM];
+        loop {
+            if *stop.borrow() {
+                return Ok(());
+            }
+            let now = SystemTime::now();
+            if self.cadence.is_due(now) {
+                self.probe_round(now).await?;
+                self.cadence.on_sent_random(now)?;
+            }
+            let wait = self
+                .cadence
+                .next_due()
+                .map(|due| {
+                    due.duration_since(SystemTime::now())
+                        .unwrap_or(Duration::ZERO)
+                })
+                .unwrap_or(Duration::from_secs(3600));
+            tokio::select! {
+                changed = stop.changed() => {
+                    if changed.is_err() || *stop.borrow() {
+                        return Ok(());
+                    }
+                }
+                _ = tokio::time::sleep(wait) => {}
+                result = self.socket.recv_from(&mut buf) => {
+                    let (n, src) = result.map_err(|e| DiscoveryError::Io(e.to_string()))?;
+                    self.handle_datagram(&buf[..n], src, SystemTime::now()).await?;
+                }
+            }
+        }
     }
 }

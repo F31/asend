@@ -11,6 +11,8 @@ use asend_core::pairing::BindingStore;
 use asend_core::protocol::{Envelope, Message};
 use asend_core::storage::{DeliveryState, MessageStore, Subject};
 
+mod m0;
+
 fn args() -> HashMap<String, String> {
     let raw: Vec<String> = std::env::args().skip(2).collect();
     let mut map = HashMap::new();
@@ -373,9 +375,15 @@ async fn main() {
     match sub.as_str() {
         "a06-server" => run_server(args()).await,
         "a06-client" => run_client(args()).await,
+        "m0-accept" => {
+            if let Err(error) = m0::run(args()).await {
+                eprintln!("M0_ACCEPT_ERROR {error}");
+                exit(1);
+            }
+        }
         _ => {
             println!("asend-bench (M0.1 scaffold)");
-            println!("usage: asend-bench a06-server ... | asend-bench a06-client ...");
+            println!("usage: asend-bench a06-server ... | a06-client ... | m0-accept --file-bytes N --messages M --rounds R --block-bytes K");
         }
     }
 }

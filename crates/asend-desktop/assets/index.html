@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="asend-token" content="__ASEND_TOKEN__">
+<title>asend 桌面端</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div id="app" data-view="messages">
+<aside class="rail">
+  <div class="brand" aria-label="asend"><svg viewBox="0 0 42 42" width="41" height="41"><rect width="42" height="42" rx="13" fill="#5c5ee8"/><path d="M6 29 22 8Q24 5 25 9L35 31 25 27 22 17Z" fill="white"/><path d="m6 29 16-12 3 10-6-3Z" fill="#b8baff"/></svg></div>
+  <nav class="nav-primary" aria-label="主导航">
+    <button type="button" id="nav-messages" class="nav-btn active" data-page="messages" aria-current="page">
+      <span class="nav-icon" aria-hidden="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg></span>消息
+    </button>
+    <button type="button" id="nav-directory" class="nav-btn" data-page="directory">
+      <span class="nav-icon" aria-hidden="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v2"/><path d="M17.915 22a6 6 0 0 0-12 0"/><path d="M8 2v2"/><circle cx="12" cy="12" r="4"/><rect x="3" y="4" width="18" height="18" rx="2"/></svg></span>通讯录
+    </button>
+    <button type="button" id="nav-devices" class="nav-btn" data-page="devices">
+      <span class="nav-icon" aria-hidden="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></svg></span>我的设备
+    </button>
+    <button type="button" id="nav-files" class="nav-btn" data-page="files">
+      <span class="nav-icon" aria-hidden="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 10h20"/></svg></span>文件
+    </button>
+    <button type="button" id="nav-notifications" class="nav-btn" data-page="notifications">
+      <span class="nav-icon" aria-hidden="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></span>通知
+    </button>
+  </nav>
+  <div class="nav-bottom">
+    <button type="button" id="nav-settings" class="icon-btn" data-page="settings" title="设置" aria-label="设置">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+    <button type="button" id="nav-profile" class="avatar-btn" data-page="profile" title="我的" aria-label="我的">我</button>
+  </div>
+</aside>
+<section class="list" id="list-column" aria-label="消息列表">
+  <header>
+    <h1>消息</h1>
+    <button id="add-device" aria-label="连接与配对"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+  </header>
+  <label class="search-box"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input id="quick-filter" type="search" aria-label="搜索会话" placeholder="搜索会话或设备"><small>Ctrl K</small></label>
+  <div class="scope">
+    <button id="inbox-all" class="active">全部</button><button id="inbox-unread">未读</button>
+    <button disabled title="分类未接入">联系人</button><button disabled title="分类未接入">群组</button>
+    <button id="inbox-devices">设备</button><button disabled title="分类未接入">助手</button>
+  </div>
+  <button class="device-shortcut" id="open-devices"><span class="portrait"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></svg></span><span>我的设备<small id="device-count">设备接力与投送</small></span></button>
+  <div id="inbox" tabindex="-1"></div>
+  <details><summary id="inbox-status">读取中…</summary><div id="inbox-drafts"></div></details>
+</section>
+<main id="main" class="detail" tabindex="-1">
+  <header class="topbar">
+    <div><h2 id="page-title">消息</h2><p class="subtitle" id="page-subtitle">统一会话、投递与设备接力</p></div>
+    <span id="updated"></span>
+  </header>
+  <section class="page" id="page-messages" data-page="messages">
+    <div class="messages-layout">
+      <div class="message-main">
+        <header class="thread-head">
+          <button id="back-to-list" aria-label="返回会话列表"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span class="portrait" id="thread-icon">✦</span>
+          <div><h2 id="thread-name">新消息</h2><small id="thread-summary">请选择已验证设备</small></div>
+          <button id="read-local" hidden>标记本机已读</button>
+          <button id="toggle-info" aria-label="切换会话信息"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+        </header>
+        <button id="load-older" type="button" hidden>加载更早消息</button>
+        <div id="timeline" tabindex="0" aria-label="会话历史"></div>
+        <section class="composer" aria-label="发送消息">
+          <div class="tools"><button id="choose-target"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"/><path d="M10 19v-3.96 3.15"/><path d="M7 19h5"/><rect width="6" height="10" x="16" y="12" rx="2"/></svg>选择设备</button><button id="open-relay"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>设备接力</button><button id="configure"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>连接设置</button></div>
+          <textarea id="send-text" rows="2" maxlength="4096" aria-label="消息正文" placeholder="输入消息…"></textarea>
+          <div class="send-row"><span id="send-status" role="status">Enter 发送 · Shift + Enter 换行</span><button id="send-button" disabled>发送 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg></button></div>
+        </section>
+        <section class="sheet" id="options" hidden aria-label="投送设置">
+          <button id="close-options">关闭</button>
+          <h3 id="send-title">选择已验证设备</h3><div id="targets"></div><p id="target-help" role="status"></p>
+          <details id="advanced"><summary>连接参数与高级诊断</summary><div class="notice-form">
+      <label>本机域 ID <input id="send-local-domain" type="text" maxlength="32"></label>
+      <label>本机 Peer ID <input id="send-local-peer" type="text" maxlength="32"></label>
+      <label>对端地址 <input id="send-addr" type="text" placeholder="主机:端口"></label>
+      <label>目标域 ID <input readonly id="send-target-domain" type="text" maxlength="32"></label>
+      <label>目标 Peer ID <input readonly id="send-target-peer" type="text" maxlength="32"></label>
+      <label>目标端点 ID <input readonly id="send-target-endpoint" type="text" maxlength="64"></label>
+      <label>投递等级 <select id="send-delivery"><option value="2">2 已接受</option><option value="3">3 已投递</option><option value="1">1 尽力发送</option></select></label>
+          </div></details>
+      <details class="sub-panel">
+        <summary>群发参数与成员</summary>
+        <div class="sub-panel-body">
+          <label>群会话 ID <input id="group-conversation-id" type="text" maxlength="32"></label>
+          <label>单成员群密钥（32位十六进制） <input id="group-member-key" type="text" maxlength="32"></label>
+          <label class="full">额外成员（每行：domain peer endpoint addr key，留空用上方目标+密钥） <textarea id="group-members" rows="2" placeholder="domain peer endpoint addr key"></textarea></label>
+          <button id="send-group-button" type="button">发送群消息</button>
+          <span id="group-status" role="status">尚未群发</span>
+        </div>
+      </details>
+          <div id="relay-tools"><h3>设备接力</h3><p id="relay-preview" class="meta"></p>
+      <label>接力类型 <select id="relay-kind"><option value="text">文本</option><option value="link">链接</option><option value="command">命令（仅展示，不执行）</option></select></label>
+      <button id="relay-send" disabled type="button">发送设备接力</button>
+      <span id="relay-status" role="status">尚未接力</span>      <details class="sub-panel">
+        <summary>接力同步设置</summary>
+        <div class="sub-panel-body">
+          <label>同步模式 <select id="relay-mode"><option value="manual">手动</option><option value="quick">快捷</option><option value="auto">自动（仅授权，不监听剪贴板）</option></select></label>
+          <label>授权端点（逗号分隔） <input id="relay-authorized" type="text" placeholder="64位端点校验值"></label>
+          <label>同步到期（毫秒，可空） <input id="relay-expires" type="number" min="1"></label>
+          <button id="relay-settings-save" type="button">保存同步设置</button>
+          <button id="relay-clear" type="button">清空本地记录</button>
+          <span id="relay-settings-status" role="status">同步设置读取中…</span>
+        </div>
+      </details>
+          <div id="relay-list" class="notices-list"></div></div>
+          <details><summary>投递记录</summary><div id="deliveries"></div></details>
+        </section>
+      </div>
+      <aside class="info-panel" id="thread-info">
+        <h3>会话信息</h3><div id="participant"></div>
+        <div class="info-links"><button id="open-files"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>文件中心　›</button><button id="open-alerts"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>通知中心　›</button><button id="open-profile"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></svg>成员与权限　›</button></div>
+        <details><summary>本机状态</summary><div id="status" role="status"></div><div id="counts"></div></details>
+        <button id="refresh">刷新</button>
+      </aside>
+    </div>
+  </section>
+  <section class="page" id="page-directory" data-page="directory" hidden>
+    <section class="hero" aria-label="通讯录概览">
+      <small>按关系组织 · 身份与状态分开解释</small>
+      <h2>通讯录</h2>
+      <p>我的设备、联系人、群组、智能助手、应用与服务、附近设备分区管理；设备名称不作为信任凭据。</p>
+      <div class="hero-chips" aria-label="通讯录分区">
+<button class="chip" id="dir-devices">我的设备</button> <button class="chip" id="dir-people">联系人</button> <button class="chip" id="dir-groups">群组</button> <button class="chip" id="dir-bots">智能助手</button> <button class="chip" id="dir-apps">应用与服务</button> <button class="chip" id="dir-nearby">附近设备</button>
+      </div>
+    </section>
+    <div class="content-grid">
+      <section class="panel notices" aria-labelledby="directory-title">
+    <h3 id="directory-title">通讯录与设备</h3>
+    <p id="dir-empty" hidden></p><div id="directory" class="notices-list"></div>
+    <p class="note">设备名称不可信或缺失时明确显示；在线状态、群组、联系人、助手、应用与附近设备未接入时显示缺条件。</p>
+  </section>
+    </div>
+  </section>
+  <section class="page" id="page-devices" data-page="devices" hidden>
+    <section class="hero hero-devices" aria-label="我的设备概览">
+      <small>局域网接力</small>
+      <h2>我的设备</h2>
+      <p>选择已验证的设备投送，或连接新设备。</p>
+      <div class="hero-actions">
+        <button type="button" id="devices-quick-send" class="primary">快速投送</button>
+        <button type="button" id="devices-quick-connect" class="ghost">连接与配对</button>
+      </div>
+    </section>
+    <div class="chips page-tabs" aria-label="设备页分区">
+      <button class="chip" id="tab-devices">我的设备</button>
+      <button class="chip" id="tab-runtime">运行时</button>
+      <button class="chip" id="tab-connect">连接与配对</button>
+      <button class="chip" id="tab-flows">诊断</button>
+    </div>
+    <div class="content-grid">
+      <section class="panel notices wide" id="device-connect" aria-labelledby="connect-title">
+    <h3 id="connect-title">连接与邀请</h3>
+    <div class="notice-form">
+      <label>配对码预览/校验 <input id="connect-code" type="text" placeholder="asend-pair:1:..."></label>
+      <button id="connect-preview" type="button">预览配对码</button>
+      <label>邀请域 ID <input id="connect-domain" type="text" maxlength="32"></label>
+      <label>邀请 Peer ID <input id="connect-peer" type="text" maxlength="32"></label>
+      <button id="connect-invite" type="button">生成本地邀请码</button>
+      <label>配对模式 <select id="connect-mode"><option value="listen">监听</option><option value="connect">连接</option></select></label>
+      <label>监听/对端地址 <input id="connect-addr" type="text" value="127.0.0.1:0"></label>
+      <label>本机域 ID <input id="connect-local-domain" type="text" maxlength="32"></label>
+      <label>本机 Peer ID <input id="connect-local-peer" type="text" maxlength="32"></label>
+      <button id="connect-start" type="button">建立配对会话</button>
+      <span id="connect-session-status" role="status">未建立配对会话</span>
+      <label>对端配对码（需人工核对后粘贴） <input id="connect-remote-code" type="text"></label>
+      <button id="connect-confirm" type="button">确认配对码</button>
+      <button id="connect-cancel" type="button">取消会话</button>
+    </div>
+    <div id="connect-result" class="notices-list"></div>
+    <p class="note">预览不会建立信任。请在两台设备上核对配对信息。</p>
+  </section>
+      <section class="panel notices wide" id="device-runtime" aria-labelledby="runtime-title">
+    <h3 id="runtime-title">节点运行时</h3>
+    <div id="runtime-info" class="notices-list"></div>
+    <div class="notice-form">
+      <label>监听地址 <input id="runtime-listen" type="text" value="127.0.0.1:0"></label>
+      <label>本机域 ID <input id="runtime-domain" type="text" maxlength="32"></label>
+      <label>本机 Peer ID <input id="runtime-peer" type="text" maxlength="32"></label>
+      <button id="runtime-start" type="button">启动运行时</button>
+      <button id="runtime-stop" type="button">停止运行时</button>
+      <label>信任域 ID <input id="runtime-trust-domain" type="text" maxlength="32"></label>
+      <label>信任 Peer ID <input id="runtime-trust-peer" type="text" maxlength="32"></label>
+      <label>信任端点 ID <input id="runtime-trust-endpoint" type="text" maxlength="64"></label>
+      <button id="runtime-trust" type="button">信任设备</button>
+      <label>撤销端点 ID <input id="runtime-revoke-endpoint" type="text" maxlength="64"></label>
+      <button id="runtime-revoke" type="button">撤销设备</button>
+      <span id="runtime-message" role="status">读取中…</span>
+    </div>
+    <p class="note">修改信任或撤销设备前，请先停止运行时。</p>
+  </section>
+      <section class="panel notices" id="device-devices" aria-labelledby="devices-title">
+    <h3 id="devices-title">设备接力与同步</h3>
+    <div id="device-picker"></div><button id="review-relay">查看接力与同步设置</button>
+    <div id="devices" class="notices-list"></div>
+    <p class="note">接收后可核对内容，再选择复制或忽略。</p>
+  </section>
+      <section class="panel notices" id="device-flows" aria-labelledby="flows-title">
+    <h3 id="flows-title">跨端流程与缺条件</h3>
+    <div id="flows" class="notices-list"></div>
+    <p class="note">查看当前设备尚未满足的连接条件。</p>
+  </section>
+    </div>
+  </section>
+  <section class="page" id="page-files" data-page="files" hidden>
+    <section class="hero hero-files" aria-label="文件中心概览">
+      <small>接收资料 · 中断恢复 · 保存证据</small>
+      <h2>文件中心</h2>
+      <p>区分待领取、排队、传输、校验与已保存；只有保存证据成立时才显示“有保存证据”，实际数据传输仍需对端。</p>
+    </section>
+    <div class="content-grid">
+      <section class="panel notices" aria-labelledby="files-title">
+    <h3 id="files-title">文件任务</h3>
+    <div id="files" class="notices-list"></div>
+    <span id="files-message" role="status"></span>
+    <p class="note">仅显示有持久化记录的任务状态；只有已保存且存在最终摘要证据时才显示“有保存证据”。暂停/继续仅执行本地核心检查点状态机，实际数据传输仍需对端。</p>
+  </section>
+      <section class="panel notices" aria-labelledby="file-send-title">
+        <h3 id="file-send-title">发送文件</h3>
+        <div class="notice-form">
+          <label>本机文件路径 <input id="file-send-path" type="text" maxlength="4096" placeholder="请输入本机文件绝对路径"></label>
+          <label>对端控制地址 <input id="file-send-addr" type="text" placeholder="127.0.0.1:49311"></label>
+          <label>对端数据地址 <input id="file-send-data-addr" type="text" placeholder="127.0.0.1:49312"></label>
+          <button id="file-send-button" type="button">发送到当前会话</button>
+          <span id="file-send-status" role="status">需先选择有已激活端点的会话</span>
+        </div>
+        <p class="note">发送使用本机文件路径与已信任端点，不读取浏览器文件内容；需要当前会话及对端控制/数据地址。</p>
+      </section>
+    </div>
+  </section>
+  <section class="page" id="page-notifications" data-page="notifications" hidden>
+    <section class="hero hero-notifications" aria-label="通知概览">
+      <small>公告需要本人确认 · 通知不作已读</small>
+      <h2>通知中心</h2>
+      <p>群公告先读正文再确认版本；更正后重新计数；通知与声音在底部设置中集中配置。</p>
+    </section>
+    <div class="content-grid">
+      <section class="panel notices" aria-labelledby="notices-title">
+    <h3 id="notices-title">群公告</h3>
+    <div class="notice-form">
+      <label>公告 ID <input id="notice-id" type="text" value="group-main" maxlength="64"></label>
+      <label>会话 ID（可空，32位十六进制） <input id="notice-conversation" type="text" maxlength="32" placeholder="留空为全局公告"></label>
+      <button id="notice-use-conversation" type="button">填入当前会话</button>
+      <label>公告正文 <textarea id="notice-body" rows="3" maxlength="4096"></textarea></label>
+      <button id="publish-notice" type="button">发布 / 更正</button>
+      <span id="notice-status" role="status">读取中…</span>
+    </div>
+    <div id="notices" class="notices-list"></div>
+    <p class="note">仅打开公告不会登记确认；更正后需重新确认；重复提交使用同一操作键保持幂等。</p>
+  </section>
+    </div>
+  </section>
+  <section class="page" id="page-settings" data-page="settings" hidden>
+    <section class="hero" aria-label="设置概览">
+      <small>本机偏好 · 平台适配</small>
+      <h2>设置</h2>
+      <p>通知、声音、角标与浏览器平台能力由用户显式触发；偏好仅保存到本机数据目录。</p>
+    </section>
+    <div class="content-grid">
+      <section class="panel prefs wide" aria-labelledby="prefs-title">
+    <h3 id="prefs-title">通知与声音</h3>
+    <div class="prefs-grid">
+      <label><input type="checkbox" id="pref-notifications"> 新消息通知</label>
+      <label><input type="checkbox" id="pref-sound"> 声音提醒</label>
+      <label><input type="checkbox" id="pref-preview"> 显示预览</label>
+      <label><input type="checkbox" id="pref-suppress"> 多端重复提醒抑制</label>
+      <label><input type="checkbox" id="pref-dnd"> 请勿打扰</label>
+      <label><input type="checkbox" id="pref-taskbar"> 任务栏闪烁</label>
+      <label><input type="checkbox" id="pref-badge"> 应用角标</label>
+      <label>试听音量 <input type="range" id="pref-volume" min="0" max="100" step="1"> <span id="pref-volume-value">32%</span></label>
+    </div>
+    <div class="prefs-actions">
+      <button id="save-prefs" type="button">保存偏好</button>
+      <button id="test-tone" type="button">试听提示音</button>
+      <button id="set-badge" type="button">同步待办角标</button>
+      <button id="test-notification" type="button">发送测试通知</button>
+      <label class="file-pick">选择本地文件（仅本地预览，不上传）
+        <input id="platform-file" type="file">
+      </label>
+      <span id="file-pick-status" role="status">未选择文件</span>
+      <span id="prefs-status" role="status">读取中…</span>
+      <span id="platform-status" role="status">仅用户触发音频/角标</span>
+    </div>
+    <p class="note">偏好仅保存到本机数据目录；不会把通知标记为已读，也不会发送消息。</p>
+  </section>
+    </div>
+  </section>
+  <section class="page" id="page-profile" data-page="profile" hidden>
+    <section class="hero hero-profile" aria-label="我的空间">
+      <div class="hero-avatar" aria-hidden="true">我</div>
+      <div><small>个人空间 · 本机</small><h2>我的</h2><p>本机助手草稿、群成员权限、托管与恢复缺条件集中管理。</p></div>
+    </section>
+    <div class="content-grid">
+      <section class="panel notices" aria-labelledby="assistant-title">
+    <h3 id="assistant-title">本机助手草稿</h3>
+    <div class="notice-form">
+      <label>草稿 ID <input id="assistant-draft-id" type="text" value="draft-1" maxlength="64"></label>
+      <label>类型 <select id="assistant-kind"><option value="summary">摘要</option><option value="announcement">公告草稿</option></select></label>
+      <label>受众 <input id="assistant-audience" type="text" value="group-main" maxlength="256"></label>
+      <label>来源公告 ID（逗号分隔） <input id="assistant-sources" type="text" value="group-main"></label>
+      <label>转公告 ID <input id="assistant-notice-id" type="text" value="assistant-notice" maxlength="64"></label>
+      <label>公告当前版本 <input id="assistant-base-version" type="number" value="0" min="0"></label>
+      <button id="assistant-generate" type="button">生成草稿</button>
+      <span id="assistant-status" role="status">读取中…</span>
+    </div>
+    <div id="assistant" class="notices-list"></div>
+    <p class="note">本机确定性生成；引用来源版本变化会隐藏草稿并阻止确认/转公告；转公告前必须显式确认；可清理草稿。</p>
+  </section>
+      <section class="panel notices" aria-labelledby="members-title">
+    <h3 id="members-title">群成员权限</h3>
+    <div class="notice-form">
+      <label>会话 ID <input id="member-conversation" type="text" maxlength="32"></label>
+      <label>成员域 ID <input id="member-domain" type="text" maxlength="32"></label>
+      <label>成员 Peer ID <input id="member-peer" type="text" maxlength="32"></label>
+      <label>权限 <select id="member-permission"><option value="inherit">继承</option><option value="allow">允许</option><option value="deny">拒绝</option></select></label>
+      <label>范围 <select id="member-scope"><option value="all">全部</option><option value="messages">消息</option><option value="files">文件</option></select></label>
+      <label>到期时间（毫秒，可空） <input id="member-expires" type="number" min="1"></label>
+      <label>当前版本 <input id="member-base-version" type="number" min="0" value="0"></label>
+      <button id="member-save" type="button">保存权限</button>
+      <span id="member-status" role="status">读取中…</span>
+    </div>
+    <div id="members" class="notices-list"></div>
+    <p class="note">撤销成员不可提交权限；版本冲突需刷新；生效值按当前成员状态、规则与到期时间重算，失权即拒绝。</p>
+  </section>
+      <section class="panel notices" aria-labelledby="projections-title">
+    <h3 id="projections-title">托管与恢复</h3>
+    <div id="projections" class="notices-list"></div>
+    <p class="note">未实现的能力只显示缺条件，不展示无证据的健康状态，也不承诺自动接管。</p>
+  </section>
+    </div>
+  </section>
+</main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

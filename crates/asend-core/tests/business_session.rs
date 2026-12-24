@@ -561,3 +561,60 @@ async fn disabled_provider_rejects_without_listening_or_fallback() {
     .await;
     assert!(matches!(result, Err(BusinessError::ProviderDisabled(_))));
 }
+
+#[tokio::test]
+async fn graceful_shutdown_sends_tls_close_notify() {
+    let t = now();
+    let deadline = t + Duration::from_secs(120);
+    let server_id = generate_identity_at(t, 511).unwrap();
+    let client_id = generate_identity_at(t, 512).unwrap();
+    let (server_d, server_p) = ids(41);
+    let (client_d, client_p) = ids(42);
+    let mut server_store = BindingStore::new();
+    server_store
+        .register_pending(client_d, client_p, client_id.endpoint_id(), t, deadline)
+        .unwrap();
+    let mut client_store = BindingStore::new();
+    client_store
+        .register_pending(server_d, server_p, server_id.endpoint_id(), t, deadline)
+        .unwrap();
+    let server_cfg = base_config(server_d, server_p);
+    let client_cfg = base_config(client_d, client_p);
+    let policy = ProviderPolicy::default();
+    let listener = bind_business_listener("127.0.0.1:0".parse().unwrap(), &policy)
+        .await
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_pin = server_id.endpoint_id();
+    let server_task = tokio::spawn(async move {
+        let mut conn = accept_business(
+            &listener,
+            &policy,
+            &server_id,
+            &server_cfg,
+            None,
+            &[],
+            &mut server_store,
+            t,
+        )
+        .await
+        .unwrap();
+        conn.receive().await.map(|_| ()).map_err(|e| e.to_string())
+    });
+    let mut conn = connect_business(
+        addr,
+        &policy,
+        &client_id,
+        &client_cfg,
+        server_pin,
+        &[],
+        &mut client_store,
+        t,
+    )
+    .await
+    .unwrap();
+    conn.shutdown().await.unwrap();
+    let error = server_task.await.unwrap().unwrap_err();
+    assert!(error.ends_with("connection closed"), "error={error}");
+    assert!(!error.contains("close_notify"), "error={error}");
+}

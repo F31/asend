@@ -1,0 +1,680 @@
+import fs from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert/strict";
+
+class Element {
+  constructor(id = "") {
+    this.id = id;
+    this.tagName = id.toUpperCase();
+    this.className = "";
+    this.textContent = "";
+    this.value = "";
+    this.checked = false;
+    this.disabled = false;
+    this.type = "";
+    this.children = [];
+    this.listeners = {};
+    this.hidden = false;
+    this.parentNode = null;
+    this.style = {};
+    this.classList = { add() {}, remove() {} };
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  appendChild(node) { node.parentNode = this; this.children.push(node); return node; }
+  removeChild(node) { this.children = this.children.filter((item) => item !== node); node.parentNode = null; }
+  remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  setAttribute() {}
+  focus() { document.activeElement = this; }
+  blur() { if (document.activeElement === this) document.activeElement = null; }
+  select() {}
+  replaceChildren() { this.children = []; }
+  addEventListener(type, fn) {
+    this.listeners[type] = this.listeners[type] || [];
+    this.listeners[type].push(fn);
+  }
+  async click() {
+    for (const fn of this.listeners.click || []) {
+      await fn({ target: this });
+    }
+  }
+}
+
+const ids = [
+  "assistant", "assistant-audience", "assistant-base-version", "assistant-draft-id",
+  "assistant-generate", "assistant-kind", "assistant-notice-id", "assistant-sources",
+  "assistant-status", "counts", "deliveries", "devices", "directory", "files",
+  "files-message", "inbox", "inbox-all", "inbox-drafts", "inbox-status",
+  "inbox-unread", "member-status", "members", "notice-body", "notice-id", "notice-conversation",
+  "file-send-path", "file-send-addr", "file-send-data-addr", "file-send-button", "file-send-status",
+  "notice-status", "notice-use-conversation", "notices", "pref-badge", "pref-dnd", "pref-notifications",
+  "pref-preview", "pref-sound", "pref-suppress", "pref-taskbar", "pref-volume",
+  "pref-volume-value", "prefs-status", "projections", "publish-notice", "refresh",
+  "runtime-info", "runtime-message", "save-prefs", "status", "updated",
+  "member-conversation", "member-domain", "member-peer", "member-permission",
+  "member-scope", "member-expires", "member-base-version", "member-save",
+  "runtime-listen", "runtime-domain", "runtime-peer", "runtime-start",
+  "runtime-stop", "runtime-trust-domain", "runtime-trust-peer",
+  "runtime-trust-endpoint", "runtime-trust", "runtime-revoke-endpoint",
+  "runtime-revoke", "connect-code", "connect-domain", "connect-peer",
+  "connect-preview", "connect-invite", "connect-status", "connect-result",
+  "connect-mode", "connect-addr", "connect-local-domain", "connect-local-peer",
+  "connect-start", "connect-session-status", "connect-remote-code",
+  "connect-confirm", "connect-cancel",
+  "list-column", "page-title", "page-subtitle", "nav-messages", "nav-directory",
+  "nav-devices", "nav-files", "nav-notifications", "nav-settings", "nav-profile",
+  "page-messages", "page-directory", "page-devices", "page-files",
+  "page-notifications", "page-settings", "page-profile",
+  "devices-quick-send", "devices-quick-connect", "send-title", "connect-title",
+  "load-older", "send-local-domain", "send-local-peer", "send-addr", "send-target-domain",
+  "send-target-peer", "send-target-endpoint", "send-delivery", "send-text",
+  "send-button", "send-status", "group-conversation-id", "group-member-key",
+  "send-group-button", "group-status", "group-members", "relay-kind", "relay-send", "relay-status",
+  "relay-list", "relay-mode", "relay-authorized", "relay-expires", "flows",
+  "relay-settings-save", "relay-clear", "relay-settings-status",
+];
+const elements = new Map(ids.map((id) => [id, new Element(id)]));
+elements.get("pref-volume").value = "32";
+elements.get("assistant-kind").value = "summary";
+elements.get("member-permission").value = "inherit";
+elements.get("member-scope").value = "all";
+elements.get("runtime-listen").value = "127.0.0.1:0";
+
+const calls = [];
+const prefs = {
+  alerts: {
+    notifications_enabled: true, sound_enabled: true, show_preview: true,
+    suppress_multi_device: true, do_not_disturb: false, taskbar_flash: false,
+    badge_enabled: true,
+  },
+  audio: { volume: 32, tones: {} },
+};
+const responses = {
+  "/api/v1/snapshot?limit=100": {
+    api_version: 1, read_only: true,
+    counts: { messages: 1, deliveries: 2, receipt_evidence: 0 },
+    deliveries: [{ message: "aa".repeat(16), state: "Queued", result: null, endpoint: "ee".repeat(32), target_domain: "dd".repeat(16), target_peer: "pp".repeat(16) }],
+  },
+  "/api/v1/preferences": { api_version: 1, revision: 0, preferences: prefs },
+  "/api/v1/notices": { api_version: 1, notices: [], pending_acknowledgement: 0 },
+  "/api/v1/inbox?filter=all": { api_version: 1, counts: { conversations: 0, total_messages: 0, unread_messages: 0 }, conversations: [], drafts: [] },
+  "/api/v1/inbox?filter=unread": { api_version: 1, counts: { conversations: 0, total_messages: 0, unread_messages: 0 }, conversations: [], drafts: [] },
+  "/api/v1/assistant": { api_version: 1, provider_state: "local", drafts: [], hidden_drafts: 0 },
+  "/api/v1/members": { api_version: 1, groups: [] },
+  "/api/v1/files": { api_version: 1, items: [], capabilities: { pause: true, resume: true } },
+  "/api/v1/devices": {
+    relay: { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["relay_store"] },
+    sync: { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["sync_preferences"] },
+  },
+  "/api/v1/directory": { devices: [], revoked_endpoints: [], sections: {} },
+  "/api/v1/hosting": { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["grant_model"] },
+  "/api/v1/recovery": { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["governance_replica"] },
+  "/api/v1/messages/send": {
+    api_version: 1, status: "applied", message_id: "ab".repeat(16),
+    conversation_id: "ce".repeat(16), state: "Delivered", result: 2,
+    endpoint_id: "ef".repeat(32),
+  },
+  "/api/v1/group/send": {
+    api_version: 1, operation_id: "op-uuid", status: "applied",
+    message_id: "66".repeat(16), conversation_id: "55".repeat(16),
+    delivered: 2, offline: 0, failed: 0,
+  },
+  "/api/v1/relay": {
+    api_version: 1,
+    records: [{
+      message_id: "77".repeat(16), direction: "incoming", relay_kind: "text",
+      text: "pending relay", state: "pending_confirmation", confirmation: "none",
+      requires_explicit_action: true, executable: false, failed_reason: null, expired: false,
+    }],
+    counts: { incoming_pending: 1, total: 1 },
+    rules: { auto_copy: false, auto_execute: false, auto_open_link: false },
+  },
+  "/api/v1/relay/settings": { api_version: 1, revision: 0, settings: { mode: "manual", authorized_endpoints: [], expires_at_ms: null }, effective_mode: "manual", auto_clipboard_listen: false },
+  "/api/v1/flows": {
+    api_version: 1,
+    flows: {
+      send: { local_verified: true, loopback_verified: true, dual_machine_verified: false, missing: ["dual_machine_platform"] },
+      files: { local_verified: true, loopback_verified: false, dual_machine_verified: false, missing: ["file_data_transfer_runtime"] },
+    },
+    rules: { does_not_claim_dual_machine: true },
+  },
+  "/api/v1/runtime": {
+    state: "stopped", running: false, listen_addr: null, endpoint_id: null,
+    identity_present: false, bindings: { trusted: 0, revoked: 0 },
+  },
+};
+
+async function fetchMock(url, options = {}) {
+  const method = options.method || "GET";
+  calls.push({ url, method, headers: options.headers || {}, body: options.body || null });
+  if (method === "POST" && url === "/api/v1/group/send") {
+    return { ok: true, status: 200, json: async () => responses["/api/v1/group/send"] };
+  }
+  if (method === "POST" && url === "/api/v1/relay/77777777777777777777777777777777/copy") {
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, message_id: "77".repeat(16), state: "copied" }) };
+  }
+  if (method === "GET" && /^\/api\/v1\/conversations\/[0-9a-f]{32}$/.test(url)) {
+    const cid = url.slice("/api/v1/conversations/".length);
+    return { ok: true, status: 200, json: async () => responses[url] || { api_version: 1, conversation_id: cid, participants: [], members: [], notices: [], files: { state: "unavailable", items: [] }, capabilities: { conversation_files: false } } };
+  }
+  if (method === "POST" && url === "/api/v1/conversations") {
+    const body = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, status: "created", conversation_id: "ce".repeat(16), kind: "direct", participants: [{ domain_id: body.local_domain, peer_id: body.local_peer }, { domain_id: body.target_domain, peer_id: body.target_peer }] }) };
+  }
+  if (method === "GET" && /^\/api\/v1\/conversations\/[0-9a-f]{32}\/messages\?limit=100$/.test(url)) {
+    return { ok: true, status: 200, json: async () => responses[url] || { api_version: 1, messages: [], has_more: false, next: null } };
+  }
+  if (method === "POST" && url === "/api/v1/messages/send") {
+    return { ok: true, status: 200, json: async () => responses["/api/v1/messages/send"] };
+  }
+  if (method === "POST" && url === "/api/v1/files/send") {
+    const body = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, operation_id: body.operation_id, status: "applied", kind: "send", transfer_id: "dd".repeat(16), conversation_id: body.conversation_id, state: "SAVED", final_digest: "ee".repeat(32), epoch: 1 }) };
+  }
+  if (method === "POST" && url === "/api/v1/files/conversation") {
+    const body = JSON.parse(options.body);
+    const item = responses["/api/v1/files"].items.find(entry => entry.transfer_id === body.transfer_id);
+    if (item) item.conversation_id = body.conversation_id;
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, status: "applied", transfer_id: body.transfer_id, conversation_id: body.conversation_id }) };
+  }
+  if (method === "POST" && url === "/api/v1/notices") {
+    const body = JSON.parse(options.body);
+    if (body.conversation_id) responses["/api/v1/notices"].notices = [{ notice_id: body.notice_id, version: 1, body: body.body, conversation_id: body.conversation_id, needs_acknowledgement: true, acknowledged_version: null }];
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, status: "applied", notice_id: body.notice_id, version: 1 }) };
+  }
+  if (method === "PUT" && /^\/api\/v1\/contacts\/[0-9a-f]{32}\/[0-9a-f]{32}$/.test(url)) {
+    const body = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, status: "saved", contact: { domain_id: url.split("/")[4], peer_id: url.split("/")[5], display_name: body.display_name, name_trusted: false, avatar: { kind: "generated", initials: "张三", seed: url.split("/")[5] } } }) };
+  }
+  if (method === "PUT" && /^\/api\/v1\/conversations\/[0-9a-f]{32}\/draft$/.test(url)) {
+    const body = JSON.parse(options.body);
+    const cid = url.split("/")[4];
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, conversation_id: cid, status: "saved", draft: body.text ? { draft_id: "draft-" + cid, conversation_id: cid, text: body.text, updated_ms: 1700000000000 } : null }) };
+  }
+  if (method === "PUT" && url === "/api/v1/preferences") {
+    const body = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ api_version: 1, revision: body.base_revision + 1, preferences: body.preferences }) };
+  }
+  if (!(url in responses)) {
+    throw new Error("unexpected fetch " + method + " " + url);
+  }
+  return { ok: true, status: 200, json: async () => responses[url] };
+}
+
+const document = {
+  activeElement: null,
+  listeners: {},
+  addEventListener(type, fn) {
+    this.listeners[type] = this.listeners[type] || [];
+    this.listeners[type].push(fn);
+  },
+  getElementById(id) {
+    if (!elements.has(id)) {
+      elements.set(id, new Element(id));
+    }
+    return elements.get(id);
+  },
+  querySelector(selector) {
+    assert.equal(selector, 'meta[name="asend-token"]');
+    return { content: "a".repeat(64) };
+  },
+  createElement(tag) { return new Element(tag); },
+};
+document.body = new Element("body");
+const context = {
+  document,
+  window: {
+    crypto: { randomUUID: () => "op-uuid" },
+    focus() { globalThis.windowFocused = true; },
+    AudioContext: class {
+      constructor() { this.currentTime = 0; this.destination = {}; globalThis.audioCreated = true; }
+      createOscillator() { return { type: "", frequency: { value: 0 }, connect() {}, start() { globalThis.audioStarted = true; }, stop() {} }; }
+      createGain() { return { gain: { value: 0 }, connect() {} }; }
+      close() {}
+    },
+  },
+  fetch: fetchMock,
+  navigator: {
+    clipboard: { writeText: async (text) => { globalThis.clipboardText = text; } },
+    setAppBadge: async (count) => { globalThis.badgeCount = count; },
+  },
+  Notification: class {
+    static permission = "granted";
+    static async requestPermission() { return "granted"; }
+    constructor(title, options) {
+      globalThis.notification = { title, options };
+      globalThis.notificationInstance = this;
+    }
+  },
+  console,
+  Date,
+  JSON,
+  Number,
+  Object,
+  Array,
+  Math,
+  encodeURIComponent,
+  setTimeout,
+  setInterval,
+  clearInterval,
+};
+vm.runInNewContext(fs.readFileSync("crates/asend-desktop/assets/app.js", "utf8"), context);
+await new Promise((resolve) => setTimeout(resolve, 80));
+
+const seen = (url) => calls.some((call) => call.url === url);
+for (const expected of [
+  "/api/v1/snapshot?limit=100", "/api/v1/preferences", "/api/v1/notices",
+  "/api/v1/inbox?filter=all", "/api/v1/assistant", "/api/v1/members",
+  "/api/v1/files", "/api/v1/devices", "/api/v1/directory",
+  "/api/v1/hosting", "/api/v1/recovery", "/api/v1/runtime", "/api/v1/relay", "/api/v1/relay/settings", "/api/v1/flows",
+]) {
+  assert.ok(seen(expected), "missing initial fetch " + expected);
+}
+for (const call of calls) {
+  if (call.url.startsWith("/api/")) {
+    assert.equal(call.headers["X-Asend-Token"], "a".repeat(64));
+  }
+}
+assert.ok(elements.get("status").textContent.includes("API v1"));
+assert.ok(elements.get("counts").children.some((node) => node.textContent.includes("消息 1")));
+assert.ok(elements.get("deliveries").children.length >= 1);
+assert.ok(elements.get("inbox-status").textContent.includes("未读消息 0"));
+assert.ok(elements.get("files").children.length >= 1);
+assert.ok(elements.get("runtime-message").textContent.includes("stopped"));
+
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "k", ctrlKey: true, preventDefault() {} });
+}
+assert.equal(document.activeElement, elements.get("quick-filter"));
+elements.get("quick-filter").value = "zz-no-match";
+await elements.get("quick-filter").listeners.input[0]();
+assert.equal(elements.get("deliveries").hidden, false);
+assert.ok(Array.isArray(elements.get("files").children));
+
+await elements.get("inbox-unread").click();
+await new Promise((resolve) => setTimeout(resolve, 20));
+assert.ok(seen("/api/v1/inbox?filter=unread"));
+
+await elements.get("save-prefs").click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+const putPrefs = calls.find((call) => call.method === "PUT" && call.url === "/api/v1/preferences");
+assert.ok(putPrefs, "preferences PUT not issued");
+assert.equal(JSON.parse(putPrefs.body).base_revision, 0);
+assert.ok(elements.get("prefs-status").textContent.includes("修订 1"));
+
+await elements.get("test-tone").click();
+assert.equal(globalThis.audioCreated, true);
+assert.equal(globalThis.audioStarted, true);
+assert.ok(elements.get("platform-status").textContent.includes("已试听提示音"));
+await elements.get("set-badge").click();
+await new Promise((resolve) => setTimeout(resolve, 10));
+assert.equal(globalThis.badgeCount, 1);
+assert.ok(elements.get("platform-status").textContent.includes("已同步待办角标：1"));
+assert.ok(document.title.includes("(1)"));
+document.hidden = true;
+for (const fn of document.listeners.visibilitychange || []) fn();
+await new Promise((resolve) => setTimeout(resolve, 1050));
+assert.ok(document.title.startsWith("● "), "hidden tab with todos should alternate title");
+document.hidden = false;
+for (const fn of document.listeners.visibilitychange || []) fn();
+assert.equal(document.title, "(1) asend 桌面端");
+await elements.get("test-notification").click();
+await new Promise((resolve) => setTimeout(resolve, 10));
+assert.equal(globalThis.notification.title, "asend");
+assert.ok(globalThis.notification.options.body.includes("不含消息正文"));
+assert.ok(elements.get("platform-status").textContent.includes("已发送测试通知"));
+globalThis.notificationInstance.onclick();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(globalThis.windowFocused, true);
+assert.ok(elements.get("platform-status").textContent.includes("定位到最新待确认接力"));
+assert.ok(document.activeElement, "notification click should focus latest pending relay or inbox");
+await elements.get("platform-file").listeners.change[0]({
+  target: { files: [{ name: "demo.bin", size: 12, type: "application/octet-stream" }] },
+});
+assert.ok(elements.get("file-pick-status").textContent.includes("demo.bin"));
+assert.ok(elements.get("file-pick-status").textContent.includes("不上传"));
+
+await elements.get("publish-notice").click();
+await new Promise((resolve) => setTimeout(resolve, 20));
+assert.equal(elements.get("notice-status").textContent, "请填写公告 ID 与正文");
+elements.get("notice-id").value = "scoped-notice";
+elements.get("notice-conversation").value = "ab".repeat(16);
+elements.get("notice-body").value = "scoped notice body";
+await elements.get("publish-notice").click();
+await new Promise((resolve) => setTimeout(resolve, 30));
+const noticeCall = calls.find((call) => call.method === "POST" && call.url === "/api/v1/notices");
+assert.ok(noticeCall, "scoped notice not published");
+assert.equal(JSON.parse(noticeCall.body).conversation_id, "ab".repeat(16));
+
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "s", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+assert.equal(document.activeElement, elements.get("send-text"));
+const bound = {state:"Active",endpoint_id:"ef".repeat(32),domain_id:"12".repeat(16),peer_id:"34".repeat(16)};
+responses["/api/v1/directory"].devices = [bound];
+elements.get("send-local-domain").value = "aa".repeat(16);
+elements.get("send-local-peer").value = "bb".repeat(16);
+await elements.get("refresh").click();
+await new Promise(resolve=>setTimeout(resolve,30));
+await document.getElementById("targets").children[0].click();
+await new Promise(resolve=>setTimeout(resolve,30));
+elements.get("send-addr").value = "127.0.0.1:1234";
+elements.get("send-text").value = "hello send shortcut";
+for (const fn of elements.get("send-text").listeners.keydown || []) {
+  await fn({ key: "Enter", shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.ok(seen("/api/v1/messages/send"), "send shortcut did not issue POST");
+const sentCall = calls.find((call) => call.method === "POST" && call.url === "/api/v1/messages/send");
+assert.equal(JSON.parse(sentCall.body).conversation_id, "ce".repeat(16));
+assert.ok(elements.get("send-status").textContent.includes("Delivered"));
+assert.equal(elements.get("send-text").value, "");
+
+for (const fn of elements.get("send-text").listeners.keydown || []) {
+  await fn({ key: "Enter", shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 10));
+assert.ok(elements.get("send-status").textContent.includes("Delivered"));
+
+elements.get("send-local-domain").value = "aa".repeat(16);
+elements.get("send-local-peer").value = "bb".repeat(16);
+elements.get("group-conversation-id").value = "cc".repeat(16);
+elements.get("send-text").value = "group hello";
+elements.get("group-members").value = "11".repeat(16) + " " + "22".repeat(16) + " " + "33".repeat(32) + " 127.0.0.1:1001 " + "44".repeat(16) + "\n" + "51".repeat(16) + " " + "52".repeat(16) + " " + "53".repeat(32) + " 127.0.0.1:1002 " + "54".repeat(16);
+await elements.get("send-group-button").click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+const groupCall = calls.find((call) => call.method === "POST" && call.url === "/api/v1/group/send");
+assert.ok(groupCall, "group send not issued");
+assert.equal(JSON.parse(groupCall.body).members.length, 2);
+assert.ok(elements.get("group-status").textContent.includes("已投递 2"));
+
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "v", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.ok(document.activeElement, "Ctrl+Alt+V should focus pending relay copy button");
+assert.ok(elements.get("relay-status").textContent.includes("请核对后点击复制"));
+assert.ok(!calls.some((call) => call.method === "POST" && call.url.includes("/copy")), "shortcut must not auto-copy");
+await document.activeElement.click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(globalThis.clipboardText, "pending relay");
+assert.ok(calls.some((call) => call.method === "POST" && call.url.includes("/copy")), "explicit copy click must confirm");
+
+const copyCallsBeforeFallback = calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length;
+context.navigator.clipboard = undefined;
+globalThis.clipboardText = "";
+document.execCommand = (command) => {
+  if (command === "copy" && document.body.children.length === 1) {
+    globalThis.clipboardText = document.body.children[0].value;
+    return true;
+  }
+  return false;
+};
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "v", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+await document.activeElement.click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(globalThis.clipboardText, "pending relay");
+assert.equal(document.body.children.length, 0, "temporary textarea should be removed");
+assert.ok(
+  calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length > copyCallsBeforeFallback,
+  "successful execCommand copy fallback must confirm copy"
+);
+
+// stale UI: render a pending copy button, then server marks record expired before click.
+context.navigator.clipboard = { writeText: async (text) => { globalThis.clipboardText = text; } };
+globalThis.clipboardText = "unchanged";
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "v", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+const staleCopyButton = document.activeElement;
+assert.ok(staleCopyButton, "stale copy button should be focused");
+const relayMockRecord = responses["/api/v1/relay"].records[0];
+relayMockRecord.expired = true;
+relayMockRecord.state = "expired";
+relayMockRecord.requires_explicit_action = false;
+const copyCallsBeforeStale = calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length;
+await staleCopyButton.click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(globalThis.clipboardText, "unchanged", "expired stale record must not write clipboard");
+assert.equal(
+  calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length,
+  copyCallsBeforeStale,
+  "expired stale record must not confirm backend copy"
+);
+assert.ok(elements.get("relay-status").textContent.includes("已过期"));
+relayMockRecord.expired = false;
+relayMockRecord.state = "pending_confirmation";
+relayMockRecord.requires_explicit_action = true;
+
+const copyCallsBeforeFailure = calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length;
+context.navigator.clipboard = undefined;
+document.execCommand = () => false;
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "v", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+await document.activeElement.click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(
+  calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length,
+  copyCallsBeforeFailure,
+  "failed execCommand copy must not confirm backend copy"
+);
+assert.ok(elements.get("relay-status").textContent.includes("未标记为已复制"));
+document.execCommand = undefined;
+for (const fn of document.listeners.keydown || []) {
+  await fn({ key: "v", ctrlKey: true, altKey: true, preventDefault() {} });
+}
+await new Promise((resolve) => setTimeout(resolve, 40));
+await document.activeElement.click();
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(
+  calls.filter((call) => call.method === "POST" && call.url.includes("/copy")).length,
+  copyCallsBeforeFailure,
+  "unavailable clipboard copy must not confirm backend copy"
+);
+assert.ok(elements.get("relay-status").textContent.includes("剪贴板不可用"));
+
+// P0/P1 page switching contract
+assert.equal(elements.get("page-messages").hidden, false);
+assert.equal(elements.get("page-devices").hidden, true);
+assert.equal(elements.get("list-column").hidden, false);
+assert.equal(elements.get("page-title").textContent, "消息");
+await elements.get("nav-devices").click();
+assert.equal(elements.get("page-messages").hidden, true);
+assert.equal(elements.get("page-devices").hidden, false);
+assert.equal(elements.get("list-column").hidden, true);
+assert.equal(elements.get("page-title").textContent, "我的设备");
+await elements.get("nav-profile").click();
+assert.equal(elements.get("page-profile").hidden, false);
+assert.equal(elements.get("page-title").textContent, "我的");
+await elements.get("nav-notifications").click();
+assert.equal(elements.get("page-notifications").hidden, false);
+assert.equal(elements.get("page-title").textContent, "通知");
+await elements.get("nav-settings").click();
+assert.equal(elements.get("page-settings").hidden, false);
+assert.equal(elements.get("page-title").textContent, "设置");
+await elements.get("nav-devices").click();
+await elements.get("devices-quick-send").click();
+assert.equal(elements.get("page-messages").hidden, false);
+assert.equal(elements.get("page-title").textContent, "消息");
+await elements.get("nav-messages").click();
+assert.equal(elements.get("list-column").hidden, false);
+
+console.log("frontend contract ok: initial loads, auth header, filters, preferences save, validation");
+
+const ui = id => document.getElementById(id);
+const settle = () => new Promise(resolve => setTimeout(resolve, 25));
+ui("quick-filter").value = "";
+const sampleThreads = ["ab", "cd"].map((id,i) => ({
+  conversation_id:id.repeat(16), kind:"direct", unread_count:0, message_count:1,
+  participants:[{domain_id:"11".repeat(16),peer_id:id.repeat(16)}],
+  last_created_ms:1700000000000,
+  last_message:{message_id:"aa".repeat(16),content_type:"text/plain",preview:null,delivery:2,created_ms:1700000000000}
+}));
+for (const t of sampleThreads) {
+  responses["/api/v1/conversations/" + t.conversation_id + "/messages?limit=100"] = {
+    api_version: 1, conversation_id: t.conversation_id, has_more: false, next: null,
+    messages: [{message_id:"aa".repeat(16), direction:"incoming", content_type:"text/plain",
+      text:"synthetic body for " + t.conversation_id.slice(0,4), created_ms:1700000000000,
+      delivery:2, unread:true, counterparty:{domain_id:"11".repeat(16),peer_id:t.conversation_id.slice(0,32)},
+      deliveries:[{endpoint_id:"ee".repeat(32),state:"DELIVERED",result:2}]}]
+  };
+}
+responses["/api/v1/conversations/" + sampleThreads[1].conversation_id + "/messages?limit=100"].messages = [{
+  message_id:"bb".repeat(16), direction:"incoming", content_type:"application/vnd.asend.resource",
+  text:null, resource_transfer_id:"cc".repeat(16), created_ms:1700000000000,
+  delivery:3, unread:false, counterparty:{domain_id:"11".repeat(16),peer_id:sampleThreads[1].conversation_id.slice(0,32)},
+  deliveries:[{endpoint_id:"ee".repeat(32),state:"DELIVERED",result:2}]
+}];
+sampleThreads[0].participants[0].endpoints = [{endpoint_id:"ef".repeat(32),state:"Active",expired:false}];
+responses["/api/v1/conversations/" + sampleThreads[0].conversation_id] = {
+  api_version: 1, conversation_id: sampleThreads[0].conversation_id,
+  participants: sampleThreads[0].participants,
+  members: [{domain_id:"11".repeat(16),peer_id:"ab".repeat(16),revoked:false,effective:"allow"}],
+  notices: [{notice_id:"group-main",version:1,needs_acknowledgement:true}],
+  files: {state:"available",items:[{transfer_id:"aa".repeat(16),state:"LIST",file_count:1,total_bytes:12,saved_evidence:false}]}, capabilities: {conversation_files:true}
+};
+responses["/api/v1/inbox?filter=all"].conversations = sampleThreads;
+await ui("inbox-all").click();
+await settle();
+await ui("inbox").children[0].click();
+await settle();
+assert.equal(ui("timeline").children.length,1,"selected conversation renders history");
+assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("synthetic body"), "history renders real text");
+assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("群成员 1")), "conversation detail shows members");
+await ui("notice-use-conversation").click();
+assert.equal(ui("notice-conversation").value, sampleThreads[0].conversation_id, "notice form should fill current conversation");
+const contactLabel = ui("participant").children.find(node => node.children && node.children.some(child => child.tagName === "INPUT"));
+assert.ok(contactLabel, "contact alias form should render");
+contactLabel.children.find(child => child.tagName === "INPUT").value = "张三";
+const saveContactButton = ui("participant").children.find(node => node.tagName === "BUTTON" && node.textContent === "保存备注");
+await saveContactButton.click();
+await settle();
+const contactCall = calls.find(call => call.method === "PUT" && call.url === "/api/v1/contacts/" + "11".repeat(16) + "/" + sampleThreads[0].conversation_id);
+assert.ok(contactCall, "contact alias save not issued");
+assert.equal(JSON.parse(contactCall.body).display_name, "张三");
+assert.equal(ui("thread-name").textContent, "张三", "contact alias should update conversation title");
+responses["/api/v1/files"].items = [{transfer_id:"aa".repeat(16),state:"LIST",epoch:0,file_count:1,total_bytes:12,final_digest_present:false,saved_evidence:false,checkpoint_present:false,conversation_id:null}];
+await ui("refresh").click();
+await settle();
+await ui("nav-files").click();
+const bindFileButton = ui("files").children.find(card => card.children.some(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话"));
+assert.ok(bindFileButton, "unbound file task should offer bind current conversation");
+await bindFileButton.children.find(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话").click();
+await settle();
+const fileBindCall = calls.find(call => call.method === "POST" && call.url === "/api/v1/files/conversation");
+assert.ok(fileBindCall, "file conversation bind not issued");
+assert.equal(JSON.parse(fileBindCall.body).conversation_id, sampleThreads[0].conversation_id);
+assert.ok(ui("files").children[0].children.some(child => child.textContent && child.textContent.includes(sampleThreads[0].conversation_id.slice(0, 10))), "bound conversation id should display");
+ui("send-local-domain").value = "11".repeat(16);
+ui("send-local-peer").value = "12".repeat(16);
+ui("file-send-path").value = "/tmp/demo.bin";
+ui("file-send-addr").value = "127.0.0.1:49311";
+ui("file-send-data-addr").value = "127.0.0.1:49312";
+await ui("file-send-button").click();
+await settle();
+const fileSendCall = calls.find(call => call.method === "POST" && call.url === "/api/v1/files/send");
+assert.ok(fileSendCall, "file send not issued");
+assert.equal(JSON.parse(fileSendCall.body).path, "/tmp/demo.bin");
+assert.equal(JSON.parse(fileSendCall.body).target_endpoint, "ef".repeat(32));
+assert.ok(ui("file-send-status").textContent.includes("已保存"), "file send status should show saved");
+await ui("nav-messages").click();
+await settle();
+assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("公告 group-main")), "conversation detail shows notices");
+assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("共享文件 1")), "conversation detail shows files");
+ui("send-text").value = "draft A";
+await ui("inbox").children[1].click();
+await settle();
+assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("文件引用 " + "cc".repeat(16).slice(0, 16)), "resource reference should render without raw bytes");
+assert.equal(ui("send-text").value,"");
+await ui("inbox").children[0].click();
+await settle();
+assert.equal(ui("send-text").value,"draft A");
+await ui("inbox-unread").click();
+await settle();
+assert.equal(ui("timeline").children.length,1);
+assert.equal(ui("send-text").value,"draft A");
+assert.equal(ui("send-button").disabled,true,"no verified endpoint");
+await ui("back-to-list").click();
+assert.equal(ui("list-column").hidden,false);
+await ui("dir-people").click();
+assert.equal(ui("directory").hidden,true);
+await ui("dir-devices").click();
+assert.equal(ui("directory").hidden,false);
+await ui("devices-quick-connect").click();
+assert.equal(ui("device-connect").hidden,false);
+assert.equal(ui("device-runtime").hidden,true);
+await ui("tab-runtime").click();
+assert.equal(ui("device-runtime").hidden,false);
+assert.equal(ui("device-connect").hidden,true);
+await ui("targets").children[0].click();
+ui("send-addr").value = "127.0.0.1:1234";
+ui("send-text").value = "retained";
+responses["/api/v1/directory"].devices = [{...bound,state:"Expired",expired:true}];
+await ui("refresh").click();
+await settle();
+assert.equal(ui("send-button").disabled,true);
+assert.equal(ui("send-target-endpoint").value,"");
+assert.equal(ui("send-text").value,"retained");
+responses["/api/v1/directory"].devices = [bound];
+await ui("refresh").click();
+await settle();
+assert.equal(ui("send-button").disabled,false);
+assert.equal(ui("send-addr").value,"");
+assert.equal(ui("send-text").value,"retained");
+
+// History pagination contract
+const olderId = "ab".repeat(16);
+responses["/api/v1/conversations/" + olderId + "/messages?limit=100"] = {
+  api_version: 1, conversation_id: olderId, has_more: true,
+  next: { before_ms: 1700000000000, before_id: "aa".repeat(16) },
+  messages: [{ message_id: "bb".repeat(16), direction: "incoming", content_type: "text/plain",
+    text: "newer page", created_ms: 1700000000000, delivery: 2, unread: true }]
+};
+responses["/api/v1/conversations/" + olderId + "/messages?limit=100&before_ms=1700000000000&before_id=" + "aa".repeat(16)] = {
+  api_version: 1, conversation_id: olderId, has_more: false, next: null,
+  messages: [{ message_id: "cc".repeat(16), direction: "incoming", content_type: "text/plain",
+    text: "older page", created_ms: 1699999990000, delivery: 2, unread: true }]
+};
+responses["/api/v1/inbox?filter=all"].conversations = sampleThreads;
+await ui("inbox-all").click();
+await settle();
+await ui("inbox").children[0].click();
+await settle();
+assert.equal(ui("load-older").hidden, false, "older button visible when has_more");
+assert.equal(ui("timeline").children.length, 1);
+await ui("load-older").click();
+await settle();
+assert.equal(ui("timeline").children.length, 2, "older page prepended");
+assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("older page"));
+assert.ok(ui("timeline").children[1].children[1].children[1].textContent.includes("newer page"));
+assert.equal(ui("load-older").hidden, true, "older button hidden when no more");
+
+console.log("conversation, device tabs and binding recovery ok");
+const currentFetch = context.fetch;
+for (const [reason, expected] of [["db not found","尚未找到消息库"],["corrupt","DB_ERROR"]]) {
+  context.fetch = async (url,options) =>
+    url.startsWith("/api/v1/inbox?") || url.startsWith("/api/v1/snapshot?") ?
+    {ok:false,status:500,json:async()=>({error:{code:"DB_ERROR",message:reason}})} :
+    currentFetch(url,options);
+  await ui("refresh").click();
+  await settle();
+  assert.ok(ui("inbox-status").textContent.includes(expected));
+  assert.ok(ui("status").textContent.includes(expected));
+}
+context.fetch = currentFetch;
+await ui("refresh").click();
+await settle();
+assert.ok(ui("inbox-status").textContent.includes("未读消息"));
+
+const persistedEditor = ui("send-text");
+persistedEditor.value = "persisted draft";
+for (const fn of persistedEditor.listeners.input || []) await fn({ target: persistedEditor });
+await new Promise(resolve => setTimeout(resolve, 450));
+const draftCall = calls.find(call => call.method === "PUT" && call.url === "/api/v1/conversations/" + sampleThreads[0].conversation_id + "/draft");
+assert.ok(draftCall, "autosave draft not issued");
+assert.equal(JSON.parse(draftCall.body).text, "persisted draft");

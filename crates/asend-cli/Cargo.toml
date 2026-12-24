@@ -6,3 +6,4 @@ license.workspace = true
 
 [dependencies]
 asend-core = { path = "../asend-core" }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }

@@ -523,6 +523,16 @@ pub enum BindingState {
     Active,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BindingEntry {
+    pub domain_id: [u8; 16],
+    pub peer_id: [u8; 16],
+    pub endpoint_id: [u8; 32],
+    pub state: BindingState,
+    pub expired: bool,
+    pub expires_at_secs: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Binding {
     domain_id: [u8; 16],
@@ -549,6 +559,30 @@ impl BindingStore {
 
     pub fn is_empty(&self) -> bool {
         self.bindings.is_empty()
+    }
+
+    pub fn entries(&self, now: SystemTime) -> Vec<BindingEntry> {
+        let now_secs = to_secs(now);
+        let mut entries: Vec<BindingEntry> = self
+            .bindings
+            .iter()
+            .map(|binding| BindingEntry {
+                domain_id: binding.domain_id,
+                peer_id: binding.peer_id,
+                endpoint_id: binding.endpoint_id,
+                state: binding.state,
+                expired: binding.state == BindingState::Pending
+                    && binding.expires_at_secs <= now_secs,
+                expires_at_secs: binding.expires_at_secs,
+            })
+            .collect();
+        entries.sort_by(|a, b| {
+            a.domain_id
+                .cmp(&b.domain_id)
+                .then_with(|| a.peer_id.cmp(&b.peer_id))
+                .then_with(|| a.endpoint_id.cmp(&b.endpoint_id))
+        });
+        entries
     }
 
     pub fn validate_business_identity(
@@ -579,6 +613,10 @@ impl BindingStore {
             return Err(PairingError::SubjectConflict);
         }
         Err(PairingError::BindingExpiredOrMissing)
+    }
+
+    pub fn revoked(&self) -> &[[u8; 32]] {
+        &self.revoked
     }
 
     pub fn revoke(&mut self, endpoint_id: [u8; 32]) {

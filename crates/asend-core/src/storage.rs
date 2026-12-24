@@ -4,7 +4,10 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
-use crate::protocol::{encode_message, Envelope, Message, Receipt};
+use crate::protocol::{
+    decode_frame_with_limit, decode_message, encode_message, Envelope, Message, Receipt,
+    MAX_DATA_FRAME,
+};
 
 const MAX_CONTENT_BYTES: usize = 32_768;
 const MAX_TTL_SECONDS: u32 = 604_800;
@@ -23,6 +26,8 @@ pub enum StorageError {
     QuotaExceeded,
     Expired,
     ClockUntrusted,
+    ConversationConflict,
+    ConversationNotFound,
     Sqlite(String),
 }
 
@@ -42,6 +47,10 @@ impl fmt::Display for StorageError {
             Self::QuotaExceeded => f.write_str("outbound quota exceeded; no partial reservation"),
             Self::Expired => f.write_str("message expired"),
             Self::ClockUntrusted => f.write_str("CLOCK_UNTRUSTED: created_ms too far ahead"),
+            Self::ConversationConflict => {
+                f.write_str("CONVERSATION_CONFLICT: conversation participants mismatch")
+            }
+            Self::ConversationNotFound => f.write_str("conversation not found"),
             Self::Sqlite(e) => write!(f, "sqlite error: {e}"),
         }
     }
@@ -129,6 +138,20 @@ impl DeliveryState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageSummary {
+    pub local: Subject,
+    pub origin: Subject,
+    pub target: Subject,
+    pub message_id: [u8; 16],
+    pub conversation_id: [u8; 16],
+    pub kind: u32,
+    pub content_type: String,
+    pub delivery: u32,
+    pub created_ms: u64,
+    pub ttl_seconds: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeliverySnapshot {
     pub local: Subject,
     pub origin: Subject,
@@ -147,10 +170,77 @@ pub struct StoreCounts {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredGroupMember {
+    pub subject: Subject,
+    pub endpoint_id: [u8; 32],
+    pub revoked: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredGroup {
+    pub conversation_id: [u8; 16],
+    pub epoch: u64,
+    pub members: Vec<StoredGroupMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReceiveResult {
     pub receipt: Option<Receipt>,
     pub duplicate: bool,
     pub message_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationSummary {
+    pub conversation_id: [u8; 16],
+    pub kind: String,
+    pub created_ms: u64,
+    pub last_created_ms: u64,
+    pub last_message_id: Option<[u8; 16]>,
+    pub last_content_type: Option<String>,
+    pub last_delivery: Option<u32>,
+    pub last_preview: Option<String>,
+    pub participants: Vec<Subject>,
+    pub message_count: u64,
+    pub unread_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationDraft {
+    pub draft_id: String,
+    pub conversation_id: [u8; 16],
+    pub text: String,
+    pub updated_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageDeliveryState {
+    pub endpoint_id: [u8; 32],
+    pub state: String,
+    pub receipt_result: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationMessage {
+    pub message_id: [u8; 16],
+    pub conversation_id: [u8; 16],
+    pub local: Subject,
+    pub origin: Subject,
+    pub target: Subject,
+    pub kind: u32,
+    pub content_type: String,
+    pub content: Vec<u8>,
+    pub created_ms: u64,
+    pub ttl_seconds: u32,
+    pub delivery: u32,
+    pub unread: bool,
+    pub deliveries: Vec<MessageDeliveryState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationMessagePage {
+    pub messages: Vec<ConversationMessage>,
+    pub has_more: bool,
 }
 
 type ExistingDeliveryRow = (Vec<u8>, String, Vec<u8>, Vec<u8>, Vec<u8>, Option<i64>);
@@ -163,6 +253,125 @@ pub struct MessageStore {
 
 fn encode_canonical(envelope: &Envelope) -> Result<Vec<u8>, StorageError> {
     encode_message(&Message::Envelope(envelope.clone())).map_err(|_| StorageError::BadFrame)
+}
+
+fn preview_text(content: &[u8]) -> String {
+    String::from_utf8_lossy(content).chars().take(120).collect()
+}
+
+fn random_conversation_id() -> Result<[u8; 16], StorageError> {
+    for _ in 0..8 {
+        let mut id = [0u8; 16];
+        getrandom::fill(&mut id)
+            .map_err(|error| StorageError::Sqlite(format!("random: {error}")))?;
+        if id.iter().any(|byte| *byte != 0) {
+            return Ok(id);
+        }
+    }
+    Err(StorageError::Sqlite("random conversation id failed".into()))
+}
+
+fn conversation_participants_tx(
+    tx: &rusqlite::Transaction<'_>,
+    conversation_id: &[u8],
+) -> Result<Vec<Subject>, StorageError> {
+    let mut stmt = tx.prepare(
+        "SELECT domain_id, peer_id FROM conversation_participants
+         WHERE conversation_id=?1 ORDER BY domain_id, peer_id",
+    )?;
+    let rows = stmt.query_map(params![conversation_id], |row| {
+        Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
+    })?;
+    let mut participants = Vec::new();
+    for row in rows {
+        let (domain, peer) = row?;
+        participants.push(Subject::new(
+            domain.try_into().map_err(|_| StorageError::BadFrame)?,
+            peer.try_into().map_err(|_| StorageError::BadFrame)?,
+        ));
+    }
+    Ok(participants)
+}
+
+fn ensure_conversation_tx(
+    tx: &rusqlite::Transaction<'_>,
+    conversation_id: &[u8],
+    kind: &str,
+    local: Subject,
+    target: Subject,
+    created_ms: u64,
+) -> Result<(), StorageError> {
+    if conversation_id.len() != 16 || conversation_id.iter().all(|byte| *byte == 0) {
+        return Err(StorageError::BadFrame);
+    }
+    let existing_kind: Option<String> = tx
+        .query_row(
+            "SELECT kind FROM conversations WHERE conversation_id=?1",
+            params![conversation_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(existing_kind) = existing_kind {
+        if existing_kind != kind {
+            return Err(StorageError::ConversationConflict);
+        }
+        if kind == "direct" {
+            let participants = conversation_participants_tx(tx, conversation_id)?;
+            if participants.len() != 2
+                || !participants.contains(&local)
+                || !participants.contains(&target)
+            {
+                return Err(StorageError::ConversationConflict);
+            }
+        }
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO conversations (conversation_id, kind, created_ms)
+         VALUES (?1, ?2, ?3)",
+        params![conversation_id, kind, created_ms as i64],
+    )?;
+    if kind == "direct" {
+        for subject in [local, target] {
+            tx.execute(
+                "INSERT OR IGNORE INTO conversation_participants
+                     (conversation_id, domain_id, peer_id) VALUES (?1, ?2, ?3)",
+                params![
+                    conversation_id,
+                    subject.domain_id.as_slice(),
+                    subject.peer_id.as_slice()
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn touch_conversation_tx(
+    tx: &rusqlite::Transaction<'_>,
+    conversation_id: &[u8],
+    message_id: &[u8],
+    created_ms: u64,
+    content_type: &str,
+    delivery: u32,
+    preview: &str,
+) -> Result<(), StorageError> {
+    tx.execute(
+        "UPDATE conversations
+         SET last_message_id=?2, last_created_ms=?3, last_content_type=?4,
+             last_delivery=?5, last_preview=?6
+         WHERE conversation_id=?1
+           AND (last_message_id IS NULL OR last_created_ms <= ?3)",
+        params![
+            conversation_id,
+            message_id,
+            created_ms as i64,
+            content_type,
+            i64::from(delivery),
+            preview
+        ],
+    )?;
+    Ok(())
 }
 
 fn validate_envelope(
@@ -255,6 +464,7 @@ impl MessageStore {
                  origin_domain BLOB NOT NULL,
                  origin_peer BLOB NOT NULL,
                  message_id BLOB NOT NULL,
+                 conversation_id BLOB NOT NULL,
                  canonical BLOB NOT NULL,
                  delivery INTEGER NOT NULL,
                  PRIMARY KEY (local_domain, local_peer, origin_domain, origin_peer, message_id)
@@ -265,6 +475,7 @@ impl MessageStore {
                  origin_domain BLOB NOT NULL,
                  origin_peer BLOB NOT NULL,
                  message_id BLOB NOT NULL,
+                 conversation_id BLOB NOT NULL,
                  target_domain BLOB NOT NULL,
                  target_peer BLOB NOT NULL,
                  endpoint_id BLOB NOT NULL,
@@ -295,11 +506,231 @@ impl MessageStore {
                      local_domain, local_peer, origin_domain, origin_peer,
                      message_id, target_domain, target_peer, endpoint_id, evidence_id
                  )
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS group_conversations (
+                 conversation_id BLOB PRIMARY KEY,
+                 epoch INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS group_members (
+                 conversation_id BLOB NOT NULL,
+                 member_domain BLOB NOT NULL,
+                 member_peer BLOB NOT NULL,
+                 endpoint_id BLOB NOT NULL,
+                 display_order INTEGER NOT NULL,
+                 revoked INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (conversation_id, member_domain, member_peer)
+             );
+             CREATE TABLE IF NOT EXISTS conversations (
+                 conversation_id BLOB PRIMARY KEY,
+                 kind TEXT NOT NULL,
+                 created_ms INTEGER NOT NULL,
+                 last_message_id BLOB,
+                 last_created_ms INTEGER NOT NULL DEFAULT 0,
+                 last_content_type TEXT,
+                 last_delivery INTEGER,
+                 last_preview TEXT,
+                 creation_operation_id TEXT UNIQUE
+             );
+             CREATE TABLE IF NOT EXISTS conversation_participants (
+                 conversation_id BLOB NOT NULL,
+                 domain_id BLOB NOT NULL,
+                 peer_id BLOB NOT NULL,
+                 PRIMARY KEY (conversation_id, domain_id, peer_id)
+             );
+             CREATE TABLE IF NOT EXISTS message_reads (
+                 local_domain BLOB NOT NULL,
+                 local_peer BLOB NOT NULL,
+                 message_id BLOB NOT NULL,
+                 read_ms INTEGER NOT NULL,
+                 PRIMARY KEY (local_domain, local_peer, message_id)
+             );
+             CREATE TABLE IF NOT EXISTS conversation_drafts (
+                 conversation_id BLOB PRIMARY KEY,
+                 text TEXT NOT NULL,
+                 updated_ms INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_deliveries_conversation
+                 ON deliveries (conversation_id, created_ms, message_id);",
         )?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
+    }
+
+    pub fn save_group(
+        &self,
+        conversation_id: [u8; 16],
+        epoch: u64,
+        members: &[(Subject, [u8; 32])],
+    ) -> Result<(), StorageError> {
+        if conversation_id.iter().all(|b| *b == 0) || epoch == 0 || members.is_empty() {
+            return Err(StorageError::BadFrame);
+        }
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        tx.execute(
+            "INSERT OR REPLACE INTO group_conversations (conversation_id, epoch) VALUES (?1, ?2)",
+            params![conversation_id.as_slice(), epoch as i64],
+        )
+        .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM group_members WHERE conversation_id=?1",
+            params![conversation_id.as_slice()],
+        )
+        .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        for (order, (subject, endpoint)) in members.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO group_members (
+                     conversation_id, member_domain, member_peer, endpoint_id, display_order, revoked
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+                params![
+                    conversation_id.as_slice(),
+                    subject.domain_id.as_slice(),
+                    subject.peer_id.as_slice(),
+                    endpoint.as_slice(),
+                    order as i64
+                ],
+            )
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        }
+        tx.commit()
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        Ok(())
+    }
+
+    pub fn revoke_group_member(
+        &self,
+        conversation_id: [u8; 16],
+        subject: Subject,
+    ) -> Result<bool, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let changed = conn
+            .execute(
+                "UPDATE group_members SET revoked=1
+                 WHERE conversation_id=?1 AND member_domain=?2 AND member_peer=?3",
+                params![
+                    conversation_id.as_slice(),
+                    subject.domain_id.as_slice(),
+                    subject.peer_id.as_slice()
+                ],
+            )
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        Ok(changed > 0)
+    }
+
+    pub fn list_groups(&self) -> Result<Vec<StoredGroup>, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let mut stmt = conn.prepare(
+            "SELECT conversation_id, epoch FROM group_conversations ORDER BY conversation_id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        let mut groups = Vec::new();
+        for row in rows {
+            let (conversation, epoch) = row?;
+            let conversation_id: [u8; 16] = conversation
+                .try_into()
+                .map_err(|_| StorageError::BadFrame)?;
+            let mut members_stmt = conn.prepare(
+                "SELECT member_domain, member_peer, endpoint_id, revoked
+                 FROM group_members WHERE conversation_id=?1
+                 ORDER BY display_order, member_domain, member_peer",
+            )?;
+            let members = members_stmt
+                .query_map(params![conversation_id.as_slice()], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, Vec<u8>>(1)?,
+                        row.get::<_, Vec<u8>>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                })?
+                .map(|member| {
+                    let (domain, peer, endpoint, revoked) = member?;
+                    Ok(StoredGroupMember {
+                        subject: Subject::new(
+                            domain.try_into().map_err(|_| StorageError::BadFrame)?,
+                            peer.try_into().map_err(|_| StorageError::BadFrame)?,
+                        ),
+                        endpoint_id: endpoint.try_into().map_err(|_| StorageError::BadFrame)?,
+                        revoked: revoked != 0,
+                    })
+                })
+                .collect::<Result<Vec<_>, StorageError>>()?;
+            groups.push(StoredGroup {
+                conversation_id,
+                epoch: epoch.try_into().map_err(|_| StorageError::BadFrame)?,
+                members,
+            });
+        }
+        Ok(groups)
+    }
+
+    pub fn load_group(
+        &self,
+        conversation_id: [u8; 16],
+    ) -> Result<Option<StoredGroup>, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let epoch: Option<i64> = conn
+            .query_row(
+                "SELECT epoch FROM group_conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        let Some(epoch) = epoch else {
+            return Ok(None);
+        };
+        let mut stmt = conn
+            .prepare(
+                "SELECT member_domain, member_peer, endpoint_id, revoked
+                 FROM group_members WHERE conversation_id=?1
+                 ORDER BY display_order, member_domain, member_peer",
+            )
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![conversation_id.as_slice()], |r| {
+                let domain: Vec<u8> = r.get(0)?;
+                let peer: Vec<u8> = r.get(1)?;
+                let endpoint: Vec<u8> = r.get(2)?;
+                let revoked: i64 = r.get(3)?;
+                Ok((domain, peer, endpoint, revoked != 0))
+            })
+            .map_err(|e| StorageError::Sqlite(e.to_string()))?;
+        let mut members = Vec::new();
+        for row in rows {
+            let (domain, peer, endpoint, revoked) =
+                row.map_err(|e| StorageError::Sqlite(e.to_string()))?;
+            let domain: [u8; 16] = domain.try_into().map_err(|_| StorageError::BadFrame)?;
+            let peer: [u8; 16] = peer.try_into().map_err(|_| StorageError::BadFrame)?;
+            let endpoint_id: [u8; 32] = endpoint.try_into().map_err(|_| StorageError::BadFrame)?;
+            members.push(StoredGroupMember {
+                subject: Subject::new(domain, peer),
+                endpoint_id,
+                revoked,
+            });
+        }
+        Ok(Some(StoredGroup {
+            conversation_id,
+            epoch: epoch.max(0) as u64,
+            members,
+        }))
     }
 
     pub fn counts(&self) -> Result<StoreCounts, StorageError> {
@@ -325,7 +756,7 @@ impl MessageStore {
         target: Subject,
         target_endpoint: [u8; 32],
         envelope: &Envelope,
-        _now_ms: u64,
+        now_ms: u64,
     ) -> Result<DeliverySnapshot, StorageError> {
         if !sender.valid() || !target.valid() || target_endpoint.iter().all(|b| *b == 0) {
             return Err(StorageError::BadFrame);
@@ -386,18 +817,36 @@ impl MessageStore {
                 receipt_result: result.map(|v| v as u32),
             });
         }
+        let kind = if envelope.group_epoch.is_some() {
+            "group"
+        } else {
+            "direct"
+        };
+        ensure_conversation_tx(
+            &tx,
+            &envelope.conversation_id,
+            kind,
+            sender,
+            target,
+            if envelope.created_ms > 0 {
+                envelope.created_ms
+            } else {
+                now_ms
+            },
+        )?;
         tx.execute(
             "INSERT INTO deliveries (
                  local_domain, local_peer, origin_domain, origin_peer, message_id,
-                 target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
+                 conversation_id, target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
                  delivery, created_ms, ttl_seconds
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
             params![
                 sender.domain_id.as_slice(),
                 sender.peer_id.as_slice(),
                 sender.domain_id.as_slice(),
                 sender.peer_id.as_slice(),
                 message_id.as_slice(),
+                envelope.conversation_id.as_slice(),
                 target.domain_id.as_slice(),
                 target.peer_id.as_slice(),
                 target_endpoint.as_slice(),
@@ -408,6 +857,15 @@ impl MessageStore {
                 envelope.created_ms as i64,
                 i64::from(envelope.ttl_seconds),
             ],
+        )?;
+        touch_conversation_tx(
+            &tx,
+            &envelope.conversation_id,
+            &message_id,
+            envelope.created_ms,
+            &envelope.content_type,
+            envelope.delivery,
+            &preview_text(&envelope.content),
         )?;
         tx.commit()?;
         Ok(DeliverySnapshot {
@@ -467,6 +925,7 @@ impl MessageStore {
             .lock()
             .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ensure_conversation_tx(&tx, &template.conversation_id, "group", sender, sender, 0)?;
         let mut existing: Vec<GroupExistingRow> = Vec::new();
         {
             let mut stmt = tx.prepare(
@@ -552,15 +1011,16 @@ impl MessageStore {
             tx.execute(
                 "INSERT INTO deliveries (
                      local_domain, local_peer, origin_domain, origin_peer, message_id,
-                     target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
+                     conversation_id, target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
                      delivery, created_ms, ttl_seconds
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                 params![
                     sender.domain_id.as_slice(),
                     sender.peer_id.as_slice(),
                     sender.domain_id.as_slice(),
                     sender.peer_id.as_slice(),
                     message_id.as_slice(),
+                    template.conversation_id.as_slice(),
                     subject.domain_id.as_slice(),
                     subject.peer_id.as_slice(),
                     endpoint.as_slice(),
@@ -573,6 +1033,15 @@ impl MessageStore {
                 ],
             )?;
         }
+        touch_conversation_tx(
+            &tx,
+            &template.conversation_id,
+            &message_id,
+            template.created_ms,
+            &template.content_type,
+            template.delivery,
+            &preview_text(&template.content),
+        )?;
         tx.commit()?;
         Ok(results)
     }
@@ -595,6 +1064,23 @@ impl MessageStore {
             .lock()
             .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let kind = if envelope.group_epoch.is_some() {
+            "group"
+        } else {
+            "direct"
+        };
+        ensure_conversation_tx(
+            &tx,
+            &envelope.conversation_id,
+            kind,
+            local,
+            origin,
+            if envelope.created_ms > 0 {
+                envelope.created_ms
+            } else {
+                now_ms
+            },
+        )?;
         let existing: Option<Vec<u8>> = tx
             .query_row(
                 "SELECT canonical FROM messages
@@ -619,14 +1105,15 @@ impl MessageStore {
             tx.execute(
                 "INSERT INTO messages (
                      local_domain, local_peer, origin_domain, origin_peer,
-                     message_id, canonical, delivery
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                     message_id, conversation_id, canonical, delivery
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
                 params![
                     local.domain_id.as_slice(),
                     local.peer_id.as_slice(),
                     origin.domain_id.as_slice(),
                     origin.peer_id.as_slice(),
                     message_id.as_slice(),
+                    envelope.conversation_id.as_slice(),
                     canonical,
                     i64::from(envelope.delivery)
                 ],
@@ -634,15 +1121,16 @@ impl MessageStore {
             tx.execute(
                 "INSERT INTO deliveries (
                      local_domain, local_peer, origin_domain, origin_peer, message_id,
-                     target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
+                     conversation_id, target_domain, target_peer, endpoint_id, state, receipt_result, canonical,
                      delivery, created_ms, ttl_seconds
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
                 params![
                     local.domain_id.as_slice(),
                     local.peer_id.as_slice(),
                     origin.domain_id.as_slice(),
                     origin.peer_id.as_slice(),
                     message_id.as_slice(),
+                    envelope.conversation_id.as_slice(),
                     local.domain_id.as_slice(),
                     local.peer_id.as_slice(),
                     local_endpoint.as_slice(),
@@ -657,6 +1145,15 @@ impl MessageStore {
             false
         };
         let message_count: i64 = tx.query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0))?;
+        touch_conversation_tx(
+            &tx,
+            &envelope.conversation_id,
+            &message_id,
+            envelope.created_ms,
+            &envelope.content_type,
+            envelope.delivery,
+            &preview_text(&envelope.content),
+        )?;
         tx.commit()?;
         let receipt = result_for_delivery_level(envelope.delivery).map(|result| Receipt {
             message_id: message_id.to_vec(),
@@ -894,6 +1391,168 @@ impl MessageStore {
         })
     }
 
+    pub fn complete_local_write(
+        &self,
+        sender: Subject,
+        target: Subject,
+        target_endpoint: [u8; 32],
+        message_id: &[u8],
+    ) -> Result<DeliverySnapshot, StorageError> {
+        let message_id: [u8; 16] = message_id.try_into().map_err(|_| StorageError::BadFrame)?;
+        if !sender.valid()
+            || !target.valid()
+            || target_endpoint.iter().all(|b| *b == 0)
+            || message_id.iter().all(|b| *b == 0)
+        {
+            return Err(StorageError::BadFrame);
+        }
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let row: Option<(String, i64, Option<i64>)> = tx
+            .query_row(
+                "SELECT state, delivery, receipt_result FROM deliveries
+                 WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
+                   AND message_id=?5 AND target_domain=?6 AND target_peer=?7 AND endpoint_id=?8",
+                params![
+                    sender.domain_id.as_slice(),
+                    sender.peer_id.as_slice(),
+                    sender.domain_id.as_slice(),
+                    sender.peer_id.as_slice(),
+                    message_id.as_slice(),
+                    target.domain_id.as_slice(),
+                    target.peer_id.as_slice(),
+                    target_endpoint.as_slice()
+                ],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((old_state, level, old_result)) = row else {
+            return Err(StorageError::DeliveryNotFound);
+        };
+        if level != 1 {
+            return Err(StorageError::BadFrame);
+        }
+        let old_state = DeliveryState::parse(&old_state)?;
+        let final_state = match old_state {
+            DeliveryState::LocalWrite => DeliveryState::LocalWrite,
+            DeliveryState::Queued
+            | DeliveryState::Sending
+            | DeliveryState::AckWait
+            | DeliveryState::Unknown => DeliveryState::LocalWrite,
+            stronger => stronger,
+        };
+        let final_result = if final_state == DeliveryState::LocalWrite {
+            None
+        } else {
+            old_result.map(|value| value as u32)
+        };
+        tx.execute(
+            "UPDATE deliveries SET state=?1, receipt_result=?2
+             WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6
+               AND message_id=?7 AND target_domain=?8 AND target_peer=?9 AND endpoint_id=?10",
+            params![
+                final_state.as_str(),
+                final_result.map(i64::from),
+                sender.domain_id.as_slice(),
+                sender.peer_id.as_slice(),
+                sender.domain_id.as_slice(),
+                sender.peer_id.as_slice(),
+                message_id.as_slice(),
+                target.domain_id.as_slice(),
+                target.peer_id.as_slice(),
+                target_endpoint.as_slice(),
+            ],
+        )?;
+        tx.commit()?;
+        Ok(DeliverySnapshot {
+            local: sender,
+            origin: sender,
+            target,
+            endpoint_id: target_endpoint,
+            message_id,
+            state: final_state,
+            receipt_result: final_result,
+        })
+    }
+
+    pub fn sanitized_messages(&self) -> Result<Vec<MessageSummary>, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let mut stmt = conn.prepare(
+            "SELECT local_domain, local_peer, origin_domain, origin_peer,
+                    target_domain, target_peer, message_id, canonical
+             FROM deliveries
+             ORDER BY local_domain, local_peer, origin_domain, origin_peer,
+                      message_id, target_domain, target_peer, endpoint_id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, Vec<u8>>(0)?,
+                row.get::<_, Vec<u8>>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+                row.get::<_, Vec<u8>>(3)?,
+                row.get::<_, Vec<u8>>(4)?,
+                row.get::<_, Vec<u8>>(5)?,
+                row.get::<_, Vec<u8>>(6)?,
+                row.get::<_, Vec<u8>>(7)?,
+            ))
+        })?;
+        let mut seen: Vec<(Subject, Subject, [u8; 16])> = Vec::new();
+        let mut summaries = Vec::new();
+        for row in rows {
+            let (local_d, local_p, origin_d, origin_p, target_d, target_p, message_id, canonical) =
+                row?;
+            let local = Subject::new(
+                local_d.try_into().map_err(|_| StorageError::BadFrame)?,
+                local_p.try_into().map_err(|_| StorageError::BadFrame)?,
+            );
+            let origin = Subject::new(
+                origin_d.try_into().map_err(|_| StorageError::BadFrame)?,
+                origin_p.try_into().map_err(|_| StorageError::BadFrame)?,
+            );
+            let target = Subject::new(
+                target_d.try_into().map_err(|_| StorageError::BadFrame)?,
+                target_p.try_into().map_err(|_| StorageError::BadFrame)?,
+            );
+            let message_id: [u8; 16] = message_id.try_into().map_err(|_| StorageError::BadFrame)?;
+            if seen
+                .iter()
+                .any(|(l, o, id)| *l == local && *o == origin && *id == message_id)
+            {
+                continue;
+            }
+            seen.push((local, origin, message_id));
+            let frame = decode_frame_with_limit(&canonical, MAX_DATA_FRAME)
+                .map_err(|_| StorageError::BadFrame)?;
+            let envelope = match decode_message(&frame).map_err(|_| StorageError::BadFrame)? {
+                Message::Envelope(envelope) => envelope,
+                _ => return Err(StorageError::BadFrame),
+            };
+            summaries.push(MessageSummary {
+                local,
+                origin,
+                target,
+                message_id,
+                conversation_id: envelope
+                    .conversation_id
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| StorageError::BadFrame)?,
+                kind: envelope.kind,
+                content_type: envelope.content_type,
+                delivery: envelope.delivery,
+                created_ms: envelope.created_ms,
+                ttl_seconds: envelope.ttl_seconds,
+            });
+        }
+        Ok(summaries)
+    }
+
     pub fn delivery(
         &self,
         sender: Subject,
@@ -936,6 +1595,39 @@ impl MessageStore {
             state: DeliveryState::parse(&state)?,
             receipt_result: result.map(|v| v as u32),
         })
+    }
+
+    pub fn delivery_created_ms(
+        &self,
+        sender: Subject,
+        target: Subject,
+        target_endpoint: [u8; 32],
+        message_id: &[u8],
+    ) -> Result<Option<u64>, StorageError> {
+        let id: [u8; 16] = message_id.try_into().map_err(|_| StorageError::BadFrame)?;
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let row: Option<i64> = conn
+            .query_row(
+                "SELECT created_ms FROM deliveries
+                 WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
+                   AND message_id=?5 AND target_domain=?6 AND target_peer=?7 AND endpoint_id=?8",
+                params![
+                    sender.domain_id.as_slice(),
+                    sender.peer_id.as_slice(),
+                    sender.domain_id.as_slice(),
+                    sender.peer_id.as_slice(),
+                    id.as_slice(),
+                    target.domain_id.as_slice(),
+                    target.peer_id.as_slice(),
+                    target_endpoint.as_slice()
+                ],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(row.map(|value| value as u64))
     }
 
     pub fn sanitized_snapshot(&self) -> Result<Vec<DeliverySnapshot>, StorageError> {
@@ -998,6 +1690,597 @@ impl MessageStore {
             });
         }
         Ok(out)
+    }
+    pub fn create_direct_conversation(
+        &self,
+        local: Subject,
+        target: Subject,
+        operation_id: &str,
+        now_ms: u64,
+    ) -> Result<ConversationSummary, StorageError> {
+        if !local.valid() || !target.valid() || local == target || operation_id.is_empty() {
+            return Err(StorageError::BadFrame);
+        }
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT conversation_id FROM conversations WHERE creation_operation_id=?1",
+                params![operation_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(existing) = existing {
+            let conversation_id: [u8; 16] =
+                existing.try_into().map_err(|_| StorageError::BadFrame)?;
+            let kind: String = tx.query_row(
+                "SELECT kind FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |row| row.get(0),
+            )?;
+            if kind != "direct" {
+                return Err(StorageError::ConversationConflict);
+            }
+            let participants = conversation_participants_tx(&tx, &conversation_id)?;
+            if participants.len() != 2
+                || !participants.contains(&local)
+                || !participants.contains(&target)
+            {
+                return Err(StorageError::ConversationConflict);
+            }
+            tx.commit()?;
+            drop(conn);
+            return self.conversation_summary_by_id(&conversation_id);
+        }
+        let conversation_id = random_conversation_id()?;
+        tx.execute(
+            "INSERT INTO conversations
+                 (conversation_id, kind, created_ms, creation_operation_id)
+             VALUES (?1, 'direct', ?2, ?3)",
+            params![conversation_id.as_slice(), now_ms as i64, operation_id],
+        )?;
+        for subject in [local, target] {
+            tx.execute(
+                "INSERT OR IGNORE INTO conversation_participants
+                     (conversation_id, domain_id, peer_id) VALUES (?1, ?2, ?3)",
+                params![
+                    conversation_id.as_slice(),
+                    subject.domain_id.as_slice(),
+                    subject.peer_id.as_slice()
+                ],
+            )?;
+        }
+        tx.commit()?;
+        drop(conn);
+        self.conversation_summary_by_id(&conversation_id)
+    }
+
+    pub fn conversation(
+        &self,
+        conversation_id: [u8; 16],
+    ) -> Result<Option<ConversationSummary>, StorageError> {
+        match self.conversation_summary_by_id(&conversation_id) {
+            Ok(summary) => Ok(Some(summary)),
+            Err(StorageError::ConversationNotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn validate_direct_conversation(
+        &self,
+        conversation_id: [u8; 16],
+        local: Subject,
+        target: Subject,
+    ) -> Result<(), StorageError> {
+        if !local.valid() || !target.valid() || local == target {
+            return Err(StorageError::BadFrame);
+        }
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let kind: Option<String> = conn
+            .query_row(
+                "SELECT kind FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match kind {
+            None => return Err(StorageError::ConversationNotFound),
+            Some(kind) if kind != "direct" => return Err(StorageError::ConversationConflict),
+            Some(_) => {}
+        }
+        let participants = {
+            let mut stmt = conn.prepare(
+                "SELECT domain_id, peer_id FROM conversation_participants
+                 WHERE conversation_id=?1 ORDER BY domain_id, peer_id",
+            )?;
+            let rows = stmt.query_map(params![conversation_id.as_slice()], |row| {
+                Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })?;
+            let mut list = Vec::new();
+            for row in rows {
+                let (domain, peer) = row?;
+                list.push(Subject::new(
+                    domain.try_into().map_err(|_| StorageError::BadFrame)?,
+                    peer.try_into().map_err(|_| StorageError::BadFrame)?,
+                ));
+            }
+            list
+        };
+        if participants.len() != 2
+            || !participants.contains(&local)
+            || !participants.contains(&target)
+        {
+            return Err(StorageError::ConversationConflict);
+        }
+        Ok(())
+    }
+
+    fn conversation_summary_by_id(
+        &self,
+        conversation_id: &[u8; 16],
+    ) -> Result<ConversationSummary, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let row = conn
+            .query_row(
+                "SELECT kind, created_ms, last_created_ms, last_message_id,
+                        last_content_type, last_delivery, last_preview
+                 FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, Option<Vec<u8>>>(3)?,
+                        row.get::<_, Option<String>>(4)?,
+                        row.get::<_, Option<i64>>(5)?,
+                        row.get::<_, Option<String>>(6)?,
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or(StorageError::ConversationNotFound)?;
+        let mut stmt = conn.prepare(
+            "SELECT domain_id, peer_id FROM conversation_participants
+             WHERE conversation_id=?1 ORDER BY domain_id, peer_id",
+        )?;
+        let participants = stmt
+            .query_map(params![conversation_id.as_slice()], |row| {
+                Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })?
+            .map(|row| {
+                let (domain, peer) = row?;
+                Ok(Subject::new(
+                    domain.try_into().map_err(|_| StorageError::BadFrame)?,
+                    peer.try_into().map_err(|_| StorageError::BadFrame)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, StorageError>>()?;
+        let message_count: i64 = conn.query_row(
+            "SELECT COUNT(DISTINCT message_id) FROM deliveries WHERE conversation_id=?1",
+            params![conversation_id.as_slice()],
+            |row| row.get(0),
+        )?;
+        let unread_count: i64 = conn.query_row(
+            "SELECT COUNT(DISTINCT d.message_id) FROM deliveries d
+             WHERE d.conversation_id=?1
+               AND (d.origin_domain != d.local_domain OR d.origin_peer != d.local_peer)
+               AND NOT EXISTS (
+                   SELECT 1 FROM message_reads r
+                   WHERE r.local_domain=d.local_domain AND r.local_peer=d.local_peer
+                     AND r.message_id=d.message_id
+               )",
+            params![conversation_id.as_slice()],
+            |row| row.get(0),
+        )?;
+        Ok(ConversationSummary {
+            conversation_id: *conversation_id,
+            kind: row.0,
+            created_ms: row.1.max(0) as u64,
+            last_created_ms: row.2.max(0) as u64,
+            last_message_id: row
+                .3
+                .map(|bytes| bytes.try_into().map_err(|_| StorageError::BadFrame))
+                .transpose()?,
+            last_content_type: row.4,
+            last_delivery: row.5.map(|value| value as u32),
+            last_preview: row.6,
+            participants,
+            message_count: message_count as u64,
+            unread_count: unread_count as u64,
+        })
+    }
+
+    pub fn list_conversations(
+        &self,
+        unread_only: bool,
+    ) -> Result<Vec<ConversationSummary>, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let mut stmt = conn.prepare(
+            "SELECT conversation_id, kind, created_ms, last_created_ms, last_message_id,
+                    last_content_type, last_delivery, last_preview
+             FROM conversations
+             ORDER BY last_created_ms DESC, conversation_id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, Vec<u8>>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Option<Vec<u8>>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, Option<i64>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::new();
+        for row in rows {
+            let conversation_id: [u8; 16] = row.0.try_into().map_err(|_| StorageError::BadFrame)?;
+            let participants = {
+                let mut pstmt = conn.prepare(
+                    "SELECT domain_id, peer_id FROM conversation_participants
+                     WHERE conversation_id=?1 ORDER BY domain_id, peer_id",
+                )?;
+                let rows = pstmt.query_map(params![conversation_id.as_slice()], |r| {
+                    Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+                })?;
+                let mut list = Vec::new();
+                for participant in rows {
+                    let (domain, peer) = participant?;
+                    list.push(Subject::new(
+                        domain.try_into().map_err(|_| StorageError::BadFrame)?,
+                        peer.try_into().map_err(|_| StorageError::BadFrame)?,
+                    ));
+                }
+                list
+            };
+            let message_count: i64 = conn.query_row(
+                "SELECT COUNT(DISTINCT message_id) FROM deliveries WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |r| r.get(0),
+            )?;
+            let unread_count: i64 = conn.query_row(
+                "SELECT COUNT(DISTINCT d.message_id) FROM deliveries d
+                 WHERE d.conversation_id=?1
+                   AND (d.origin_domain != d.local_domain OR d.origin_peer != d.local_peer)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM message_reads r
+                       WHERE r.local_domain=d.local_domain AND r.local_peer=d.local_peer
+                         AND r.message_id=d.message_id
+                   )",
+                params![conversation_id.as_slice()],
+                |r| r.get(0),
+            )?;
+            if unread_only && unread_count == 0 {
+                continue;
+            }
+            out.push(ConversationSummary {
+                conversation_id,
+                kind: row.1,
+                created_ms: row.2.max(0) as u64,
+                last_created_ms: row.3.max(0) as u64,
+                last_message_id: row
+                    .4
+                    .map(|bytes| bytes.try_into().map_err(|_| StorageError::BadFrame))
+                    .transpose()?,
+                last_content_type: row.5,
+                last_delivery: row.6.map(|value| value as u32),
+                last_preview: row.7,
+                participants,
+                message_count: message_count as u64,
+                unread_count: unread_count as u64,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn conversation_messages(
+        &self,
+        conversation_id: [u8; 16],
+        before_ms: Option<u64>,
+        before_id: Option<[u8; 16]>,
+        limit: usize,
+    ) -> Result<ConversationMessagePage, StorageError> {
+        if !(1..=100).contains(&limit) {
+            return Err(StorageError::BadFrame);
+        }
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let exists: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StorageError::ConversationNotFound);
+        }
+        let before_id_bytes = before_id
+            .map(|id| id.to_vec())
+            .unwrap_or_else(|| vec![0xffu8; 16]);
+        let mut stmt = conn.prepare(
+            "SELECT d.message_id, d.local_domain, d.local_peer, d.origin_domain, d.origin_peer,
+                    d.canonical, d.delivery, d.created_ms, d.ttl_seconds
+             FROM deliveries d
+             WHERE d.conversation_id=?1
+               AND d.rowid = (
+                   SELECT MIN(d2.rowid) FROM deliveries d2
+                   WHERE d2.conversation_id=d.conversation_id AND d2.message_id=d.message_id
+               )
+               AND (?2 IS NULL OR d.created_ms < ?2 OR (d.created_ms = ?2 AND d.message_id < ?3))
+             ORDER BY d.created_ms DESC, d.message_id DESC
+             LIMIT ?4",
+        )?;
+        let before_ms_i = before_ms.map(|value| value as i64);
+        let rows = stmt.query_map(
+            params![
+                conversation_id.as_slice(),
+                before_ms_i,
+                before_id_bytes,
+                (limit + 1) as i64
+            ],
+            |row| {
+                Ok((
+                    row.get::<_, Vec<u8>>(0)?,
+                    row.get::<_, Vec<u8>>(1)?,
+                    row.get::<_, Vec<u8>>(2)?,
+                    row.get::<_, Vec<u8>>(3)?,
+                    row.get::<_, Vec<u8>>(4)?,
+                    row.get::<_, Vec<u8>>(5)?,
+                    row.get::<_, i64>(6)?,
+                    row.get::<_, i64>(7)?,
+                    row.get::<_, i64>(8)?,
+                ))
+            },
+        )?;
+        let mut found = Vec::new();
+        for row in rows {
+            found.push(row?);
+        }
+        let has_more = found.len() > limit;
+        found.truncate(limit);
+        found.reverse();
+        let mut messages = Vec::with_capacity(found.len());
+        for row in found {
+            let message_id: [u8; 16] = row.0.try_into().map_err(|_| StorageError::BadFrame)?;
+            let local = Subject::new(
+                row.1.try_into().map_err(|_| StorageError::BadFrame)?,
+                row.2.try_into().map_err(|_| StorageError::BadFrame)?,
+            );
+            let origin = Subject::new(
+                row.3.try_into().map_err(|_| StorageError::BadFrame)?,
+                row.4.try_into().map_err(|_| StorageError::BadFrame)?,
+            );
+            let frame = decode_frame_with_limit(&row.5, MAX_DATA_FRAME)
+                .map_err(|_| StorageError::BadFrame)?;
+            let envelope = match decode_message(&frame).map_err(|_| StorageError::BadFrame)? {
+                Message::Envelope(envelope) => envelope,
+                _ => return Err(StorageError::BadFrame),
+            };
+            let target = if envelope.target.len() == 32 {
+                Subject::new(
+                    envelope.target[..16]
+                        .try_into()
+                        .map_err(|_| StorageError::BadFrame)?,
+                    envelope.target[16..]
+                        .try_into()
+                        .map_err(|_| StorageError::BadFrame)?,
+                )
+            } else {
+                return Err(StorageError::BadFrame);
+            };
+            let read: Option<i64> = conn
+                .query_row(
+                    "SELECT 1 FROM message_reads
+                     WHERE local_domain=?1 AND local_peer=?2 AND message_id=?3",
+                    params![
+                        local.domain_id.as_slice(),
+                        local.peer_id.as_slice(),
+                        message_id.as_slice()
+                    ],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let unread = origin != local && read.is_none();
+            let mut dstmt = conn.prepare(
+                "SELECT endpoint_id, state, receipt_result FROM deliveries
+                 WHERE conversation_id=?1 AND message_id=?2
+                 ORDER BY endpoint_id",
+            )?;
+            let deliveries = dstmt
+                .query_map(
+                    params![conversation_id.as_slice(), message_id.as_slice()],
+                    |r| {
+                        Ok((
+                            r.get::<_, Vec<u8>>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, Option<i64>>(2)?,
+                        ))
+                    },
+                )?
+                .map(|item| {
+                    let (endpoint, state, result) = item?;
+                    Ok(MessageDeliveryState {
+                        endpoint_id: endpoint.try_into().map_err(|_| StorageError::BadFrame)?,
+                        state,
+                        receipt_result: result.map(|value| value as u32),
+                    })
+                })
+                .collect::<Result<Vec<_>, StorageError>>()?;
+            messages.push(ConversationMessage {
+                message_id,
+                conversation_id,
+                local,
+                origin,
+                target,
+                kind: envelope.kind,
+                content_type: envelope.content_type,
+                content: envelope.content,
+                created_ms: envelope.created_ms,
+                ttl_seconds: envelope.ttl_seconds,
+                delivery: envelope.delivery,
+                unread,
+                deliveries,
+            });
+        }
+        Ok(ConversationMessagePage { messages, has_more })
+    }
+
+    pub fn set_conversation_draft(
+        &self,
+        conversation_id: [u8; 16],
+        text: &str,
+        updated_ms: u64,
+    ) -> Result<Option<ConversationDraft>, StorageError> {
+        if text.len() > 4096 {
+            return Err(StorageError::QuotaExceeded);
+        }
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let exists = conn
+            .query_row(
+                "SELECT 1 FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !exists {
+            return Err(StorageError::ConversationNotFound);
+        }
+        if text.is_empty() {
+            conn.execute(
+                "DELETE FROM conversation_drafts WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+            )?;
+            return Ok(None);
+        }
+        conn.execute(
+            "INSERT INTO conversation_drafts (conversation_id, text, updated_ms)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(conversation_id) DO UPDATE SET text=excluded.text, updated_ms=excluded.updated_ms",
+            params![conversation_id.as_slice(), text, updated_ms as i64],
+        )?;
+        Ok(Some(ConversationDraft {
+            draft_id: format!("draft-{}", hex_lower(&conversation_id)),
+            conversation_id,
+            text: text.to_string(),
+            updated_ms,
+        }))
+    }
+
+    pub fn list_conversation_drafts(&self) -> Result<Vec<ConversationDraft>, StorageError> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let mut stmt = conn.prepare(
+            "SELECT conversation_id, text, updated_ms
+             FROM conversation_drafts
+             ORDER BY updated_ms DESC, conversation_id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, Vec<u8>>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })?;
+        let mut drafts = Vec::new();
+        for row in rows {
+            let (conversation_id, text, updated_ms) = row?;
+            let conversation_id: [u8; 16] = conversation_id
+                .try_into()
+                .map_err(|_| StorageError::BadFrame)?;
+            drafts.push(ConversationDraft {
+                draft_id: format!("draft-{}", hex_lower(&conversation_id)),
+                conversation_id,
+                text,
+                updated_ms: updated_ms.max(0) as u64,
+            });
+        }
+        Ok(drafts)
+    }
+
+    pub fn mark_conversation_read(
+        &self,
+        conversation_id: [u8; 16],
+        message_ids: &[[u8; 16]],
+        read_ms: u64,
+    ) -> Result<usize, StorageError> {
+        if message_ids.is_empty() || message_ids.len() > 200 {
+            return Err(StorageError::BadFrame);
+        }
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| StorageError::Sqlite("lock poisoned".into()))?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM conversations WHERE conversation_id=?1",
+                params![conversation_id.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(StorageError::ConversationNotFound);
+        }
+        let mut updated = 0usize;
+        for message_id in message_ids {
+            let local_rows: Vec<(Vec<u8>, Vec<u8>)> = {
+                let mut stmt = tx.prepare(
+                    "SELECT DISTINCT local_domain, local_peer FROM deliveries
+                     WHERE conversation_id=?1 AND message_id=?2
+                       AND (origin_domain != local_domain OR origin_peer != local_peer)",
+                )?;
+                let rows = stmt.query_map(
+                    params![conversation_id.as_slice(), message_id.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                rows.collect::<Result<Vec<_>, _>>()?
+            };
+            if local_rows.is_empty() {
+                return Err(StorageError::ConversationNotFound);
+            }
+            for (local_domain, local_peer) in local_rows {
+                tx.execute(
+                    "INSERT INTO message_reads (local_domain, local_peer, message_id, read_ms)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(local_domain, local_peer, message_id)
+                     DO UPDATE SET read_ms=excluded.read_ms",
+                    params![
+                        local_domain,
+                        local_peer,
+                        message_id.as_slice(),
+                        read_ms as i64
+                    ],
+                )?;
+            }
+            updated += 1;
+        }
+        tx.commit()?;
+        Ok(updated)
     }
 }
 

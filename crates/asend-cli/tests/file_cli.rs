@@ -1,0 +1,147 @@
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Command, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use asend_core::files::FileManager;
+use asend_core::identity::load_or_generate_in_dir;
+
+fn uniq(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "asend-file-cli-{name}-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn hex16(tag: u8) -> String {
+    format!("{tag:02x}").repeat(16)
+}
+
+#[test]
+fn send_file_and_receive_file_transfer_loopback_with_saved_evidence() {
+    let base = uniq("loopback");
+    let sender_dir = base.join("sender");
+    let receiver_dir = base.join("receiver");
+    std::fs::create_dir_all(&sender_dir).unwrap();
+    std::fs::create_dir_all(&receiver_dir).unwrap();
+    let sender_identity = load_or_generate_in_dir(&sender_dir).unwrap();
+    let receiver_identity = load_or_generate_in_dir(&receiver_dir).unwrap();
+    let sender_domain = hex16(0x11);
+    let sender_peer = hex16(0x12);
+    let receiver_domain = hex16(0x21);
+    let receiver_peer = hex16(0x22);
+    let source_dir = base.join("source");
+    std::fs::create_dir_all(&source_dir).unwrap();
+    let content: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
+    let source_file = source_dir.join("hello.bin");
+    std::fs::write(&source_file, &content).unwrap();
+
+    let mut receiver = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            receiver_dir.to_str().unwrap(),
+            "--control-listen",
+            "127.0.0.1:0",
+            "--data-listen",
+            "127.0.0.1:0",
+            "--domain",
+            &receiver_domain,
+            "--peer",
+            &receiver_peer,
+            "--trust",
+            &format!(
+                "{sender_domain}:{sender_peer}:{}",
+                hex(&sender_identity.endpoint_id())
+            ),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut receiver_out = BufReader::new(receiver.stdout.take().unwrap());
+    let mut ready = String::new();
+    receiver_out.read_line(&mut ready).unwrap();
+    assert!(
+        ready.starts_with("asend-receive-file ready "),
+        "ready={ready:?}"
+    );
+    let control_addr = ready
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("control_addr="))
+        .unwrap()
+        .to_string();
+    let data_addr = ready
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("data_addr="))
+        .unwrap()
+        .to_string();
+
+    let sender = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "send-file",
+            "--data-dir",
+            sender_dir.to_str().unwrap(),
+            "--addr",
+            &control_addr,
+            "--data-addr",
+            &data_addr,
+            "--domain",
+            &sender_domain,
+            "--peer",
+            &sender_peer,
+            "--trust",
+            &format!(
+                "{receiver_domain}:{receiver_peer}:{}",
+                hex(&receiver_identity.endpoint_id())
+            ),
+            "--file",
+            source_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        sender.status.success(),
+        "sender stderr={}",
+        String::from_utf8_lossy(&sender.stderr)
+    );
+    let sender_stdout = String::from_utf8_lossy(&sender.stdout);
+    assert!(
+        sender_stdout.contains("asend-send-file saved transfer_id="),
+        "stdout={sender_stdout}"
+    );
+    let transfer_id = sender_stdout
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("transfer_id="))
+        .unwrap()
+        .to_string();
+
+    let receiver_status = receiver.wait().unwrap();
+    assert!(
+        receiver_status.success(),
+        "receiver status={receiver_status:?}"
+    );
+    let mut receiver_rest = String::new();
+    receiver_out.read_to_string(&mut receiver_rest).unwrap();
+    assert!(
+        receiver_rest.contains(&format!("transfer_id={transfer_id}")),
+        "receiver stdout={receiver_rest}"
+    );
+    let saved = receiver_dir.join("files").join("output").join("hello.bin");
+    assert_eq!(std::fs::read(&saved).unwrap(), content);
+    let summaries = FileManager::sanitized_transfers(&receiver_dir.join("files.sqlite")).unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].state.as_str(), "SAVED");
+    assert!(summaries[0].saved_evidence);
+    assert!(summaries[0].final_digest_present);
+    let _ = std::fs::remove_dir_all(base);
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}

@@ -1,6 +1,7 @@
 use std::fmt;
 
 pub const MAX_CONTROL_FRAME: u32 = 65_536;
+pub const MAX_DATA_FRAME: u32 = 4 * 1024 * 1024 + 1024;
 const MAX_FIELD_NUMBER: u32 = 536_870_911;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -288,6 +289,10 @@ pub enum Message {
 }
 
 impl Message {
+    pub fn is_data_channel(&self) -> bool {
+        matches!(self, Self::Open(_) | Self::Block(_) | Self::DataEnd(_))
+    }
+
     pub fn frame_type(&self) -> u32 {
         match self {
             Self::Ping(_) => 5,
@@ -1195,6 +1200,15 @@ pub fn encode_pair_confirm_frame(
 
 pub fn encode_message(message: &Message) -> Result<Vec<u8>, DecodeError> {
     encode_message_with_limit(message, MAX_CONTROL_FRAME)
+}
+
+pub fn message_frame_len(message: &Message) -> Result<usize, DecodeError> {
+    let limit = if message.is_data_channel() {
+        MAX_DATA_FRAME
+    } else {
+        MAX_CONTROL_FRAME
+    };
+    encode_message_with_limit(message, limit).map(|frame| frame.len())
 }
 
 pub fn encode_message_with_limit(message: &Message, max_len: u32) -> Result<Vec<u8>, DecodeError> {

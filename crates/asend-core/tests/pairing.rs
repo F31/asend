@@ -679,3 +679,35 @@ fn certificate_profile_negative_profiles_rejected() {
         Err(IdentityError::InvalidProfile(_))
     ));
 }
+
+#[test]
+fn binding_entries_report_active_pending_expired_and_revoked() {
+    let now = now();
+    let deadline = now + Duration::from_secs(60);
+    let mut store = BindingStore::new();
+    store
+        .register_pending([0x21; 16], [0x22; 16], [0x23; 32], now, deadline)
+        .unwrap();
+    store.activate_after_agree([0x23; 32], now, true).unwrap();
+    store
+        .register_pending([0x31; 16], [0x32; 16], [0x33; 32], now, deadline)
+        .unwrap();
+    store
+        .register_pending([0x41; 16], [0x42; 16], [0x43; 32], now, deadline)
+        .unwrap();
+    store.revoke([0x43; 32]);
+    let entries = store.entries(now);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].state, BindingState::Active);
+    assert!(!entries[0].expired);
+    assert_eq!(entries[0].endpoint_id, [0x23; 32]);
+    assert_eq!(entries[1].state, BindingState::Pending);
+    assert!(!entries[1].expired);
+    assert_eq!(entries[1].endpoint_id, [0x33; 32]);
+    let later = store.entries(now + Duration::from_secs(120));
+    assert_eq!(later[0].state, BindingState::Active);
+    assert!(!later[0].expired);
+    assert_eq!(later[1].state, BindingState::Pending);
+    assert!(later[1].expired);
+    assert_eq!(store.revoked(), &[[0x43; 32]]);
+}

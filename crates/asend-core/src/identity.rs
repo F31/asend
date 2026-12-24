@@ -117,6 +117,22 @@ pub fn spki_sha256(cert_der: &[u8]) -> Result<[u8; 32], IdentityError> {
     Ok(hasher.finalize().into())
 }
 
+pub fn load_or_generate_in_dir(dir: &Path) -> Result<EndpointIdentity, IdentityError> {
+    let cert = dir.join("cert.der");
+    let key = dir.join("key.pk8");
+    match (cert.exists(), key.exists()) {
+        (true, true) => EndpointIdentity::load_from_dir(dir),
+        (false, false) => {
+            let identity = generate_identity()?;
+            identity.save_to_dir(dir)?;
+            EndpointIdentity::load_from_dir(dir)
+        }
+        _ => Err(IdentityError::Certificate(
+            "incomplete identity directory".to_string(),
+        )),
+    }
+}
+
 pub fn generate_identity() -> Result<EndpointIdentity, IdentityError> {
     let mut serial_bytes = [0u8; 8];
     getrandom::fill(&mut serial_bytes).map_err(|e| IdentityError::Certificate(e.to_string()))?;

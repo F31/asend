@@ -130,7 +130,7 @@ async fn scheduler_driver_pumps_real_business_connection_with_revocation_and_shu
     .await
     .unwrap();
     let load = Arc::new(LoadControl::new(8));
-    let mut sched = TrafficScheduler::new(load.clone());
+    let sched = TrafficScheduler::new(load.clone());
     let now = SystemTime::now();
     let created_ms = now.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
     let make_env = |id_byte: u8| {
@@ -186,7 +186,7 @@ async fn scheduler_driver_pumps_real_business_connection_with_revocation_and_shu
     assert_eq!(sched.stats().app_items, 1);
     assert_eq!(sched.stats().control_items, 1);
 
-    let sent = pump_business_once(&mut conn, &mut sched, 10).await.unwrap();
+    let sent = pump_business_once(&mut conn, &sched, 10).await.unwrap();
     assert_eq!(sent, 2);
     assert!(matches!(conn.receive().await.unwrap(), Message::Pong(_)));
     assert!(matches!(conn.receive().await.unwrap(), Message::Receipt(_)));
@@ -216,10 +216,7 @@ async fn scheduler_driver_pumps_real_business_connection_with_revocation_and_shu
         Err(LoadError::Busy)
     ));
     assert_eq!(sched.pause_queued_on_shutdown(), 1);
-    assert_eq!(
-        pump_business_once(&mut conn, &mut sched, 10).await.unwrap(),
-        0
-    );
+    assert_eq!(pump_business_once(&mut conn, &sched, 10).await.unwrap(), 0);
     sched.save_checkpoint().unwrap();
     let report = sched.finish_shutdown().unwrap();
     assert!(report.checkpoint_saved);

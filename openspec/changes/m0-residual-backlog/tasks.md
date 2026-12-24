@@ -1,0 +1,91 @@
+## 1. 调度与双工循环余项
+- [x] 1.1 DataChannel/文件控制面/群组消息纳入调度驱动与周期采样组件（由 m0-4-data-driver 实施；高层 API 默认直发见 1.6）
+- [x] 1.2a 后台定时压力采样任务（由 m0-4-sampler-task 实施）
+- [x] 1.2b 业务连接双工读写循环与定时泵送（由 m0-4-business-duplex 实施）
+- [x] 1.2c DataChannel 双工拆分与可配置/帧级可恢复读超时（由 m0-4-data-duplex 实施；写超时中断恢复留 1.2d）
+- [x] 1.2d DataDuplex 高层任务封装（由 m0-4-data-task 实施）
+- [x] 1.2e 写超时部分帧保留与重试恢复（由 m0-4-write-recovery 实施）
+- [x] 1.2f 业务连接帧缓冲读与可配置读超时（由 m0-4-business-timeout 实施）
+- [x] 1.3a DRR未用份额按活跃权重借用与余额上限（由 m0-4-drr-borrow 实施）
+- [x] 1.3b1 调度队列过期工作回收与预算归还（由 m0-4-queue-reclaim 实施；需调用方按策略触发）
+- [x] 1.3b2 每端点独立DRR额度队列与余额（由 m0-4-endpoint-drr 实施）
+- [x] 1.3b3 定时自动回收策略经sample_pressure接入采样/双工循环（由 m0-4-queue-reclaim-auto 实施；默认未开启，需配置queue_max_age）
+- [x] 1.3b4 在途工作超时取消与单连接完整多任务公平（由 m0-4-inflight-cancel 实施；真实网络在途取消端到端未测）
+- [x] 1.4a 停机句柄/定时器计数回收与退出超时强停（由 m0-4-shutdown-resources 实施）
+- [x] 1.4b1 Unix SIGINT/SIGTERM(非Unix ctrl_c代码)监听接入停机（由 m0-4-signal-watcher 实施；Windows实机未验）
+- [x] 1.4b2a 本机OS句柄RAII绑定与信号原因/常规退出码（由 m0-4-platform-handle 实施，Unix实测）
+- [x] 1.4b2b1 Windows 11 x64 实机退出码与 Ctrl+C 优雅停止验证（非法参数 exit=2；node Ctrl+C 输出 draining/stopped paused_unfinished=0 checkpoint_saved=true timed_out=false，exit=130；CLI 跨 Windows 二进制实机验证）
+- [x] 1.4b2b2a Windows 桌面 serve Ctrl+C 优雅停止（实测原始 .exe 默认退出 -1073741510/STATUS_CONTROL_C_EXIT；修复 serve 监听 Ctrl+C、停止运行时排空并以130退出；Windows实机空闲与 runtime 运行中均确认 shutting down/EXIT=130，runtime 运行中停止后 49311 无监听；Unix回归测试覆盖）
+- [x] 1.4b2b2b1 Windows 实机强制终止后端口释放与重启恢复（serve+runtime 运行中 Stop-Process -Force 后 49311 LISTENING=0；同数据目录重启 runtime state=running/trusted=1/端点4c6cfd...不变并正常 stop；脚本 real-force-kill-b.ps1）
+- [ ] 1.4b2b2b2 Windows实机信号/退出码/句柄剩余验证（真实句柄泄漏/服务控制管理器/电源事件等，NOT_RUN）
+- [x] 1.5a 本机 10GB/10000/3轮真实 RSS/延迟/长时间公平性测量（由 evidence/m0-4-formal-bench-001.md；慢消费者专项未测）
+- [x] 1.5b1 慢消费者网络背压无丢失验证（由 m0-4-slow-consumer 实施）
+- [x] 1.5b2a 基准独立周期VmRSS采样与汇总（由 m0-4-rss-sampler 实施）
+- [x] 1.5b2b 约10分钟稳态回环运行与汇总（64轮/64GiB/640000消息，failures=0；非Linux平台内存测量未测）
+- [x] 1.6a transfer 提供经调度器发送/恢复/接收的 scheduled 接口并拆分模块（由 m0-4-transfer-scheduled 实施；旧直发接口保留）
+- [x] 1.6b group 调度接口（由 m0-4-group-scheduled 实施）
+- [x] 1.6d1 group 端点键配置入口与整体校验（由 m0-4-group-keys 实施）
+- [x] 1.6d2 调用方默认切换到 scheduled API（由 m0-4-callers-scheduled 实施；仓库内测试/bench全部scheduled，直发API保留）
+- [x] 1.6c 调度器/驱动按端点隔离取批，scheduled 传输使用端点范围泵送（由 m0-4-endpoint-isolation 实施）
+
+## 2. 文件、发现与群组余项
+- [x] 2.1a 等待 D 时并发 STATUS/CANCEL 处理（由 m0-4-file-wait-d 实施）
+- [x] 2.1b WRITING 阶段并发 STATUS/CANCEL（由 m0-4-file-writing 实施）
+- [x] 2.1c1 WRITING 语义错误通过 STATE reason 上报（由 m0-4-file-errors 实施）
+- [x] 2.1c2a 发送端 ACCEPT/恢复回复/DATA_READY/SAVED 等待超时（由 m0-4-send-timeouts 实施）
+- [x] 2.1c2b 等待D超时与发送端REJECT原因处理（由 m0-4-open-timeout-reject 实施；接收端策略拒绝入口未接）
+- [x] 2.1c2c1 清单条数/摘要校验失败发送REJECT（由 m0-4-manifest-reject 实施；通用策略拒绝入口未接）
+- [x] 2.1c2c2a 可配置ManifestPolicy拒绝入口与REJECT（由 m0-4-policy-reject 实施）
+- [x] 2.1c2c2b1 CHECK阶段开始/完成拆分与60s超时（由 m0-4-check-stage 实施；仍同步摘要，未后台线程化）
+- [x] 2.1c2c2b2a COMMITTING本地阶段保护验证（由 m0-4-commit-guard 实施；同步阶段无超时）
+- [x] 2.1c2c2b2b 后台异步CHECK与CHECK期间STATUS/CANCEL并发（由 m0-4-async-check 实施）
+- [x] 2.1c2c2b2c COMMITTING阶段超时保护（由 m0-4-commit-timeout 实施）
+- [x] 2.1c2c2b2d 后台CHECK读盘协作取消（由 m0-4-check-cancel 实施；64KiB块间检查）
+- [x] 2.2a 清单页30s、进度/READY 60s 超时器（由 m0-4-file-timeouts 实施）
+- [x] 2.2b1 票据失败关闭新D保持控制与三次作废（由 m0-4-file-ticket 实施）
+- [x] 2.2b2a 并发RESUME BUSY与同resume_id重放（由 m0-4-resume-replay 实施；原C严格绑定见余项）
+- [x] 2.2b2b1 恢复报告30s总时限（由 m0-4-resume-report 实施；超时错误返回、未主动关旧C）
+- [x] 2.2b2b2a 票据过期区分与接收保持控制（由 m0-4-ticket-expiry 实施；未发送STATE提示）
+- [x] 2.2b2b2b1 票据过期STATE提示与OPEN实时时间校验（由 m0-4-ticket-state 实施）
+- [x] 2.2b2b2b2a 人工确认300s（由 m0-4-manual-confirm 实施；CHECK异步已由 m0-4-async-check 完成）
+- [x] 2.2b2b2b2b 原C身份严格绑定（由 m0-4-control-binding 实施；多C服务端接续编排未做）
+- [x] 2.3a 清单分页字节预算（每页≤50条且≤控制帧上限；由 m0-4-manifest-pages 实施）
+- [x] 2.3b SOURCE_CHANGED 摘要复核与取消（由 m0-4-source-changed 实施）
+- [x] 2.3c1 全局 D 队列端点轮转公平（由 m0-4-data-fair 实施）
+- [x] 2.3c2a D 接收 Rx 槽位背压与 RAII 释放（由 m0-4-rx-slot 实施；高层接收入口未默认挂接）
+- [x] 2.3c2b1 高层接收 `_with_load` 挂接 Rx 槽（由 m0-4-rx-load 实施；默认入口仍传None）
+- [x] 2.3c2b2a 清单处理2MiB全局缓冲预算接入 with_load 接收（由 m0-4-manifest-budget 实施）
+- [x] 2.3c2b2b1 暂停队列恢复重新入轮（由 m0-4-pause-resume 实施；在途/持久化不做）
+- [x] 2.3c2b2b2 接收CREDIT/字节窗口（由 m0-4-credit-window 实施；stream_v1 响应流接线未做）
+- [x] 2.3c2b2b3 默认接收入口强制挂接 LoadControl（由 m0-4-default-load 实施；CREDIT接线/发送端强制挂接不做）
+- [x] 2.4a 发现应答令牌桶与5秒去重（由 m0-4-discovery-budget 实施；现有 respond_once 未强制改用）
+- [x] 2.4b1 主动发现30秒+0～5秒抖动节奏与停止重启（由 m0-4-discovery-cadence 实施；随机抖动/平台信号/循环驱动未接）
+- [x] 2.4b2a 每接口主动探测16KiB/分钟字节预算（由 m0-4-probe-budget 实施）
+- [x] 2.4b2b1 发现应答随机延迟0～400ms与UDP一次应答（由 m0-4-response-delay 实施；旧自由函数respond_once未改）
+- [x] 2.4b2b2a 主动发现0～5秒随机抖动生成（由 m0-4-discovery-jitter 实施）
+- [x] 2.4b2b2b1 实际UDP循环驱动与停止信号（由 m0-4-discovery-loop 实施；OS信号桥接未直接耦合）
+- [x] 2.4b2b2b2a mDNS/DNS-SD 记录模型、缓存上限与系统库委托边界（由 m0-4-mdns-model 实施）
+- [x] 2.4b2b2b2b1 UDP DNS-SD 公告/查询后端与记录编解码（由 m0-4-mdns-udp 实施）
+- [x] 2.4b2b2b2b2a mDNS 接口授权边界/5353组播加入接口/已知答案查询编码（由 m0-4-mdns-permission 实施）
+- [x] 2.4b2b2b2b2b1 mDNS 查询响应与已知答案抑制（由 m0-4-mdns-responder 实施）
+- [x] 2.4b2b2b2b2b2a mDNS 守护响应循环与停止信号（由 m0-4-mdns-daemon 实施）
+- [x] 2.4b2b2b2b2b2b1 mDNS 5353 组播绑定/加入辅助（由 m0-4-mdns-multicast 实施）
+- [x] 2.4b2b2b2b2b2b2a mDNS 实例冲突检测（由 m0-4-mdns-conflict 实施）
+- [ ] 2.4b2b2b2b2b2b2b 系统 mDNS 库/OS网卡权限API/真实5353配置/完整RFC probing（NOT_RUN）
+- [x] 2.5 群成员持久化、撤权与展示排序（由 m0-4-group-store 实施）
+- [x] 2.6 并发群分发（由 m0-4-group-concurrent 实施）
+- [x] 2.7 scheduled 恢复专项行为测试（由 m0-4-scheduled-resume 实施）
+
+## 3. 验收与正式基准
+- [ ] 3.1 双机同局域网验收（NOT_RUN）
+- [ ] 3.2 真实断电与介质耐久验收（NOT_RUN）
+- [ ] 3.3 Windows x64、NFC 规范化、K06 平台路径限制（NOT_RUN）
+- [ ] 3.4 独立实现双向互通与 M0 复核（NOT_RUN）
+- [x] 3.6 流式文件摘要与分块发送/接收摘要（由 m0-4-streaming-io 实施）
+- [x] 3.7 混合流量本地基准入口 m0-accept（本地冒烟已跑；正式 10 GB/3 轮/双机 NOT_RUN）
+- [x] 3.8 本机回环规模运行（256 MiB 文件/10000 消息/3 轮，P50/P95/P99/RSS 记录；由 M0.4o 入口执行）
+- [x] 3.5 10 GB 背景文件、10000 消息/控制、3 轮、P99/峰值资源/失败基准（本机 release 回环完成，failures=0；双机/10分钟稳态另计 NOT_RUN）
+
+## 4. V0.10.1 后续里程碑
+- [x] 4.1 按附件 24 六步另立变更（由 m1-node-runtime、m1-hosting-grant、m1-channel-distribution、m1-content-components、m1-governance-replica、m1-capacity-drills 六变更立项；实施与真实验收未开始）
+- [x] 4.2 M0 后并行立项（由 m1-desktop-prototype、m1-mobile-background、m1-console-telemetry、m1-ai-assist 四变更立项；原型/真机/模型验收未开始）

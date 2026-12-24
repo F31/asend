@@ -375,3 +375,261 @@ fn crash_before_and_after_rename_and_lost_saved_reconcile() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn concurrent_resume_busy_and_same_id_replay() {
+    let dir = uniq("resume-busy");
+    let db = dir.join("files.sqlite");
+    let root = dir.join("root");
+    let k = key();
+    let manifest = test_manifest();
+    let now = now_ms();
+    {
+        let mgr = FileManager::open(&db, &root).unwrap();
+        mgr.create_offer(&k, &manifest, now).unwrap();
+        mgr.accept(&k, now).unwrap();
+        mgr.open_data(&k).unwrap();
+        let data = b"0123456789";
+        mgr.write_block(&k, 2, 0, blake3_32(&data[0..4]), data[0..4].to_vec())
+            .unwrap();
+        mgr.write_block(&k, 2, 4, blake3_32(&data[4..8]), data[4..8].to_vec())
+            .unwrap();
+    }
+    let mgr = FileManager::open(&db, &root).unwrap();
+    let recovered = mgr.recover(&k).unwrap();
+    assert_eq!(recovered.state, TransferState::Paused);
+    let id = [0x02; 16];
+    let first = mgr.resume_at(&k, id, 1, now).unwrap();
+    assert_eq!(first.new_epoch, 2);
+    assert_eq!(first.ranges, vec![(2, 8, 10)]);
+    assert!(matches!(
+        mgr.resume_at(&k, [0x03; 16], 1, now),
+        Err(FileError::Busy)
+    ));
+    assert!(matches!(
+        mgr.resume_at(&k, id, 1, now),
+        Err(FileError::Busy)
+    ));
+    mgr.accept_resume(&k).unwrap();
+    let ticket = mgr.ticket(&k).unwrap();
+    let replay = mgr.resume_at(&k, id, 1, now).unwrap();
+    assert_eq!(replay, first);
+    assert_eq!(mgr.ticket(&k).unwrap(), ticket);
+    assert!(matches!(
+        mgr.resume_at(&k, [0x03; 16], 1, now),
+        Err(FileError::StaleEpoch)
+    ));
+    mgr.consume_ticket(&k, &ticket, 2, now).unwrap();
+    assert!(matches!(
+        mgr.resume_at(&k, id, 1, now),
+        Err(FileError::InvalidState)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn check_stage_timeout_pauses_and_valid_check_computes_digest() {
+    let dir = uniq("check-timeout");
+    let db = dir.join("files.sqlite");
+    let root = dir.join("root");
+    let tid = [0x48u8; 16];
+    let key = TransferKey::new(subj(1), subj(2), [0x11; 32], tid);
+    let content = b"0123";
+    let manifest = FileManifest::build(
+        tid,
+        4,
+        vec![ManifestEntry::new(1, "f.bin", content.len() as u64, 1).unwrap()],
+    )
+    .unwrap();
+    {
+        let mgr = FileManager::open(&db, &root).unwrap();
+        mgr.create_offer(&key, &manifest, 1000).unwrap();
+        mgr.accept(&key, 1000).unwrap();
+        mgr.open_data(&key).unwrap();
+        mgr.write_block(&key, 1, 0, blake3_32(content), content.to_vec())
+            .unwrap();
+        mgr.begin_check(&key, 1, 2000).unwrap();
+        assert_eq!(mgr.status(&key).unwrap().state, TransferState::Check);
+        assert!(matches!(
+            mgr.complete_check(&key, 2000 + 60_001, std::time::Duration::from_secs(60)),
+            Err(FileError::CheckTimeout)
+        ));
+        assert_eq!(mgr.status(&key).unwrap().state, TransferState::Paused);
+    }
+
+    let tid2 = [0x49u8; 16];
+    let key2 = TransferKey::new(subj(1), subj(2), [0x11; 32], tid2);
+    let manifest2 = FileManifest::build(
+        tid2,
+        4,
+        vec![ManifestEntry::new(1, "f.bin", content.len() as u64, 1).unwrap()],
+    )
+    .unwrap();
+    let mgr = FileManager::open(&dir.join("files2.sqlite"), &dir.join("root2")).unwrap();
+    mgr.create_offer(&key2, &manifest2, 1000).unwrap();
+    mgr.accept(&key2, 1000).unwrap();
+    mgr.open_data(&key2).unwrap();
+    mgr.write_block(&key2, 1, 0, blake3_32(content), content.to_vec())
+        .unwrap();
+    mgr.begin_check(&key2, 1, 2000).unwrap();
+    let digest = mgr
+        .complete_check(&key2, 3000, std::time::Duration::from_secs(60))
+        .unwrap();
+    assert_eq!(
+        digest,
+        compute_final_digest(&manifest2.manifest_id, &[blake3_32(content)])
+    );
+    assert_eq!(mgr.status(&key2).unwrap().state, TransferState::Ready);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn committing_local_phase_guards_skip_and_idempotent_finish() {
+    let dir = uniq("commit-guard");
+    let (mgr, k, manifest) = ready_mgr(&dir);
+    write_all_blocks(&mgr, &k);
+    mgr.data_end(&k, 1).unwrap();
+    let final_digest = compute_final_digest(
+        &manifest.manifest_id,
+        &[blake3_32(b"0123456789"), blake3_32(b"")],
+    );
+    let prepared = mgr.commit_prepare(&k, final_digest).unwrap();
+    assert_eq!(prepared.final_digest, final_digest);
+    assert_eq!(mgr.status(&k).unwrap().state, TransferState::Committing);
+    assert!(matches!(
+        mgr.commit_finish(&k),
+        Err(FileError::InvalidState)
+    ));
+    mgr.publish_rename(&k).unwrap();
+    assert!(matches!(
+        mgr.publish_rename(&k),
+        Err(FileError::InvalidState)
+    ));
+    let saved = mgr.commit_finish(&k).unwrap();
+    assert_eq!(saved.final_digest, final_digest);
+    assert_eq!(mgr.commit_finish(&k).unwrap(), saved);
+    assert!(matches!(
+        mgr.publish_rename(&k),
+        Err(FileError::InvalidState)
+    ));
+    assert_eq!(mgr.status(&k).unwrap().state, TransferState::Saved);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn committing_timeout_fails_intent_and_keeps_published_recoverable() {
+    let dir = uniq("commit-timeout-intent");
+    let (mgr, k, manifest) = ready_mgr(&dir);
+    write_all_blocks(&mgr, &k);
+    mgr.data_end(&k, 1).unwrap();
+    let fd = compute_final_digest(
+        &manifest.manifest_id,
+        &[blake3_32(b"0123456789"), blake3_32(b"")],
+    );
+    mgr.commit_prepare_at(&k, fd, 10_000).unwrap();
+    assert!(matches!(
+        mgr.publish_rename_at(&k, 10_000 + 60_001, std::time::Duration::from_secs(60)),
+        Err(FileError::CommitTimeout)
+    ));
+    assert_eq!(mgr.status(&k).unwrap().state, TransferState::Failed);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = uniq("commit-timeout-published");
+    let (mgr, k, manifest) = ready_mgr(&dir);
+    write_all_blocks(&mgr, &k);
+    mgr.data_end(&k, 1).unwrap();
+    let fd = compute_final_digest(
+        &manifest.manifest_id,
+        &[blake3_32(b"0123456789"), blake3_32(b"")],
+    );
+    mgr.commit_prepare_at(&k, fd, 10_000).unwrap();
+    mgr.publish_rename_at(&k, 11_000, std::time::Duration::from_secs(60))
+        .unwrap();
+    assert!(matches!(
+        mgr.commit_finish_at(&k, 10_000 + 60_001, std::time::Duration::from_secs(60)),
+        Err(FileError::CommitTimeout)
+    ));
+    assert_eq!(mgr.status(&k).unwrap().state, TransferState::Committing);
+    assert_eq!(mgr.recover(&k).unwrap().state, TransferState::Saved);
+    assert_eq!(mgr.commit_finish(&k).unwrap().final_digest, fd);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cancellable_file_hash_stops_on_flag() {
+    use asend_core::hashing::blake3_file_cancellable;
+    use std::sync::atomic::AtomicBool;
+
+    let dir = uniq("cancel-hash");
+    let path = dir.join("f.bin");
+    let content = vec![0x5au8; 1024 * 1024];
+    std::fs::write(&path, &content).unwrap();
+    let cancelled = AtomicBool::new(true);
+    assert!(matches!(
+        blake3_file_cancellable(&path, &cancelled),
+        Err(FileError::CheckCancelled)
+    ));
+    let active = AtomicBool::new(false);
+    let (size, digest) = blake3_file_cancellable(&path, &active).unwrap();
+    assert_eq!(size, content.len() as u64);
+    assert_eq!(digest, blake3_32(&content));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn resume_replay_and_ticket_bind_original_control_identity() {
+    let dir = uniq("control-bind");
+    let root = dir.join("root");
+    let db = dir.join("files.sqlite");
+    let mgr = FileManager::open(&db, &root).unwrap();
+    let local = Subject::new([1; 16], [2; 16]);
+    let origin = Subject::new([3; 16], [4; 16]);
+    let manifest = FileManifest::build(
+        [0x51; 16],
+        4096,
+        vec![ManifestEntry::new(1, "a.bin", 10, 1).unwrap()],
+    )
+    .unwrap();
+    let key = TransferKey::new(local, origin, [9; 32], [0x51; 16]);
+    let now = now_ms();
+    let c1 = [0x11; 32];
+    let c2 = [0x22; 32];
+    mgr.create_offer(&key, &manifest, now).unwrap();
+    mgr.accept_on(&key, now, c1).unwrap();
+    mgr.open_data(&key).unwrap();
+    let id = [0x44; 16];
+    let first = mgr.resume_at_on(&key, id, 1, now, c1).unwrap();
+    assert_eq!(first.new_epoch, 2);
+    mgr.accept_resume_on(&key, now, c1).unwrap();
+    let ticket = mgr.ticket(&key).unwrap();
+    assert!(matches!(
+        mgr.resume_at_on(&key, id, 1, now, c2),
+        Err(FileError::InvalidState)
+    ));
+    assert_eq!(mgr.resume_at_on(&key, id, 1, now, c1).unwrap(), first);
+    assert!(matches!(
+        mgr.consume_ticket_on(&key, &ticket, 2, now, c2),
+        Err(FileError::TicketInvalid)
+    ));
+    mgr.consume_ticket_on(&key, &ticket, 2, now, c1).unwrap();
+
+    let key2 = TransferKey::new(local, origin, [9; 32], [0x52; 16]);
+    let manifest2 = FileManifest::build(
+        [0x52; 16],
+        4096,
+        vec![ManifestEntry::new(1, "b.bin", 10, 1).unwrap()],
+    )
+    .unwrap();
+    mgr.create_offer(&key2, &manifest2, now).unwrap();
+    mgr.accept_on(&key2, now, c1).unwrap();
+    mgr.open_data(&key2).unwrap();
+    let id2 = [0x55; 16];
+    let second = mgr.resume_at_on(&key2, id2, 1, now, c2).unwrap();
+    mgr.accept_resume_on(&key2, now, c2).unwrap();
+    assert!(matches!(
+        mgr.resume_at_on(&key2, id2, 1, now, c1),
+        Err(FileError::InvalidState)
+    ));
+    assert_eq!(mgr.resume_at_on(&key2, id2, 1, now, c2).unwrap(), second);
+    let _ = std::fs::remove_dir_all(&dir);
+}
