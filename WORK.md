@@ -561,3 +561,5 @@
 - 2026-12-24 R59：CLI文件UDP发现最小闭环。receive-file新增--discover/--alias响应现有DiscoveryPacket Probe（固定控制端口且数据端口=控制端口+1）；send-file新增--discover自动找唯一接收端，无响应或多响应失败、不自动信任；回环发现发送/无接收端负向测试通过，全量测试/fmt/clippy/openspec126/Windows CLI重建通过。限制：真实跨机UDP广播/防火墙、桌面附近列表、免配对快传未实现。证据evidence/m1-nearby-udp-discover-001.md。
 
 - 2026-12-24 R60：CLI附近列表。新增discover --addr列出nearby addr/alias/instance；send-file --discover多响应列出候选地址并拒绝自动选择；修复discover未路由到file_cli；回环测试5个file_cli测试通过，全量测试/fmt/clippy/openspec126/Windows CLI重建通过。证据更新evidence/m1-nearby-udp-discover-001.md。
+
+- 2026-12-24 R61：桌面附近设备扫描。核心browse_once收集去重多响应，CLI发现复用；桌面新增POST /api/v1/nearby/scan（token+Origin，默认广播255.255.255.255:49214，可选target，不自动信任）与附近设备UI扫描/列表；快照测试覆盖401/403/200字段，全量测试/fmt/clippy/openspec126/Windows CLI+Desktop重建通过。限制：桌面运行时暂无常驻UDP响应器，真实跨机UDP/防火墙未验。证据evidence/m1-nearby-desktop-scan-001.md。

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod contacts;
 
 use asend_core::business::{connect_business, BusinessConfig, BusinessConnection, ProviderPolicy};
+use asend_core::discovery::browse_once;
 use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey};
 use asend_core::group::{
     dispatch_fixed_group_scheduled, FixedGroup, GroupEndpointKeys, GroupMember,
@@ -6598,6 +6599,81 @@ fn file_events_json(data_dir: &Path) -> Result<serde_json::Value, ApiFailure> {
     }))
 }
 
+fn parse_nearby_scan(body: &str) -> Result<SocketAddr, ApiFailure> {
+    const CODE: &str = "INVALID_NEARBY";
+    let default_target: SocketAddr = "255.255.255.255:49214".parse().expect("broadcast address");
+    if body.trim().is_empty() {
+        return Ok(default_target);
+    }
+    let document = parse_json_body(body, CODE)?;
+    let object = object_body(&document, CODE)?;
+    exact_body_keys_optional(object, &[], &["target"], CODE)?;
+    let Some(value) = object.get("target") else {
+        return Ok(default_target);
+    };
+    let target = value
+        .as_str()
+        .ok_or_else(|| (400, CODE, "target must be a string".to_string()))?
+        .parse::<SocketAddr>()
+        .map_err(|_| (400, CODE, "invalid target address".to_string()))?;
+    if target.port() == 0 {
+        return Err((400, CODE, "target port must be non-zero".to_string()));
+    }
+    Ok(target)
+}
+
+async fn nearby_scan(
+    state: &ServerState,
+    token: &str,
+    origin: Option<&str>,
+    body: &str,
+) -> Result<serde_json::Value, ApiFailure> {
+    recheck_write_permission(state, token, origin)?;
+    let target = parse_nearby_scan(body)?;
+    let socket = tokio::net::UdpSocket::bind("0.0.0.0:0")
+        .await
+        .map_err(|error| (500, "DISCOVERY_ERROR", error.to_string()))?;
+    socket
+        .set_broadcast(true)
+        .map_err(|error| (500, "DISCOVERY_ERROR", error.to_string()))?;
+    let mut probe_id = [0u8; 16];
+    let mut instance_hint = [0u8; 16];
+    loop {
+        getrandom::fill(&mut probe_id).map_err(|error| (500, "IO_ERROR", error.to_string()))?;
+        getrandom::fill(&mut instance_hint)
+            .map_err(|error| (500, "IO_ERROR", error.to_string()))?;
+        if probe_id.iter().any(|byte| *byte != 0) && instance_hint.iter().any(|byte| *byte != 0) {
+            break;
+        }
+    }
+    let candidates = browse_once(
+        &socket,
+        target,
+        probe_id,
+        instance_hint,
+        Duration::from_secs(2),
+    )
+    .await
+    .map_err(|error| (500, "DISCOVERY_ERROR", error.to_string()))?;
+    let items: Vec<serde_json::Value> = candidates
+        .into_iter()
+        .map(|candidate| {
+            serde_json::json!({
+                "address": candidate.address.to_string(),
+                "alias": candidate.alias,
+                "instance_id": hex(&candidate.instance_hint),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "api_version": 1,
+        "state": "ok",
+        "items": items,
+        "auto_trusted": false,
+        "requires_explicit_trust": true,
+    }))
+}
+
 fn directory_json(data_dir: &Path) -> Result<serde_json::Value, ApiFailure> {
     let path = data_dir.join("bindings.json");
     let bindings = if path.exists() {
@@ -7237,6 +7313,11 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) {
                 "application/json; charset=utf-8",
                 &value.to_string(),
             ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == "/api/v1/nearby/scan" {
+        match nearby_scan(&state, token, origin, body).await {
+            Ok(value) => projection_json(&value),
             Err(failure) => api_error(&failure),
         }
     } else if method == "POST" && path == "/api/v1/files/conversation" {

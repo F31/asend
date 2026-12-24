@@ -59,7 +59,7 @@ const ids = [
   "connect-preview", "connect-invite", "connect-status", "connect-result",
   "connect-mode", "connect-addr", "connect-local-domain", "connect-local-peer",
   "connect-start", "connect-session-status", "connect-remote-code",
-  "connect-confirm", "connect-cancel",
+  "connect-confirm", "connect-cancel", "nearby-scan", "nearby-status", "nearby-list",
   "list-column", "page-title", "page-subtitle", "nav-messages", "nav-directory",
   "nav-devices", "nav-files", "nav-notifications", "nav-settings", "nav-profile",
   "page-messages", "page-directory", "page-devices", "page-files",

@@ -8,7 +8,7 @@ use tokio::net::UdpSocket;
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
-use asend_core::discovery::{DiscoveryPacket, DiscoveryResponder, PacketKind};
+use asend_core::discovery::{browse_once, DiscoveryResponder};
 use asend_core::files::{FileManager, FileManifest, ManifestEntry};
 use asend_core::identity::load_or_generate_in_dir;
 use asend_core::load::LoadControl;
@@ -434,48 +434,23 @@ async fn probe_nearby(target: SocketAddr) -> Result<Vec<NearbyCandidate>, String
     while probe_id.iter().all(|byte| *byte == 0) {
         probe_id = local_id(5);
     }
-    let packet = DiscoveryPacket::probe(probe_id, local_id(6), None);
-    let bytes = packet.encode().map_err(|error| error.to_string())?;
-    socket
-        .send_to(&bytes, target)
-        .await
-        .map_err(|error| format!("send discovery probe: {error}"))?;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
-    let mut candidates: Vec<NearbyCandidate> = Vec::new();
-    let mut buf = [0u8; 1200];
-    loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        let (n, src) = match tokio::time::timeout(remaining, socket.recv_from(&mut buf)).await {
-            Ok(Ok(value)) => value,
-            Ok(Err(error)) => return Err(format!("discovery receive: {error}")),
-            Err(_) => break,
-        };
-        let Ok(response) = DiscoveryPacket::decode(&buf[..n]) else {
-            continue;
-        };
-        if response.kind != PacketKind::Response || response.probe.probe_id != probe_id {
-            continue;
-        }
-        let Some(port) = response.probe.port else {
-            continue;
-        };
-        if port == 0 || port == u16::MAX {
-            continue;
-        }
-        let addr = SocketAddr::new(src.ip(), port);
-        if candidates.iter().any(|candidate| candidate.addr == addr) {
-            continue;
-        }
-        candidates.push(NearbyCandidate {
-            addr,
-            alias: response.probe.alias,
-            instance_hint: response.probe.instance_hint,
-        });
-    }
-    Ok(candidates)
+    let candidates = browse_once(
+        &socket,
+        target,
+        probe_id,
+        local_id(6),
+        Duration::from_secs(2),
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    Ok(candidates
+        .into_iter()
+        .map(|candidate| NearbyCandidate {
+            addr: candidate.address,
+            alias: candidate.alias,
+            instance_hint: candidate.instance_hint,
+        })
+        .collect())
 }
 
 async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr), String> {

@@ -2,6 +2,7 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use asend_core::business::{connect_business, BusinessConfig, ProviderPolicy};
+use asend_core::discovery::{DiscoveryPacket, PacketKind};
 use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey};
 use asend_core::identity::load_or_generate_in_dir;
 use asend_core::node::{send_envelope, SendContext};
@@ -953,6 +954,51 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     assert_eq!(directory["devices"][0]["name_trusted"], false);
     assert_eq!(directory["revoked_endpoints"][0], "43".repeat(32));
     assert_eq!(directory["sections"]["groups"]["state"], "unavailable");
+    let responder = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let responder_addr = responder.local_addr().unwrap();
+    let responder_thread = std::thread::spawn(move || {
+        let mut buf = [0u8; 1200];
+        let (n, src) = responder.recv_from(&mut buf).unwrap();
+        let probe = DiscoveryPacket::decode(&buf[..n]).unwrap();
+        assert_eq!(probe.kind, PacketKind::Probe);
+        let response = DiscoveryPacket::response(
+            probe.probe.probe_id,
+            [0x55; 16],
+            49210,
+            Some("nearby-laptop"),
+        );
+        responder.send_to(&response.encode().unwrap(), src).unwrap();
+    });
+    let nearby_unauth = send_body("POST", "/api/v1/nearby/scan", &with_host(""), "{}");
+    assert!(nearby_unauth.starts_with("HTTP/1.1 401"));
+    let nearby_body = format!("{{\"target\":\"{responder_addr}\"}}");
+    let nearby_no_origin = send_body(
+        "POST",
+        "/api/v1/nearby/scan",
+        &with_host(&token_header),
+        &nearby_body,
+    );
+    assert!(nearby_no_origin.starts_with("HTTP/1.1 403"));
+    assert!(nearby_no_origin.contains("INVALID_ORIGIN"));
+    let nearby = send_body(
+        "POST",
+        "/api/v1/nearby/scan",
+        &with_host(&format!(
+            "{token_header}Origin: {url}\r\nContent-Type: application/json\r\n"
+        )),
+        &nearby_body,
+    );
+    assert!(nearby.starts_with("HTTP/1.1 200 OK"), "nearby={nearby}");
+    let (_, nearby_response_body) = nearby.split_once("\r\n\r\n").unwrap();
+    let nearby_value: serde_json::Value = serde_json::from_str(nearby_response_body).unwrap();
+    assert_eq!(nearby_value["api_version"], 1);
+    assert_eq!(nearby_value["auto_trusted"], false);
+    assert_eq!(nearby_value["requires_explicit_trust"], true);
+    assert_eq!(nearby_value["items"].as_array().unwrap().len(), 1);
+    assert_eq!(nearby_value["items"][0]["address"], "127.0.0.1:49210");
+    assert_eq!(nearby_value["items"][0]["alias"], "nearby-laptop");
+    assert_eq!(nearby_value["items"][0]["instance_id"], "55".repeat(16));
+    responder_thread.join().unwrap();
     assert_eq!(
         directory["sections"]["groups"]["reason_code"],
         "NOT_IMPLEMENTED"

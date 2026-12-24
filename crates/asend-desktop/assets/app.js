@@ -86,6 +86,9 @@
   var noticesCache = [];
   var projectionsEl = document.getElementById("projections");
   var directoryEl = document.getElementById("directory");
+  var nearbyScan = document.getElementById("nearby-scan");
+  var nearbyStatus = document.getElementById("nearby-status");
+  var nearbyList = document.getElementById("nearby-list");
   var devicesEl = document.getElementById("devices");
   var flowsEl = document.getElementById("flows");
   var filesEl = document.getElementById("files");
@@ -1002,11 +1005,43 @@
   click("review-relay",()=>openOptions("relay-tools"));
   function selectDirectory(key) {
     ["devices","people","groups","bots","apps","nearby"].forEach(k=>ui("dir-"+k).setAttribute("aria-pressed",String(k===key)));
-    directoryEl.hidden = key !== "devices";
-    ui("dir-empty").hidden = !directoryEl.hidden;
+    var isNearby = key === "nearby";
+    directoryEl.hidden = isNearby || key !== "devices";
+    nearbyList.hidden = !isNearby;
+    ui("dir-empty").hidden = isNearby || !directoryEl.hidden;
     ui("directory-title").textContent = ui("dir-"+key).textContent;
     ui("dir-empty").textContent = ui("directory-title").textContent+"数据尚未接入";
+    if (isNearby) scanNearby();
   }
+  async function scanNearby() {
+    nearbyStatus.className = "";
+    nearbyStatus.textContent = "扫描中…";
+    nearbyList.replaceChildren();
+    try {
+      var response = await fetch("/api/v1/nearby/scan", {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-Asend-Token": token },
+        body: "{}",
+      });
+      var data = await response.json().catch(function () { return null; });
+      if (!response.ok) throw new Error(data && data.error ? data.error.code : "HTTP " + response.status);
+      var items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) nearbyList.append(el("div", "empty", "未发现附近设备"));
+      items.forEach(function (item) {
+        var card = el("div", "notice-card");
+        card.append(el("strong", "", item.alias || "未命名设备"));
+        card.append(el("div", "meta", "地址 " + item.address));
+        card.append(el("div", "meta", "实例 " + item.instance_id));
+        card.append(el("div", "meta", "发现不自动信任 · 需配对或显式信任"));
+        nearbyList.append(card);
+      });
+      nearbyStatus.textContent = "发现 " + items.length + " 台附近设备";
+    } catch (error) {
+      nearbyStatus.className = "error";
+      nearbyStatus.textContent = "扫描失败：" + (error && error.message ? error.message : "未知错误");
+    }
+  }
+  nearbyScan.addEventListener("click", scanNearby);
   ["devices","people","groups","bots","apps","nearby"].forEach(k=>click("dir-"+k,()=>selectDirectory(k)));
   selectDirectory("devices");
   drawThread();

@@ -590,6 +590,66 @@ pub async fn probe_once(
     }
 }
 
+pub async fn browse_once(
+    socket: &UdpSocket,
+    target: SocketAddr,
+    probe_id: [u8; 16],
+    instance_hint: [u8; 16],
+    max_wait: Duration,
+) -> Result<Vec<DiscoveryCandidate>, DiscoveryError> {
+    if probe_id.iter().all(|b| *b == 0) || instance_hint.iter().all(|b| *b == 0) {
+        return Err(DiscoveryError::BadField("zero id"));
+    }
+    let packet = DiscoveryPacket::probe(probe_id, instance_hint, None);
+    let bytes = packet.encode()?;
+    socket
+        .send_to(&bytes, target)
+        .await
+        .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+    let limit = max_wait.min(MAX_WAIT);
+    let start = tokio::time::Instant::now();
+    let mut candidates: Vec<DiscoveryCandidate> = Vec::new();
+    loop {
+        let elapsed = start.elapsed();
+        if elapsed >= limit {
+            break;
+        }
+        let remain = limit - elapsed;
+        let mut buf = [0u8; MAX_DATAGRAM];
+        let (n, src) = match tokio::time::timeout(remain, socket.recv_from(&mut buf)).await {
+            Ok(Ok(value)) => value,
+            Ok(Err(e)) => return Err(DiscoveryError::Io(e.to_string())),
+            Err(_) => break,
+        };
+        let Ok(response) = DiscoveryPacket::decode(&buf[..n]) else {
+            continue;
+        };
+        if response.kind != PacketKind::Response || response.probe.probe_id != probe_id {
+            continue;
+        }
+        let Some(port) = response.probe.port else {
+            continue;
+        };
+        if port == 0 || port == u16::MAX {
+            continue;
+        }
+        let address = SocketAddr::new(src.ip(), port);
+        if candidates.iter().any(|candidate| {
+            candidate.address == address && candidate.instance_hint == response.probe.instance_hint
+        }) {
+            continue;
+        }
+        candidates.push(DiscoveryCandidate {
+            address,
+            instance_hint: response.probe.instance_hint,
+            alias: response.probe.alias,
+            probe_id,
+            observed_at: SystemTime::now(),
+        });
+    }
+    Ok(candidates)
+}
+
 #[derive(Debug, Clone)]
 pub struct DiscoveryCache {
     ttl: Duration,
