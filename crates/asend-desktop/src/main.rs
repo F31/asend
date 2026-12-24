@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 mod contacts;
 
 use asend_core::business::{connect_business, BusinessConfig, BusinessConnection, ProviderPolicy};
-use asend_core::discovery::browse_once;
+use asend_core::discovery::{browse_once, DiscoveryResponder};
 use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey};
 use asend_core::group::{
     dispatch_fixed_group_scheduled, FixedGroup, GroupEndpointKeys, GroupMember,
@@ -4639,6 +4639,7 @@ async fn runtime_info(state: &ServerState) -> Result<serde_json::Value, ApiFailu
 struct RuntimeStartRequest {
     listen: SocketAddr,
     data_listen: Option<SocketAddr>,
+    discover_listen: Option<SocketAddr>,
     domain: [u8; 16],
     peer: [u8; 16],
 }
@@ -4650,7 +4651,7 @@ fn parse_runtime_start(body: &str) -> Result<RuntimeStartRequest, ApiFailure> {
     exact_body_keys_optional(
         object,
         &["listen", "domain", "peer"],
-        &["data_listen"],
+        &["data_listen", "discover_listen"],
         CODE,
     )?;
     let listen = req_str(object, "listen", CODE)?
@@ -4666,6 +4667,16 @@ fn parse_runtime_start(body: &str) -> Result<RuntimeStartRequest, ApiFailure> {
         ),
         None => None,
     };
+    let discover_listen = match object.get("discover_listen") {
+        Some(value) => Some(
+            value
+                .as_str()
+                .ok_or_else(|| (400, CODE, "invalid discover_listen address".to_string()))?
+                .parse::<SocketAddr>()
+                .map_err(|_| (400, CODE, "invalid discover_listen address".to_string()))?,
+        ),
+        None => None,
+    };
     let domain = req_hex::<16>(object, "domain", CODE)?;
     let peer = req_hex::<16>(object, "peer", CODE)?;
     if domain.iter().all(|byte| *byte == 0) || peer.iter().all(|byte| *byte == 0) {
@@ -4674,6 +4685,7 @@ fn parse_runtime_start(body: &str) -> Result<RuntimeStartRequest, ApiFailure> {
     Ok(RuntimeStartRequest {
         listen,
         data_listen,
+        discover_listen,
         domain,
         peer,
     })
@@ -4687,6 +4699,7 @@ async fn runtime_start(
     let RuntimeStartRequest {
         listen,
         data_listen: data_bind,
+        discover_listen,
         domain,
         peer,
     } = parse_runtime_start(body)?;
@@ -4742,6 +4755,20 @@ async fn runtime_start(
     let data_listen_addr = data_listener
         .local_addr()
         .map_err(|error| (500, "RUNTIME_LISTEN", error.to_string()))?;
+    let discovery_socket = match discover_listen {
+        Some(addr) => match tokio::net::UdpSocket::bind(addr).await {
+            Ok(socket) => Some(socket),
+            Err(error) => {
+                let _ = runtime.shutdown(SystemTime::now()).await;
+                return Err((
+                    400,
+                    "RUNTIME_LISTEN",
+                    format!("discovery listener: {error}"),
+                ));
+            }
+        },
+        None => None,
+    };
     let files_manager = FileManager::open(
         &state.data_dir.join("files.sqlite"),
         &state.data_dir.join("files"),
@@ -4770,6 +4797,32 @@ async fn runtime_start(
             last_error: None,
         };
     }
+    let discovery_task = if let Some(socket) = discovery_socket {
+        let mut hint = [0u8; 16];
+        hint.copy_from_slice(&local_endpoint[..16]);
+        let mut responder = DiscoveryResponder::new(hint, local_addr.port(), Some("asend-desktop"))
+            .map_err(|error| (500, "RUNTIME_START", error.to_string()))?;
+        let mut discovery_stop = stop_rx.clone();
+        Some(tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    changed = discovery_stop.changed() => {
+                        if changed.is_err() || *discovery_stop.borrow() {
+                            break;
+                        }
+                    }
+                    result = responder.respond_once(&socket, SystemTime::now()) => {
+                        if result.is_err() {
+                            tokio::task::yield_now().await;
+                        }
+                    }
+                }
+            }
+        }))
+    } else {
+        None
+    };
+    let _discovery_task = discovery_task;
     let task = tokio::spawn(run_runtime_host(
         runtime,
         identity,

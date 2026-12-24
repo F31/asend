@@ -2041,10 +2041,14 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     assert!(stopped_value["listen_addr"].is_null());
     let stopped_again = post("/api/v1/runtime/stop", "{}");
     assert!(stopped_again.starts_with("HTTP/1.1 200 OK"));
+    let disc_socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let disc_addr = disc_socket.local_addr().unwrap();
+    drop(disc_socket);
     let explicit_data_start = post(
         "/api/v1/runtime/start",
         &serde_json::json!({
             "listen": "127.0.0.1:0", "data_listen": "127.0.0.1:0",
+            "discover_listen": disc_addr.to_string(),
             "domain": "aa".repeat(16), "peer": "bb".repeat(16)
         })
         .to_string(),
@@ -2058,6 +2062,27 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     let explicit_data = explicit_value["data_listen_addr"].as_str().unwrap();
     assert!(explicit_data.starts_with("127.0.0.1:"));
     drop(TcpStream::connect(explicit_data).unwrap());
+    let explicit_control = explicit_value["listen_addr"].as_str().unwrap();
+    let control_port = explicit_control
+        .rsplit_once(':')
+        .unwrap()
+        .1
+        .parse::<u16>()
+        .unwrap();
+    let probe_socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    probe_socket
+        .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+        .unwrap();
+    let probe = DiscoveryPacket::probe([0x91; 16], [0x92; 16], None);
+    probe_socket
+        .send_to(&probe.encode().unwrap(), disc_addr)
+        .unwrap();
+    let mut probe_buf = [0u8; 1200];
+    let (probe_len, _) = probe_socket.recv_from(&mut probe_buf).unwrap();
+    let probe_response = DiscoveryPacket::decode(&probe_buf[..probe_len]).unwrap();
+    assert_eq!(probe_response.kind, PacketKind::Response);
+    assert_eq!(probe_response.probe.port, Some(control_port));
+    assert_eq!(probe_response.probe.alias.as_deref(), Some("asend-desktop"));
     let snapshot = get("/api/v1/snapshot");
     assert!(
         snapshot.starts_with("HTTP/1.1 200 OK"),

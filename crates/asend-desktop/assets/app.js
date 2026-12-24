@@ -1686,11 +1686,14 @@
   }
 
   runtimeField("runtime-start").addEventListener("click", async function () {
-    await runtimePost("start", {
+    var startBody = {
       listen: runtimeField("runtime-listen").value.trim(),
       domain: runtimeField("runtime-domain").value.trim(),
       peer: runtimeField("runtime-peer").value.trim(),
-    }, "启动运行时");
+    };
+    var discoverListen = runtimeField("runtime-discover").value.trim();
+    if (discoverListen) startBody.discover_listen = discoverListen;
+    await runtimePost("start", startBody, "启动运行时");
   });
   runtimeField("runtime-stop").addEventListener("click", async function () {
     await runtimePost("stop", {}, "停止运行时");

@@ -52,7 +52,7 @@ const ids = [
   "runtime-info", "runtime-message", "save-prefs", "status", "updated",
   "member-conversation", "member-domain", "member-peer", "member-permission",
   "member-scope", "member-expires", "member-base-version", "member-save",
-  "runtime-listen", "runtime-domain", "runtime-peer", "runtime-start",
+  "runtime-listen", "runtime-discover", "runtime-domain", "runtime-peer", "runtime-start",
   "runtime-stop", "runtime-trust-domain", "runtime-trust-peer",
   "runtime-trust-endpoint", "runtime-trust", "runtime-revoke-endpoint",
   "runtime-revoke", "connect-code", "connect-domain", "connect-peer",
