@@ -10,3 +10,9 @@
   - 两端摘要一致，文件经真实 TLS 控制通道 + D 数据通道传输。
 - 过程问题与修复：此前配对服务端口受到非 TLS 探测导致 `InvalidContentType`，已由 `97fbc22` 修复为忽略无效连接并在超时前重试；配对窗口 120 秒过期后改用显式指纹 `--trust` 直接 `send-file`/`receive-file`（无需完成配对会话）。
 - 限制：仅验证了单方向 CLI 文件发送；反向（笔记本→WSL）、Windows 桌面运行时真实双机、断电/弱网/撤权回归仍待做；真实物理双机证据已取得。
+
+## 反向传输：Windows 笔记本 → WSL
+
+- 笔记本 `asend-cli send-file` → WSL `asend-cli receive-file`，目标 `192.168.124.5:49210/49213`，文件 `C:\asend\return.txt` 25 字节（内容 `laptop-to-wsl-return-2026`）。
+- 结果：笔记本 `saved transfer_id=0300000000006f3c18f43705ab63a41c manifest_id=0c6f559089a9fd9d897b88505ba385b75d2da36f6f16d15853a2273441514bb1 final_digest=7f7399735e06034363307851bb0aa55dc9daac925f06260b202e4d8c49242851 route_epoch=1`；WSL 接收端相同 transfer_id/manifest_id/final_digest，输出 `/tmp/asend-data-a/files/output/return.txt`，内容逐字节一致。
+- 宿主机临时防火墙规则 `asend host dual test` 已清理；笔记本测试规则可完成后续桌面/负向测试后清理。

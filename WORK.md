@@ -547,3 +547,5 @@
 - 2026-12-24 R52：WSL→Windows桌面运行时文件通道打通与独立data_listen。发现此前裸TCP探测连接会占用数据listener backlog并导致TLS握手EOF；移除探测后默认runtime/start下WSL桌面发送→Windows桌面运行时收件成功（SAVED/saved_evidence/final_digest_present、LIST→ARMED→SAVED incoming、字节一致）；runtime/start新增可选data_listen（默认仍控制IP:0，控制API仅回环），snapshot测试覆盖默认/显式/非法/未知字段；全量测试/fmt/clippy/openspec126/Windows release重建通过；临时管理员防火墙规则与目录已清理。证据evidence/desktop-v0102-windows-reverse-data-001.md。
 
 - 2026-12-24 R53：真实第二台笔记本（192.168.124.18）文件传输。修复配对服务忽略非TLS探测（97fbc22）后，因配对120秒窗口过期改用显式指纹 --trust；WSL send-file→Windows笔记本 receive-file 成功，文件29字节，transfer_id/manifest_id/final_digest两端一致，接收 output_dir=C:\asend\data-b\files\output；证据evidence/m1-node-runtime-real-dual-file-001.md。反向与其他真实双机项仍待做。
+
+- 2026-12-24 R54：真实双机反向文件传输（Windows笔记本→WSL 192.168.124.5）。笔记本 send-file→WSL receive-file 成功，25字节文件，transfer_id/manifest_id/final_digest两端一致，输出/tmp/asend-data-a/files/output/return.txt内容一致；宿主机临时49210/49213防火墙规则已清理。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
