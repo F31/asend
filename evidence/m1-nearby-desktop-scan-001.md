@@ -11,3 +11,10 @@
   - CLI 发现/自动发送/无接收端负向测试继续通过；
   - 全量 workspace tests、fmt、clippy -D warnings、OpenSpec strict 126/126 通过；Windows CLI/Desktop release 重建。
 - 限制：当前响应器来自 CLI `receive-file --discover`（桌面运行时暂未常驻 UDP 响应器）；真实跨机 UDP 广播/防火墙、多设备桌面交互、二维码与免配对快传仍 NOT_RUN。
+
+## 扫描结果填入文件发送表单
+
+- 附近设备卡片新增“填入文件发送地址”：点击后自动把扫描到的控制地址填入 `file-send-addr`，并把控制端口+1 填入 `file-send-data-addr`；状态提示“仍需选择已信任会话”。
+- 不自动信任设备，不自动发送；用户仍需选定有已激活端点绑定的会话与本机文件路径。
+- 前端契约测试新增附近页点击、扫描结果渲染、地址/相邻端口填入、返回我的设备隐藏附近列表断言。
+- 全量测试、fmt、clippy、OpenSpec strict 126/126 通过；Windows Desktop release 重建。

@@ -141,6 +141,10 @@ const responses = {
     state: "stopped", running: false, listen_addr: null, endpoint_id: null,
     identity_present: false, bindings: { trusted: 0, revoked: 0 },
   },
+  "/api/v1/nearby/scan": {
+    api_version: 1, state: "ok", auto_trusted: false, requires_explicit_trust: true,
+    items: [{ address: "192.168.124.18:49210", alias: "laptop", instance_id: "55".repeat(16) }],
+  },
 };
 
 async function fetchMock(url, options = {}) {
@@ -162,6 +166,9 @@ async function fetchMock(url, options = {}) {
   }
   if (method === "GET" && /^\/api\/v1\/conversations\/[0-9a-f]{32}\/messages\?limit=100$/.test(url)) {
     return { ok: true, status: 200, json: async () => responses[url] || { api_version: 1, messages: [], has_more: false, next: null } };
+  }
+  if (method === "POST" && url === "/api/v1/nearby/scan") {
+    return { ok: true, status: 200, json: async () => responses["/api/v1/nearby/scan"] };
   }
   if (method === "POST" && url === "/api/v1/messages/send") {
     return { ok: true, status: 200, json: async () => responses["/api/v1/messages/send"] };
@@ -612,6 +619,22 @@ await ui("dir-people").click();
 assert.equal(ui("directory").hidden,true);
 await ui("dir-devices").click();
 assert.equal(ui("directory").hidden,false);
+await ui("dir-nearby").click();
+await settle();
+assert.equal(ui("directory").hidden,true);
+assert.equal(ui("nearby-list").hidden,false);
+assert.equal(ui("nearby-list").children.length,1);
+assert.match(ui("nearby-status").textContent,/发现 1 台附近设备/);
+const nearbyCard = ui("nearby-list").children[0];
+const fillButton = nearbyCard.children.find((child) => child.tagName === "BUTTON");
+assert.ok(fillButton, "nearby fill button missing");
+await fillButton.click();
+assert.equal(ui("file-send-addr").value,"192.168.124.18:49210");
+assert.equal(ui("file-send-data-addr").value,"192.168.124.18:49211");
+assert.match(ui("file-send-status").textContent,/已填入附近设备地址/);
+await ui("dir-devices").click();
+assert.equal(ui("directory").hidden,false);
+assert.equal(ui("nearby-list").hidden,true);
 await ui("devices-quick-connect").click();
 assert.equal(ui("device-connect").hidden,false);
 assert.equal(ui("device-runtime").hidden,true);

@@ -1033,6 +1033,20 @@
         card.append(el("div", "meta", "地址 " + item.address));
         card.append(el("div", "meta", "实例 " + item.instance_id));
         card.append(el("div", "meta", "发现不自动信任 · 需配对或显式信任"));
+        var fill = el("button", "", "填入文件发送地址");
+        fill.type = "button";
+        fill.addEventListener("click", function () {
+          ui("file-send-addr").value = item.address;
+          var split = item.address.lastIndexOf(":");
+          if (split > 0) {
+            var nextPort = Number(item.address.slice(split + 1)) + 1;
+            if (Number.isFinite(nextPort) && nextPort > 0 && nextPort <= 65535) {
+              ui("file-send-data-addr").value = item.address.slice(0, split + 1) + nextPort;
+            }
+          }
+          ui("file-send-status").textContent = "已填入附近设备地址；仍需选择已信任会话";
+        });
+        card.append(fill);
         nearbyList.append(card);
       });
       nearbyStatus.textContent = "发现 " + items.length + " 台附近设备";
