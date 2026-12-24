@@ -573,3 +573,5 @@
 - 2026-12-24 R65：Windows桌面运行时发现文件端到端（本机）。Windows asend-desktop-new启动runtime listen 127.0.0.1:49310+discover 127.0.0.1:49314，自动数据49311；Windows CLI discover找到asend-desktop；send-file --discover自动发送，runtime incoming SAVED/证据/事件LIST→ARMED→SAVED/输出内容一致；首次49210端口占用换49310通过；临时进程目录已清理。证据evidence/m1-runtime-discovery-file-e2e-001.md。
 
 - 2026-12-24 R66：修复真实笔记本旧messages.db迁移缺陷。旧schema缺conversation_id导致CREATE INDEX idx_deliveries_conversation失败；MessageStore::open改为先建表、PRAGMA检查并ALTER补列(messages/deliveries)，用message_id回填再建索引；新增旧schema回归测试通过，全量测试/clippy/openspec126/Windows CLI+Desktop重建通过。限制：旧消息以message_id回填会话标识。证据evidence/m1-legacy-db-migration-001.md。
+
+- 2026-12-24 R67：存储边界重构第一阶段。storage.rs拆为storage/types.rs(纯领域类型无SQLite)、storage/sqlite.rs(SQLite/迁移/事务)、storage/mod.rs(稳定重导出)；新增architecture测试断言types.rs无rusqlite/Connection/PRAGMA/CREATE TABLE；全量测试/fmt/clippy/openspec126通过。未完成：独立asend-store-sqlite crate、存储端口trait、files.rs持久化拆分；core仍依赖rusqlite。证据evidence/m1-storage-boundary-001.md。
