@@ -183,9 +183,16 @@ fn outgoing_saved_record_marks_saved_evidence_and_conversation() {
     let summaries = FileManager::sanitized_transfers(&db).unwrap();
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].state.as_str(), "SAVED");
+    assert_eq!(summaries[0].direction, "outgoing");
     assert!(summaries[0].saved_evidence);
     assert!(summaries[0].final_digest_present);
     assert_eq!(summaries[0].conversation_id, Some(conversation_id));
     assert_eq!(summaries[0].total_bytes, 8);
+    let events = FileManager::list_file_events(&db, 10).unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].state, "SAVED");
+    assert_eq!(events[0].direction, "outgoing");
+    assert_eq!(events[0].conversation_id, Some(conversation_id));
+    assert_eq!(events[1].state, "LIST");
     std::fs::remove_dir_all(&dir).unwrap();
 }

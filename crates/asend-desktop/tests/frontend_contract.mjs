@@ -45,7 +45,7 @@ const ids = [
   "assistant-status", "counts", "deliveries", "devices", "directory", "files",
   "files-message", "inbox", "inbox-all", "inbox-drafts", "inbox-status",
   "inbox-unread", "member-status", "members", "notice-body", "notice-id", "notice-conversation",
-  "file-send-path", "file-send-addr", "file-send-data-addr", "file-send-button", "file-send-status",
+  "file-send-path", "file-send-addr", "file-send-data-addr", "file-send-button", "file-send-status", "files-events",
   "notice-status", "notice-use-conversation", "notices", "pref-badge", "pref-dnd", "pref-notifications",
   "pref-preview", "pref-sound", "pref-suppress", "pref-taskbar", "pref-volume",
   "pref-volume-value", "prefs-status", "projections", "publish-notice", "refresh",
@@ -558,12 +558,16 @@ const contactCall = calls.find(call => call.method === "PUT" && call.url === "/a
 assert.ok(contactCall, "contact alias save not issued");
 assert.equal(JSON.parse(contactCall.body).display_name, "张三");
 assert.equal(ui("thread-name").textContent, "张三", "contact alias should update conversation title");
-responses["/api/v1/files"].items = [{transfer_id:"aa".repeat(16),state:"LIST",epoch:0,file_count:1,total_bytes:12,final_digest_present:false,saved_evidence:false,checkpoint_present:false,conversation_id:null}];
+responses["/api/v1/files"].items = [{transfer_id:"aa".repeat(16),direction:"incoming",state:"LIST",epoch:0,file_count:1,total_bytes:12,final_digest_present:false,saved_evidence:false,checkpoint_present:false,conversation_id:null}];
+responses["/api/v1/files/events"] = {api_version:1, source:"files.sqlite", events:[{event_id:1,transfer_id:"aa".repeat(16),conversation_id:null,direction:"incoming",state:"LIST",at_ms:1700000000000}]};
 await ui("refresh").click();
 await settle();
 await ui("nav-files").click();
 const bindFileButton = ui("files").children.find(card => card.children.some(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话"));
 assert.ok(bindFileButton, "unbound file task should offer bind current conversation");
+assert.ok(ui("files").children[0].children.some(child => child.textContent && child.textContent.includes("接收")), "file direction label should render");
+await settle();
+assert.ok(ui("files-events").children.some(child => child.textContent && child.textContent.includes("LIST") && child.textContent.includes("接收")), "file event projection should render");
 await bindFileButton.children.find(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话").click();
 await settle();
 const fileBindCall = calls.find(call => call.method === "POST" && call.url === "/api/v1/files/conversation");

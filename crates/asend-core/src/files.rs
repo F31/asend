@@ -378,6 +378,7 @@ pub struct TransferSummary {
     pub origin: Subject,
     pub endpoint_id: [u8; 32],
     pub transfer_id: [u8; 16],
+    pub direction: String,
     pub state: TransferState,
     pub epoch: u64,
     pub file_count: usize,
@@ -386,6 +387,16 @@ pub struct TransferSummary {
     pub saved_evidence: bool,
     pub checkpoint_present: bool,
     pub conversation_id: Option<[u8; 16]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEvent {
+    pub event_id: i64,
+    pub transfer_id: [u8; 16],
+    pub conversation_id: Option<[u8; 16]>,
+    pub direction: String,
+    pub state: String,
+    pub at_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -537,10 +548,19 @@ impl FileManager {
                  commit_started_ms INTEGER NOT NULL DEFAULT 0,
                  control_id BLOB NOT NULL DEFAULT X'0000000000000000000000000000000000000000000000000000000000000000',
                  conversation_id BLOB,
+                 direction TEXT NOT NULL DEFAULT 'incoming',
                  PRIMARY KEY (
                      local_domain, local_peer, origin_domain, origin_peer,
                      endpoint_id, transfer_id
                  )
+             );
+             CREATE TABLE IF NOT EXISTS file_events (
+                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 transfer_id BLOB NOT NULL,
+                 conversation_id BLOB,
+                 direction TEXT NOT NULL,
+                 state TEXT NOT NULL,
+                 at_ms INTEGER NOT NULL
              );
              CREATE TABLE IF NOT EXISTS transfer_conversation_links (
                  transfer_id BLOB PRIMARY KEY,
@@ -585,6 +605,22 @@ impl FileManager {
             conn.execute("ALTER TABLE transfers ADD COLUMN conversation_id BLOB", [])
                 .map_err(|error| FileError::Storage(error.to_string()))?;
         }
+        let has_direction_column = conn
+            .prepare("PRAGMA table_info(transfers)")
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .iter()
+            .any(|name| name == "direction");
+        if !has_direction_column {
+            conn.execute(
+                "ALTER TABLE transfers ADD COLUMN direction TEXT NOT NULL DEFAULT 'incoming'",
+                [],
+            )
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
             root: root_dir.to_path_buf(),
@@ -616,16 +652,30 @@ impl FileManager {
             .map_err(|error| FileError::Storage(error.to_string()))?
             .iter()
             .any(|name| name == "conversation_id");
+        let has_direction_column = conn
+            .prepare("PRAGMA table_info(transfers)")
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| FileError::Storage(error.to_string()))?
+            .iter()
+            .any(|name| name == "direction");
         let conversation_column = if has_conversation_column {
             "conversation_id"
         } else {
             "NULL"
         };
+        let direction_column = if has_direction_column {
+            "direction"
+        } else {
+            "'unknown'"
+        };
         let mut stmt = conn
             .prepare(&format!(
                 "SELECT local_domain, local_peer, origin_domain, origin_peer,
                         endpoint_id, transfer_id, manifest_json, state, epoch,
-                        final_digest, resume_id, {conversation_column}
+                        final_digest, resume_id, {conversation_column}, {direction_column}
                  FROM transfers
                  ORDER BY local_domain, local_peer, origin_domain, origin_peer, transfer_id"
             ))
@@ -645,6 +695,7 @@ impl FileManager {
                     row.get::<_, Option<Vec<u8>>>(9)?,
                     row.get::<_, Option<Vec<u8>>>(10)?,
                     row.get::<_, Option<Vec<u8>>>(11)?,
+                    row.get::<_, String>(12)?,
                 ))
             })
             .map_err(|error| FileError::Storage(error.to_string()))?;
@@ -663,6 +714,7 @@ impl FileManager {
                 final_digest,
                 resume_id,
                 conversation_id,
+                direction,
             ) = row.map_err(|error| FileError::Storage(error.to_string()))?;
             let manifest: FileManifest = serde_json::from_str(&manifest_json)
                 .map_err(|error| FileError::Storage(format!("corrupt manifest: {error}")))?;
@@ -692,6 +744,7 @@ impl FileManager {
                 transfer_id: transfer_id
                     .try_into()
                     .map_err(|_| FileError::Storage("bad transfer id".into()))?,
+                direction,
                 state,
                 epoch: epoch
                     .try_into()
@@ -711,6 +764,92 @@ impl FileManager {
             });
         }
         Ok(summaries)
+    }
+
+    pub fn list_file_events(db_path: &Path, limit: usize) -> Result<Vec<FileEvent>, FileError> {
+        if !db_path.exists() {
+            return Ok(Vec::new());
+        }
+        let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let exists = conn
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='file_events'",
+                [],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !exists {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(limit.clamp(1, 200)).unwrap_or(100);
+        let mut stmt = conn
+            .prepare(
+                "SELECT event_id, transfer_id, conversation_id, direction, state, at_ms
+                 FROM file_events ORDER BY event_id DESC LIMIT ?1",
+            )
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let rows = stmt
+            .query_map([limit], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Vec<u8>>(1)?,
+                    row.get::<_, Option<Vec<u8>>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|error| FileError::Storage(error.to_string()))?;
+        let mut events = Vec::new();
+        for row in rows {
+            let (event_id, transfer_id, conversation_id, direction, state, at_ms) =
+                row.map_err(|error| FileError::Storage(error.to_string()))?;
+            events.push(FileEvent {
+                event_id,
+                transfer_id: transfer_id
+                    .try_into()
+                    .map_err(|_| FileError::Storage("bad event transfer id".into()))?,
+                conversation_id: conversation_id
+                    .map(|bytes| {
+                        bytes
+                            .try_into()
+                            .map_err(|_| FileError::Storage("bad event conversation id".into()))
+                    })
+                    .transpose()?,
+                direction,
+                state,
+                at_ms: at_ms.max(0) as u64,
+            });
+        }
+        Ok(events)
+    }
+
+    fn record_event(
+        conn: &Connection,
+        key: &TransferKey,
+        state: TransferState,
+        at_ms: u64,
+    ) -> Result<(), FileError> {
+        conn.execute(
+            "INSERT INTO file_events (transfer_id, conversation_id, direction, state, at_ms)
+             SELECT transfer_id, conversation_id, direction, ?1, ?2
+             FROM transfers
+             WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6
+               AND endpoint_id=?7 AND transfer_id=?8",
+            params![
+                state.as_str(),
+                at_ms.min(i64::MAX as u64) as i64,
+                key.local.domain_id.as_slice(),
+                key.local.peer_id.as_slice(),
+                key.origin.domain_id.as_slice(),
+                key.origin.peer_id.as_slice(),
+                key.endpoint_id.as_slice(),
+                key.transfer_id.as_slice(),
+            ],
+        )?;
+        Ok(())
     }
 
     fn staging_root(&self, transfer_id: &[u8; 16]) -> PathBuf {
@@ -821,7 +960,7 @@ impl FileManager {
         &self,
         key: &TransferKey,
         manifest: &FileManifest,
-        _now_ms: u64,
+        now_ms: u64,
     ) -> Result<(), FileError> {
         if key.transfer_id != manifest.transfer_id {
             return Err(FileError::InvalidManifest("transfer_id mismatch"));
@@ -872,6 +1011,7 @@ impl FileManager {
                 )?;
             }
         }
+        Self::record_event(&tx, key, TransferState::List, now_ms)?;
         tx.execute(
             "DELETE FROM transfer_files
              WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
@@ -1011,7 +1151,7 @@ impl FileManager {
         let changed = tx.execute(
             "UPDATE transfers
              SET state=?1, epoch=1, computed_final_digest=?2, final_digest=?2,
-                 commit_phase='SAVED', resume_id=NULL, ticket=NULL,
+                 commit_phase='SAVED', direction='outgoing', resume_id=NULL, ticket=NULL,
                  ticket_expires_ms=0, ticket_consumed=0, ticket_failures=0
              WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6
                AND endpoint_id=?7 AND transfer_id=?8",
@@ -1029,6 +1169,7 @@ impl FileManager {
         if changed == 0 {
             return Err(FileError::Storage("transfer not found".into()));
         }
+        Self::record_event(&tx, key, TransferState::Saved, now_ms)?;
         tx.execute(
             "UPDATE transfer_files SET confirmed_end=size
              WHERE local_domain=?1 AND local_peer=?2 AND origin_domain=?3 AND origin_peer=?4
@@ -1111,6 +1252,7 @@ impl FileManager {
             return Err(FileError::InvalidState);
         }
         Self::update_state(&conn, key, TransferState::Armed, None)?;
+        Self::record_event(&conn, key, TransferState::Armed, now_ms)?;
         Self::issue_ticket(&conn, key, 1, now_ms)?;
         conn.execute(
             "UPDATE transfers SET control_id=?1 WHERE local_domain=?2 AND local_peer=?3 AND origin_domain=?4 AND origin_peer=?5 AND endpoint_id=?6 AND transfer_id=?7",
@@ -1693,6 +1835,7 @@ impl FileManager {
                         key.transfer_id.as_slice()
                     ],
                 )?;
+                Self::record_event(&conn, key, TransferState::Saved, now_ms)?;
                 Ok(echo)
             }
             _ => Err(FileError::InvalidState),
@@ -1816,6 +1959,7 @@ impl FileManager {
                 | TransferState::Ready
         ) {
             Self::update_state(&conn, key, TransferState::Paused, None)?;
+            Self::record_event(&conn, key, TransferState::Paused, wall_now_ms())?;
         }
         drop(conn);
         self.status(key)
@@ -1833,6 +1977,7 @@ impl FileManager {
             | TransferState::Paused
             | TransferState::Ready => {
                 Self::update_state(&conn, key, TransferState::Cancelled, None)?;
+                Self::record_event(&conn, key, TransferState::Cancelled, wall_now_ms())?;
             }
             TransferState::Cancelled => {}
             _ => return Err(FileError::InvalidState),
@@ -1848,6 +1993,7 @@ impl FileManager {
             return Err(FileError::InvalidState);
         }
         Self::update_state(&conn, key, TransferState::Rejected, None)?;
+        Self::record_event(&conn, key, TransferState::Rejected, wall_now_ms())?;
         drop(conn);
         self.status(key)
     }

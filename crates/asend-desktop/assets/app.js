@@ -89,6 +89,7 @@
   var devicesEl = document.getElementById("devices");
   var flowsEl = document.getElementById("flows");
   var filesEl = document.getElementById("files");
+  var filesEventsEl = document.getElementById("files-events");
   var filesMessage = document.getElementById("files-message");
   var inboxEl = document.getElementById("inbox");
   var assistantEl = document.getElementById("assistant");
@@ -1922,6 +1923,27 @@
     }
   }
   click("file-send-button", sendFile);
+  async function loadFileEvents() {
+    if (!filesEventsEl) return;
+    filesEventsEl.replaceChildren();
+    try {
+      var response = await fetch("/api/v1/files/events", { cache: "no-store", headers: { "X-Asend-Token": token } });
+      if (!response.ok) return;
+      var data = await response.json();
+      var events = Array.isArray(data.events) ? data.events : [];
+      if (!events.length) {
+        filesEventsEl.append(el("div", "empty", "暂无文件事件"));
+        return;
+      }
+      events.forEach(function (event) {
+        var directionLabel = event.direction === "outgoing" ? "发出" : event.direction === "incoming" ? "接收" : "方向未知";
+        filesEventsEl.append(el("div", "meta", new Date(event.at_ms).toLocaleString() + " · " + directionLabel + " · " + event.state + " · " + event.transfer_id.slice(0, 10)));
+      });
+    } catch (error) {
+      filesEventsEl.append(el("div", "meta", "文件事件读取失败"));
+    }
+  }
+
   async function fileAction(action, transferId, label) {
     filesMessage.className = "";
     filesMessage.textContent = label + "中…";
@@ -1984,7 +2006,8 @@
         top.append(el("strong", "", "传输 " + item.transfer_id.slice(0, 12)));
         top.append(el("span", "state", item.state));
         card.append(top);
-        card.append(el("div", "meta", "文件 " + item.file_count + " 个 · " + item.total_bytes + " 字节 · " + (item.conversation_id ? "会话 " + item.conversation_id.slice(0, 10) : "未绑定会话")));
+        var directionLabel = item.direction === "outgoing" ? "发出" : item.direction === "incoming" ? "接收" : "方向未知";
+        card.append(el("div", "meta", directionLabel + " · 文件 " + item.file_count + " 个 · " + item.total_bytes + " 字节 · " + (item.conversation_id ? "会话 " + item.conversation_id.slice(0, 10) : "未绑定会话")));
         card.append(el("div", "meta", "检查点 " + (item.checkpoint_present ? "有" : "无") + " · 最终摘要 " + (item.final_digest_present ? "有" : "无") + " · 保存证据 " + (item.saved_evidence ? "有" : "无")));
         if (["ARMED", "WRITING", "CHECK", "RECOVER", "READY"].indexOf(item.state) >= 0) {
           var pauseButton = el("button", "", "暂停");
@@ -2012,6 +2035,7 @@
         }
         filesEl.append(card);
       });
+      await loadFileEvents();
     } catch (error) {
       filesEl.append(el("div", "meta", "文件任务读取失败：" + (error && error.message ? error.message : "未知错误")));
     }

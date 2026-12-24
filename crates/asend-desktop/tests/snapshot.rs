@@ -2829,10 +2829,31 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
             .any(|item| {
                 item["transfer_id"] == api_send_value["transfer_id"]
                     && item["state"] == "SAVED"
+                    && item["direction"] == "outgoing"
                     && item["conversation_id"] == conversation_id
                     && item["saved_evidence"] == true
             }),
         "sender_files={sender_files_value}"
+    );
+    let sender_events = request(&host_a, &token_a, "GET", "/api/v1/files/events", "");
+    assert!(
+        sender_events.starts_with("HTTP/1.1 200 OK"),
+        "sender_events={sender_events}"
+    );
+    let (_, sender_events_body) = sender_events.split_once("\r\n\r\n").unwrap();
+    let sender_events_value: serde_json::Value = serde_json::from_str(sender_events_body).unwrap();
+    assert!(
+        sender_events_value["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| {
+                event["transfer_id"] == api_send_value["transfer_id"]
+                    && event["direction"] == "outgoing"
+                    && event["state"] == "SAVED"
+                    && event["conversation_id"] == conversation_id
+            }),
+        "sender_events={sender_events_value}"
     );
     let api_send_replay = request(
         &host_a,

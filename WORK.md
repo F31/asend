@@ -517,3 +517,7 @@
 - 2026-12-24 R37：桌面文件发送接口与发送表单（D4.3b2b1c）。新增POST /api/v1/files/send（严格字段/写权限/Active信任/直接会话/本机普通文件校验，核心connect_business+send_file_transfer），desktop-files.json扩展send操作幂等/冲突/摘要；前端文件中心新增本机路径+对端控制/数据地址表单并推导当前会话目标；回环双运行时测试覆盖发送落盘/重放/冲突，前端契约覆盖；189测试/fmt/clippy/Chrome四视口/openspec126/Windows release重建通过。限制：主机路径非浏览器上传、发送方不登记outgoing文件任务、真实Windows桌面发送/物理双机未测；全量并发偶发环回TLS EOF已保留诊断。证据evidence/desktop-v0102-file-send-001.md。
 
 - 2026-12-24 R38：发送方 outgoing 文件任务与运行时握手竞态修复（D4.3b2b1d）。core新增FileManager::record_outgoing_saved（SAVED/摘要/confirmed_end/conversation_id），文件发送API成功后登记发送方files.sqlite并在/api/v1/files显示outgoing SAVED；修复run_runtime_host中accept_one与join_next同select导致旧连接回收取消新TLS握手的真实竞态（改try_join_next非阻塞回收）；核心/桌面回环测试覆盖；190测试/fmt/clippy/openspec126通过；Windows release重建。未做真实Windows发送/物理双机/专用文件事件流。证据更新。
+
+- 2026-12-24 R39：文件事件投影与方向展示（D4.3b2b1e）与检查点提交18d9e52。核心transfers增direction迁移/outgoing，file_events事件表及list_file_events，create/accept/outgoing-saved/commit-saved/pause/cancel/reject记录事件；/api/v1/files增direction，新增/api/v1/files/events；文件中心显示发出/接收与事件列表；核心/桌面/前端契约覆盖；190测试/fmt/clippy/Chrome四视口/openspec126通过。限制：事件未覆盖全部恢复分支、旧outgoing显示incoming、真实双机/事件清理未验。证据evidence/desktop-v0102-file-events-001.md。
+
+- 2026-12-24 R40：Windows桌面运行时文件接收与事件复验（D4.3b2b1f）。Windows实机桌面运行时接收本机CLI文件成功：输出逐字节一致，/api/v1/files显示incoming SAVED/saved_evidence，/api/v1/files/events显示LIST→ARMED→SAVED；WSL→Windows跨OS控制/Offer与LIST/ARMED成功但D数据通道TLS经loopback forwarding超时/EOF，Windows本机发送与Windows→WSL/WSL↔WSL均成功，记为路径/环境未决风险；实体双机仍NOT_RUN。清理临时身份/进程/目录。证据evidence/desktop-v0102-windows-file-runtime-001.md。

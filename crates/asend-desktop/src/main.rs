@@ -6495,6 +6495,7 @@ fn files_json(data_dir: &Path) -> Result<serde_json::Value, ApiFailure> {
                 "origin_domain": hex(&transfer.origin.domain_id),
                 "origin_peer": hex(&transfer.origin.peer_id),
                 "endpoint_id": hex(&transfer.endpoint_id),
+                "direction": transfer.direction,
                 "state": transfer.state.as_str(),
                 "epoch": transfer.epoch,
                 "file_count": transfer.file_count,
@@ -6515,6 +6516,30 @@ fn files_json(data_dir: &Path) -> Result<serde_json::Value, ApiFailure> {
             "pause": false,
             "resume": false,
         },
+    }))
+}
+
+fn file_events_json(data_dir: &Path) -> Result<serde_json::Value, ApiFailure> {
+    let db = data_dir.join("files.sqlite");
+    let events = FileManager::list_file_events(&db, 100)
+        .map_err(|error| (500, "CORRUPT_FILES", error.to_string()))?;
+    let items: Vec<serde_json::Value> = events
+        .into_iter()
+        .map(|event| {
+            serde_json::json!({
+                "event_id": event.event_id,
+                "transfer_id": hex(&event.transfer_id),
+                "conversation_id": event.conversation_id.map(|id| hex(&id)),
+                "direction": event.direction,
+                "state": event.state,
+                "at_ms": event.at_ms,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "api_version": 1,
+        "source": "files.sqlite",
+        "events": items,
     }))
 }
 
@@ -6865,6 +6890,10 @@ async fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) {
                     }
                 }
             }
+            "/api/v1/files/events" => match file_events_json(&state.data_dir) {
+                Ok(value) => projection_json(&value),
+                Err(failure) => api_error(&failure),
+            },
             "/api/v1/files" => {
                 if !token_matches(&state.token, token) {
                     api_error(&(
