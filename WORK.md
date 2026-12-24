@@ -541,3 +541,5 @@
 - 2026-12-24 R49：Console只读诊断真实Windows实机验证。重建Windows CLI，attrib +R只读messages.db，Windows console退出0、输出脱敏counts、执行前后SHA-256相同；清理临时目录。仍无远端遥测/账号权限撤权模型与桌面/移动宿主证据。证据evidence/m1-console-windows-readonly-001.md。
 
 - 2026-12-24 R50：平台证据矩阵与门禁拆分。m1-desktop-prototype 2.4a汇总Windows CLI/Desktop、跨OS文件、101消息Chrome真实后端/CDP交互/AX/高DPI模拟、四视口与安全边界证据；2.4b Tauri/系统WebView/屏幕阅读器/OS高DPI/多平台保持NOT_RUN；m1-console-telemetry 2.4a本地只读Windows主机证据，2.4b宿主/策略/账号/远端遥测NOT_RUN。证据evidence/m1-desktop-prototype-platform-evidence-001.md。
+
+- 2026-12-24 R51：m1-node-runtime 2.2b2b 拆分为已完成2.2b2b1（CLI/桌面文件业务命令、运行时接收、事件/摘要/会话预关联、联系人与草稿、安全边界、WSL↔WSL与Windows→WSL通过）与未完成2.2b2b2（WSL→Windows运行时D通道受管理员端口/localhost forwarding阻塞，NOT_RUN）；无代码变更。

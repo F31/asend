@@ -8,7 +8,8 @@
 - [x] 2.2b1 配对码最小流程与业务接入（CLI pair 交换 PairCode 持久化 pending；node 无 --trust 加载 pending 接受并 AGREE 后激活；send 成功；图形/取消/多连接窗口未做）
 - [x] 2.2b2a 无头/桌面共用核心会话处理（handle_message 处理 Ping/Pong/Envelope/拒绝/回执；CLI 切为调用核心）
 - [x] 2.2b2b-cli-file CLI 文件业务命令：新增 send-file/receive-file 子命令，复用核心 TLS 业务连接、FileManifest/FileManager 与 send_file_transfer/receive_file_transfer（C 协调 + D 数据通道），单文件清单、显式信任端点、接收端 output 保存与最终摘要证据；双进程回环真实 TLS/data 传输测试通过；Windows 实机发送↔WSL 接收真实 OS 文件传输通过（localhost forwarding，20,000字节一致），Windows 桌面新壳静态加载通过；第二台物理机/Windows 接收端/断点续传回归未测
-- [ ] 2.2b2b 阶段剩余主体：文件业务命令、桌面 UI/共用接口剩余（会话处理与发送已抽核心）、真实双机互传（未完成；CLI 文件命令已落地，桌面运行时/共用接口与真实双机未完成）
+- [x] 2.2b2b1 文件业务命令与桌面运行时/共用接口：CLI send-file/receive-file、桌面 `POST /api/v1/files/send`、桌面运行时接收 Offer/D 通道、文件事件/摘要/会话预关联、联系人/草稿/会话模型与安全边界均已落地；WSL↔WSL 双进程与 Windows 发送→WSL 接收通过
+- [ ] 2.2b2b2 真实双机文件互传剩余：WSL→Windows 桌面运行时 D 数据通道经 localhost forwarding TLS 握手超时/EOF；需管理员入站端口或第二台物理设备；状态保持 NOT_RUN（C 控制通道/LIST/ARMED 已到达，不归因产品失败）
 - [x] 2.3 负向、恢复与权限/撤权边界测试（已补充非法flags/半身份/损坏bindings与store/端口占用/启动撤销/Envelope拒绝/连接关闭与停机排空边界测试；真实平台与双机仍NOT_RUN）
 - [x] 2.4a 本机自动化回归证据（162测试、fmt/check/clippy、OpenSpec strict 114/114；见 evidence/m1-node-runtime-local-regression-001.md）
 - [x] 2.4b1 真实双机基础链路（WSL Linux x64 10.0.0.184 ↔ Windows 11 x64 10.0.0.142，LAN TCP 49210/49211）：交叉编译 Windows exe、双向配对码核验并持久化 Pending 绑定、笔记本 node 监听、本机 CLI send 等级3投递 → result=2 Delivered、对端 envelope duplicate=false count=1 receipt=true；证据见 evidence/m1-node-runtime-real-dual-machine-001.md
