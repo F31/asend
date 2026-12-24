@@ -9,7 +9,7 @@
 - [x] 2.2b1 配对码最小流程与业务接入（CLI pair 交换 PairCode 持久化 pending；node 无 --trust 加载 pending 接受并 AGREE 后激活；send 成功；图形/取消/多连接窗口未做）
 - [x] 2.2b2a 无头/桌面共用核心会话处理（handle_message 处理 Ping/Pong/Envelope/拒绝/回执；CLI 切为调用核心）
 - [x] 2.2b2b-cli-file CLI 文件业务命令：新增 send-file/receive-file 子命令，复用核心 TLS 业务连接、FileManifest/FileManager 与 send_file_transfer/receive_file_transfer（C 协调 + D 数据通道），单文件清单、显式信任端点、接收端 output 保存与最终摘要证据；双进程回环真实 TLS/data 传输测试通过；Windows 实机发送↔WSL 接收真实 OS 文件传输通过（localhost forwarding，20,000字节一致），Windows 桌面新壳静态加载通过；第二台物理机/Windows 接收端/断点续传回归未测
-- [x] 2.2b2b1a CLI 记住已信任设备：成功显式指纹传输后持久化 Active 绑定，后续 `--trust DOMAIN:PEER` 复用，缺省/多端点/未绑定失败；见 evidence/m1-remembered-trust-cli-001.md
+- [x] 2.2b2b1a CLI 记住已信任设备：成功显式指纹传输后持久化 Active 绑定，后续 `--trust DOMAIN:PEER` 或省略 `--trust`（唯一绑定时）复用，缺省/多端点/未绑定失败；见 evidence/m1-remembered-trust-cli-001.md
 - [x] 2.2b2b1 文件业务命令与桌面运行时/共用接口：CLI send-file/receive-file、桌面 `POST /api/v1/files/send`、桌面运行时接收 Offer/D 通道、文件事件/摘要/会话预关联、联系人/草稿/会话模型与安全边界均已落地；WSL↔WSL 双进程与 Windows 发送→WSL 接收通过
 - [x] 2.2b2b2 WSL→Windows 桌面运行时文件通道已打通：默认/显式 data_listen 下控制 TLS+D 数据 TLS 均成功，Windows incoming SAVED/事件 LIST→ARMED→SAVED/字节一致；此前裸 TCP 探测占用 listener backlog 的干扰已排除；同宿主镜像 loopback 验证见 evidence/desktop-v0102-windows-reverse-data-001.md（第二台物理设备仍 2.4b NOT_RUN）
 - [x] 2.3 负向、恢复与权限/撤权边界测试（已补充非法flags/半身份/损坏bindings与store/端口占用/启动撤销/Envelope拒绝/连接关闭与停机排空边界测试；真实平台与双机仍NOT_RUN）

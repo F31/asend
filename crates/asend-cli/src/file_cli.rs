@@ -23,7 +23,7 @@ struct SendFileArgs {
     data_addr: SocketAddr,
     domain: [u8; 16],
     peer: [u8; 16],
-    trust: FileTrust,
+    trust: Option<FileTrust>,
     file: PathBuf,
     transfer_id: Option<[u8; 16]>,
 }
@@ -34,7 +34,7 @@ struct ReceiveFileArgs {
     data_listen: SocketAddr,
     domain: [u8; 16],
     peer: [u8; 16],
-    trust: FileTrust,
+    trust: Option<FileTrust>,
 }
 
 #[derive(Debug, Clone)]
@@ -68,12 +68,12 @@ fn load_file_bindings(data_dir: &Path) -> Result<BindingStore, String> {
 
 fn resolve_file_trust(
     data_dir: &Path,
-    trust: &FileTrust,
+    trust: Option<&FileTrust>,
     now: SystemTime,
 ) -> Result<TrustedPeer, String> {
     match trust {
-        FileTrust::Explicit(peer) => Ok(peer.clone()),
-        FileTrust::Saved { domain, peer } => {
+        Some(FileTrust::Explicit(peer)) => Ok(peer.clone()),
+        Some(FileTrust::Saved { domain, peer }) => {
             let bindings = load_file_bindings(data_dir)?;
             let matches: Vec<_> = bindings
                 .entries(now)
@@ -94,6 +94,28 @@ fn resolve_file_trust(
                 }),
                 _ => Err(
                     "multiple saved endpoints for peer; pass explicit --trust DOMAIN:PEER:ENDPOINT"
+                        .to_string(),
+                ),
+            }
+        }
+        None => {
+            let bindings = load_file_bindings(data_dir)?;
+            let matches: Vec<_> = bindings
+                .entries(now)
+                .into_iter()
+                .filter(|entry| !entry.expired)
+                .collect();
+            match matches.as_slice() {
+                [] => {
+                    Err("no saved trusted binding; pass --trust DOMAIN:PEER:ENDPOINT".to_string())
+                }
+                [entry] => Ok(TrustedPeer {
+                    domain: entry.domain_id,
+                    peer: entry.peer_id,
+                    endpoint: entry.endpoint_id,
+                }),
+                _ => Err(
+                    "multiple saved trusted bindings; pass --trust DOMAIN:PEER[:ENDPOINT]"
                         .to_string(),
                 ),
             }
@@ -130,7 +152,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli send-file --data-dir DIR --addr ADDR --data-addr ADDR --domain HEX --peer HEX --trust DOMAIN:PEER[:ENDPOINT] --file PATH [--transfer-id HEX]");
+                eprintln!("usage: asend-cli send-file --data-dir DIR --addr ADDR --data-addr ADDR --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]] --file PATH [--transfer-id HEX]");
                 2
             }
         },
@@ -147,7 +169,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR --domain HEX --peer HEX --trust DOMAIN:PEER[:ENDPOINT]");
+                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]]");
                 2
             }
         },
@@ -223,7 +245,7 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
         data_addr: data_addr.ok_or_else(|| "missing --data-addr".to_string())?,
         domain: domain.ok_or_else(|| "missing --domain".to_string())?,
         peer: peer.ok_or_else(|| "missing --peer".to_string())?,
-        trust: trust.ok_or_else(|| "missing --trust".to_string())?,
+        trust,
         file: file.ok_or_else(|| "missing --file".to_string())?,
         transfer_id,
     })
@@ -261,7 +283,7 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
         data_listen: data_listen.ok_or_else(|| "missing --data-listen".to_string())?,
         domain: domain.ok_or_else(|| "missing --domain".to_string())?,
         peer: peer.ok_or_else(|| "missing --peer".to_string())?,
-        trust: trust.ok_or_else(|| "missing --trust".to_string())?,
+        trust,
     })
 }
 
@@ -316,7 +338,7 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     let started = now();
     let transfer_id = args.transfer_id.unwrap_or_else(|| local_id(3));
     let (manifest, source_dir) = manifest_for_file(&args.file, transfer_id)?;
-    let trust = resolve_file_trust(&args.data_dir, &args.trust, started)?;
+    let trust = resolve_file_trust(&args.data_dir, args.trust.as_ref(), started)?;
     let mut bindings = load_file_bindings(&args.data_dir)?;
     register_peer(&mut bindings, &trust, started)?;
     let config = business_config(args.domain, args.peer)?;
@@ -361,7 +383,7 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     let identity = load_or_generate_in_dir(&args.data_dir).map_err(|error| error.to_string())?;
     let started = now();
     let local = Subject::new(args.domain, args.peer);
-    let trust = resolve_file_trust(&args.data_dir, &args.trust, started)?;
+    let trust = resolve_file_trust(&args.data_dir, args.trust.as_ref(), started)?;
     let mut bindings = load_file_bindings(&args.data_dir)?;
     register_peer(&mut bindings, &trust, started)?;
     let config = business_config(args.domain, args.peer)?;

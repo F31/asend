@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use asend_core::files::FileManager;
 use asend_core::identity::load_or_generate_in_dir;
@@ -166,8 +166,6 @@ fn send_file_and_receive_file_transfer_loopback_with_saved_evidence() {
             &receiver_domain,
             "--peer",
             &receiver_peer,
-            "--trust",
-            &format!("{sender_domain}:{sender_peer}"),
         ])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -203,8 +201,6 @@ fn send_file_and_receive_file_transfer_loopback_with_saved_evidence() {
             &sender_domain,
             "--peer",
             &sender_peer,
-            "--trust",
-            &format!("{receiver_domain}:{receiver_peer}"),
             "--file",
             second_file.to_str().unwrap(),
         ])
@@ -252,6 +248,50 @@ fn saved_trust_rejects_missing_binding() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("no saved trusted binding"),
+        "stderr={stderr}"
+    );
+    let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn auto_trust_rejects_multiple_saved_bindings() {
+    let base = uniq("multiple-trust");
+    let now = SystemTime::now();
+    let mut bindings = BindingStore::new();
+    for tag in [0x31u8, 0x32u8] {
+        let endpoint = [tag; 32];
+        bindings
+            .register_pending(
+                [tag; 16],
+                [tag.wrapping_add(1); 16],
+                endpoint,
+                now,
+                now + Duration::from_secs(300),
+            )
+            .unwrap();
+        bindings.activate_after_agree(endpoint, now, true).unwrap();
+    }
+    bindings.save(&base.join("bindings.json")).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            base.to_str().unwrap(),
+            "--control-listen",
+            "127.0.0.1:0",
+            "--data-listen",
+            "127.0.0.1:0",
+            "--domain",
+            &hex16(0x21),
+            "--peer",
+            &hex16(0x22),
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("multiple saved trusted bindings"),
         "stderr={stderr}"
     );
     let _ = std::fs::remove_dir_all(base);

@@ -13,3 +13,9 @@
   - 无绑定使用 `--trust DOMAIN:PEER` 被拒绝并返回 `no saved trusted binding`；
   - 全量 workspace tests、fmt、clippy -D warnings、OpenSpec strict 126/126 通过；Windows CLI release 重建。
 - 限制：仍需要首次配对/显式指纹确认；自动发现/二维码扫描未实现；CLI 配对产生的是 Pending 绑定，本优化在首次成功显式文件传输后激活并记住。真实双机复用 `DOMAIN:PEER` 仍需更新笔记本二进制并复验。
+
+## 自动复用唯一绑定
+
+- `--trust` 进一步改为可选：成功传输后若数据目录只有一个未过期绑定，`send-file`/`receive-file` 可省略 `--trust` 自动使用该设备。
+- 无绑定返回 `no saved trusted binding, pass --trust ...`；多个绑定返回 `multiple saved trusted bindings, pass --trust ...`，避免误发给错误设备。
+- 回环测试第二次传输在双方均省略 `--trust` 的情况下成功，并新增多绑定拒绝测试。
