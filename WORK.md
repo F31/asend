@@ -553,3 +553,5 @@
 - 2026-12-24 R55：真实双机文件错误指纹负向通过。笔记本错误trust（接收端endpoint末尾00→01）发送，send-file报peer SPKI fingerprint mismatch；WSL接收端HandshakeFailure，输出目录无wrong-fp.txt。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
 
 - 2026-12-24 R56：配对短核对码体验。核心PairingSession新增6位verification_code（双方身份+nonce无序BLAKE3派生）；CLI pair输出verify_code并支持比较后输入yes确认（保留完整码）；桌面API/UI显示核对码，确认按钮留空时使用TLS已收remote_code_preview；核心/CLI/桌面快照测试通过，全量测试/fmt/clippy/openspec126/Windows CLI/Desktop重建通过。限制：短码仅SAS核对不能静默确认，多播自动发现/QR扫描未实现。证据evidence/m1-pair-short-code-001.md。
+
+- 2026-12-24 R57：CLI记住已信任设备。文件传输成功后将显式trust绑定激活并存bindings.json；send-file/receive-file支持--trust DOMAIN:PEER查找唯一未过期绑定，缺少/多端点失败；保留显式指纹路径；回环双进程连续两次传输(二次免指纹)及缺失绑定负向测试通过，全量测试/fmt/clippy/openspec126/Windows CLI重建通过。证据evidence/m1-remembered-trust-cli-001.md。

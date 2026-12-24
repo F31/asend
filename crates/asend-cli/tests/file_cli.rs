@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use asend_core::files::FileManager;
 use asend_core::identity::load_or_generate_in_dir;
+use asend_core::pairing::{BindingState, BindingStore};
 
 fn uniq(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -139,9 +140,119 @@ fn send_file_and_receive_file_transfer_loopback_with_saved_evidence() {
     assert_eq!(summaries[0].state.as_str(), "SAVED");
     assert!(summaries[0].saved_evidence);
     assert!(summaries[0].final_digest_present);
+    let sender_bindings = BindingStore::load(&sender_dir.join("bindings.json")).unwrap();
+    assert_eq!(
+        sender_bindings.state(receiver_identity.endpoint_id(), SystemTime::now()),
+        Some(BindingState::Active)
+    );
+    let receiver_bindings = BindingStore::load(&receiver_dir.join("bindings.json")).unwrap();
+    assert_eq!(
+        receiver_bindings.state(sender_identity.endpoint_id(), SystemTime::now()),
+        Some(BindingState::Active)
+    );
+
+    let second_file = source_dir.join("second.bin");
+    std::fs::write(&second_file, b"remembered-device-second-transfer").unwrap();
+    let mut receiver2 = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            receiver_dir.to_str().unwrap(),
+            "--control-listen",
+            "127.0.0.1:0",
+            "--data-listen",
+            "127.0.0.1:0",
+            "--domain",
+            &receiver_domain,
+            "--peer",
+            &receiver_peer,
+            "--trust",
+            &format!("{sender_domain}:{sender_peer}"),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut receiver2_out = BufReader::new(receiver2.stdout.take().unwrap());
+    let mut ready2 = String::new();
+    receiver2_out.read_line(&mut ready2).unwrap();
+    assert!(
+        ready2.starts_with("asend-receive-file ready "),
+        "ready2={ready2:?}"
+    );
+    let control2 = ready2
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("control_addr="))
+        .unwrap()
+        .to_string();
+    let data2 = ready2
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("data_addr="))
+        .unwrap()
+        .to_string();
+    let sender2 = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "send-file",
+            "--data-dir",
+            sender_dir.to_str().unwrap(),
+            "--addr",
+            &control2,
+            "--data-addr",
+            &data2,
+            "--domain",
+            &sender_domain,
+            "--peer",
+            &sender_peer,
+            "--trust",
+            &format!("{receiver_domain}:{receiver_peer}"),
+            "--file",
+            second_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        sender2.status.success(),
+        "sender2 stderr={}",
+        String::from_utf8_lossy(&sender2.stderr)
+    );
+    assert!(receiver2.wait().unwrap().success());
+    assert_eq!(
+        std::fs::read(receiver_dir.join("files").join("output").join("second.bin")).unwrap(),
+        b"remembered-device-second-transfer"
+    );
     let _ = std::fs::remove_dir_all(base);
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[test]
+fn saved_trust_rejects_missing_binding() {
+    let base = uniq("missing-trust");
+    let output = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            base.to_str().unwrap(),
+            "--control-listen",
+            "127.0.0.1:0",
+            "--data-listen",
+            "127.0.0.1:0",
+            "--domain",
+            &hex16(0x21),
+            "--peer",
+            &hex16(0x22),
+            "--trust",
+            &format!("{}:{}", hex16(0x11), hex16(0x12)),
+        ])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no saved trusted binding"),
+        "stderr={stderr}"
+    );
+    let _ = std::fs::remove_dir_all(base);
 }

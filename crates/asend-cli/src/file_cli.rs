@@ -23,7 +23,7 @@ struct SendFileArgs {
     data_addr: SocketAddr,
     domain: [u8; 16],
     peer: [u8; 16],
-    trust: TrustedPeer,
+    trust: FileTrust,
     file: PathBuf,
     transfer_id: Option<[u8; 16]>,
 }
@@ -34,7 +34,85 @@ struct ReceiveFileArgs {
     data_listen: SocketAddr,
     domain: [u8; 16],
     peer: [u8; 16],
-    trust: TrustedPeer,
+    trust: FileTrust,
+}
+
+#[derive(Debug, Clone)]
+enum FileTrust {
+    Explicit(TrustedPeer),
+    Saved { domain: [u8; 16], peer: [u8; 16] },
+}
+
+fn parse_file_trust(value: &str) -> Result<FileTrust, String> {
+    let parts: Vec<&str> = value.split(':').collect();
+    match parts.as_slice() {
+        [domain, peer] => Ok(FileTrust::Saved {
+            domain: parse_hex::<16>(domain).ok_or_else(|| "invalid --trust".to_string())?,
+            peer: parse_hex::<16>(peer).ok_or_else(|| "invalid --trust".to_string())?,
+        }),
+        _ => Ok(FileTrust::Explicit(parse_trust(value)?)),
+    }
+}
+
+fn bindings_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("bindings.json")
+}
+
+fn load_file_bindings(data_dir: &Path) -> Result<BindingStore, String> {
+    let path = bindings_path(data_dir);
+    if !path.exists() {
+        return Ok(BindingStore::new());
+    }
+    BindingStore::load(&path).map_err(|error| error.to_string())
+}
+
+fn resolve_file_trust(
+    data_dir: &Path,
+    trust: &FileTrust,
+    now: SystemTime,
+) -> Result<TrustedPeer, String> {
+    match trust {
+        FileTrust::Explicit(peer) => Ok(peer.clone()),
+        FileTrust::Saved { domain, peer } => {
+            let bindings = load_file_bindings(data_dir)?;
+            let matches: Vec<_> = bindings
+                .entries(now)
+                .into_iter()
+                .filter(|entry| {
+                    entry.domain_id == *domain && entry.peer_id == *peer && !entry.expired
+                })
+                .collect();
+            match matches.as_slice() {
+                [] => Err(
+                    "no saved trusted binding for peer; pass --trust DOMAIN:PEER:ENDPOINT"
+                        .to_string(),
+                ),
+                [entry] => Ok(TrustedPeer {
+                    domain: entry.domain_id,
+                    peer: entry.peer_id,
+                    endpoint: entry.endpoint_id,
+                }),
+                _ => Err(
+                    "multiple saved endpoints for peer; pass explicit --trust DOMAIN:PEER:ENDPOINT"
+                        .to_string(),
+                ),
+            }
+        }
+    }
+}
+
+fn remember_peer(
+    data_dir: &Path,
+    bindings: &mut BindingStore,
+    peer: &TrustedPeer,
+    now: SystemTime,
+) -> Result<(), String> {
+    bindings
+        .activate_after_agree(peer.endpoint, now, true)
+        .map_err(|error| error.to_string())?;
+    bindings
+        .save(&bindings_path(data_dir))
+        .map_err(|error| error.to_string())
 }
 
 pub async fn run(args: &[String]) -> i32 {
@@ -52,7 +130,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli send-file --data-dir DIR --addr ADDR --data-addr ADDR --domain HEX --peer HEX --trust DOMAIN:PEER:ENDPOINT --file PATH [--transfer-id HEX]");
+                eprintln!("usage: asend-cli send-file --data-dir DIR --addr ADDR --data-addr ADDR --domain HEX --peer HEX --trust DOMAIN:PEER[:ENDPOINT] --file PATH [--transfer-id HEX]");
                 2
             }
         },
@@ -69,7 +147,7 @@ pub async fn run(args: &[String]) -> i32 {
             },
             Err(error) => {
                 eprintln!("{error}");
-                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR --domain HEX --peer HEX --trust DOMAIN:PEER:ENDPOINT");
+                eprintln!("usage: asend-cli receive-file --data-dir DIR --control-listen ADDR --data-listen ADDR --domain HEX --peer HEX --trust DOMAIN:PEER[:ENDPOINT]");
                 2
             }
         },
@@ -132,7 +210,7 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
                 if trust.is_some() {
                     return Err("duplicate --trust".to_string());
                 }
-                trust = Some(parse_trust(value)?);
+                trust = Some(parse_file_trust(value)?);
             }
             "--file" if !value.is_empty() => file = Some(PathBuf::from(value)),
             "--transfer-id" => transfer_id = Some(parse_hex_arg::<16>(value, "--transfer-id")?),
@@ -172,7 +250,7 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
                 if trust.is_some() {
                     return Err("duplicate --trust".to_string());
                 }
-                trust = Some(parse_trust(value)?);
+                trust = Some(parse_file_trust(value)?);
             }
             _ => return Err(format!("invalid receive-file flag: {flag}")),
         }
@@ -238,15 +316,16 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     let started = now();
     let transfer_id = args.transfer_id.unwrap_or_else(|| local_id(3));
     let (manifest, source_dir) = manifest_for_file(&args.file, transfer_id)?;
-    let mut bindings = BindingStore::new();
-    register_peer(&mut bindings, &args.trust, started)?;
+    let trust = resolve_file_trust(&args.data_dir, &args.trust, started)?;
+    let mut bindings = load_file_bindings(&args.data_dir)?;
+    register_peer(&mut bindings, &trust, started)?;
     let config = business_config(args.domain, args.peer)?;
     let mut connection = connect_business(
         args.addr,
         &ProviderPolicy::default(),
         &identity,
         &config,
-        args.trust.endpoint,
+        trust.endpoint,
         &[],
         &mut bindings,
         started,
@@ -257,13 +336,17 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
         &mut connection,
         args.data_addr,
         &identity,
-        args.trust.endpoint,
+        trust.endpoint,
         &manifest,
         &source_dir,
         &[],
     )
     .await
     .map_err(|error| error.to_string())?;
+    if echo.transfer_id != transfer_id {
+        return Err("transfer id mismatch".to_string());
+    }
+    remember_peer(&args.data_dir, &mut bindings, &trust, now())?;
     let _ = connection.shutdown().await;
     Ok(format!(
         "asend-send-file saved transfer_id={} manifest_id={} final_digest={} route_epoch={}",
@@ -278,8 +361,9 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     let identity = load_or_generate_in_dir(&args.data_dir).map_err(|error| error.to_string())?;
     let started = now();
     let local = Subject::new(args.domain, args.peer);
-    let mut bindings = BindingStore::new();
-    register_peer(&mut bindings, &args.trust, started)?;
+    let trust = resolve_file_trust(&args.data_dir, &args.trust, started)?;
+    let mut bindings = load_file_bindings(&args.data_dir)?;
+    register_peer(&mut bindings, &trust, started)?;
     let config = business_config(args.domain, args.peer)?;
     let control_listener = bind_business_listener(args.control_listen, &ProviderPolicy::default())
         .await
@@ -300,7 +384,7 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
         &ProviderPolicy::default(),
         &identity,
         &config,
-        Some(args.trust.endpoint),
+        Some(trust.endpoint),
         &[],
         &mut bindings,
         started,
@@ -317,7 +401,7 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
         &mut connection,
         &data_listener,
         &identity,
-        Some(args.trust.endpoint),
+        Some(trust.endpoint),
         &manager,
         local,
         now_ms(),
@@ -328,6 +412,7 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     .await
     .map_err(|error| error.to_string())?;
     let _ = connection.shutdown().await;
+    remember_peer(&args.data_dir, &mut bindings, &trust, now())?;
     Ok(format!(
         "asend-receive-file saved transfer_id={} manifest_id={} final_digest={} route_epoch={} output_dir={}",
         hex(&echo.transfer_id),

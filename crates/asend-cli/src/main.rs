@@ -27,6 +27,7 @@ use asend_core::runtime::{NodeRuntime, RuntimeConfig};
 use asend_core::signals::ShutdownSignalWatcher;
 use asend_core::storage::{DeliveryState, MessageStore, Subject};
 
+#[derive(Debug, Clone)]
 struct TrustedPeer {
     domain: [u8; 16],
     peer: [u8; 16],
