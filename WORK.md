@@ -569,3 +569,5 @@
 - 2026-12-24 R63：运行时发现模式数据端口约定。discover_listen启用且未给data_listen时自动绑定控制端口+1，显式不匹配返回400 RUNTIME_LISTEN并回滚；与CLI discover数据端口推导一致；快照测试覆盖不匹配拒绝/自动相邻端口/UDP响应；全量测试/clippy/Windows Desktop重建通过。证据更新evidence/m1-runtime-discover-responder-001.md。
 
 - 2026-12-24 R64：附近设备填入文件发送表单。scan卡片新增按钮填file-send-addr与相邻data地址并提示仍需已信任会话；前端契约测试覆盖扫描渲染/填入/切换；全量测试/clippy/openspec126/Windows Desktop重建通过。证据更新evidence/m1-nearby-desktop-scan-001.md。
+
+- 2026-12-24 R65：Windows桌面运行时发现文件端到端（本机）。Windows asend-desktop-new启动runtime listen 127.0.0.1:49310+discover 127.0.0.1:49314，自动数据49311；Windows CLI discover找到asend-desktop；send-file --discover自动发送，runtime incoming SAVED/证据/事件LIST→ARMED→SAVED/输出内容一致；首次49210端口占用换49310通过；临时进程目录已清理。证据evidence/m1-runtime-discovery-file-e2e-001.md。
