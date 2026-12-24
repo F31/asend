@@ -71,3 +71,38 @@ fn mobile_instance_explicit_open_snapshot_close_and_missing_db() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn mobile_instance_rejects_corrupt_store_without_overwriting_and_recovers_after_removal() {
+    let dir = std::env::temp_dir().join(format!(
+        "asend-mobile-corrupt-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("messages.db");
+    let corrupt = b"not-a-sqlite-store";
+    std::fs::write(&db, corrupt).unwrap();
+    assert!(matches!(
+        MobileInstance::open(&dir).err(),
+        Some(MobileError::Storage(_))
+    ));
+    assert_eq!(std::fs::read(&db).unwrap(), corrupt);
+    std::fs::remove_file(&db).unwrap();
+    assert_eq!(
+        MobileInstance::open(&dir).err(),
+        Some(MobileError::NotFound)
+    );
+    assert!(!db.exists());
+    let store = MessageStore::open(&db).unwrap();
+    drop(store);
+    let mut recovered = MobileInstance::open(&dir).unwrap();
+    assert_eq!(recovered.snapshot().unwrap().counts.deliveries, 0);
+    recovered.close();
+    recovered.close();
+    assert_eq!(recovered.snapshot().err(), Some(MobileError::Closed));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

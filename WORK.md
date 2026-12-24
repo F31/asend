@@ -533,3 +533,5 @@
 - 2026-12-24 R45：提交7049679后补齐m1-desktop-prototype 2.3负向映射与文件发送边界测试（无信任端点403 NOT_TRUSTED、缺失路径400 INVALID_FILE_SEND、缺失会话404）；证据evidence/m1-desktop-prototype-negative-001.md，覆盖认证/Origin、成员撤权过期版本、群发/接力超时重试、文件操作冲突、草稿/联系人边界；190测试通过；2.4真实平台/模型/宿主与3.1联合放行仍NOT_RUN。
 
 - 2026-12-24 R46：m1-ai-assist 2.3b本地负向闭环。桌面快照增损坏desktop-assistant.json→500 CORRUPT_ASSISTANT并恢复；前端契约增隐藏草稿计数与确认遇SOURCE_CHANGED重新加载且保留错误提示（修复assistantPost被loadAssistant覆盖错误状态）；本地幂等/冲突/来源失效/清理缺失已有覆盖；190测试/fmt/clippy/openspec126通过；真实模型边界另列2.3b-real/2.4 NOT_RUN。证据evidence/m1-ai-assist-negative-local-001.md。
+
+- 2026-12-24 R47：m1-mobile-background 2.3-local本地边界/恢复负向测试。新增损坏messages.db返回Storage且不覆盖字节、移除后NotFound不建库、有效库重开/关闭幂等/Closed断言；cargo test -p asend-mobile 2 passed；191全量/fmt/clippy/openspec126通过；Android/iOS/FFI/权限撤权/后台/推送真机仍NOT_RUN，2.3-platform单列。证据evidence/m1-mobile-negative-local-001.md。
