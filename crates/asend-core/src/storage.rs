@@ -445,6 +445,31 @@ fn state_for_received_level(level: u32) -> DeliveryState {
     }
 }
 
+fn ensure_conversation_columns(conn: &Connection) -> Result<(), StorageError> {
+    for table in ["messages", "deliveries"] {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+        let columns: Vec<String> = stmt
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<Vec<_>, _>>()?;
+        if columns.iter().any(|column| column == "conversation_id") {
+            continue;
+        }
+        conn.execute(
+            &format!(
+                "ALTER TABLE {table} ADD COLUMN conversation_id BLOB NOT NULL DEFAULT X'00000000000000000000000000000000'"
+            ),
+            [],
+        )?;
+        conn.execute(
+            &format!(
+                "UPDATE {table} SET conversation_id = message_id WHERE conversation_id = X'00000000000000000000000000000000'"
+            ),
+            [],
+        )?;
+    }
+    Ok(())
+}
+
 impl MessageStore {
     pub fn open(path: &Path) -> Result<Self, StorageError> {
         if let Some(parent) = path.parent() {
@@ -548,8 +573,11 @@ impl MessageStore {
                  conversation_id BLOB PRIMARY KEY,
                  text TEXT NOT NULL,
                  updated_ms INTEGER NOT NULL
-             );
-             CREATE INDEX IF NOT EXISTS idx_deliveries_conversation
+             );",
+        )?;
+        ensure_conversation_columns(&conn)?;
+        conn.execute_batch(
+            "CREATE INDEX IF NOT EXISTS idx_deliveries_conversation
                  ON deliveries (conversation_id, created_ms, message_id);",
         )?;
         Ok(Self {

@@ -571,3 +571,5 @@
 - 2026-12-24 R64：附近设备填入文件发送表单。scan卡片新增按钮填file-send-addr与相邻data地址并提示仍需已信任会话；前端契约测试覆盖扫描渲染/填入/切换；全量测试/clippy/openspec126/Windows Desktop重建通过。证据更新evidence/m1-nearby-desktop-scan-001.md。
 
 - 2026-12-24 R65：Windows桌面运行时发现文件端到端（本机）。Windows asend-desktop-new启动runtime listen 127.0.0.1:49310+discover 127.0.0.1:49314，自动数据49311；Windows CLI discover找到asend-desktop；send-file --discover自动发送，runtime incoming SAVED/证据/事件LIST→ARMED→SAVED/输出内容一致；首次49210端口占用换49310通过；临时进程目录已清理。证据evidence/m1-runtime-discovery-file-e2e-001.md。
+
+- 2026-12-24 R66：修复真实笔记本旧messages.db迁移缺陷。旧schema缺conversation_id导致CREATE INDEX idx_deliveries_conversation失败；MessageStore::open改为先建表、PRAGMA检查并ALTER补列(messages/deliveries)，用message_id回填再建索引；新增旧schema回归测试通过，全量测试/clippy/openspec126/Windows CLI+Desktop重建通过。限制：旧消息以message_id回填会话标识。证据evidence/m1-legacy-db-migration-001.md。
