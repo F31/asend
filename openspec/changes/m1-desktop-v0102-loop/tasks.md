@@ -88,6 +88,9 @@
 - [x] D5.2b2a Ctrl/⌘+Alt+V 定位最新待确认接力并提示人工核对点击复制（不自动写入剪贴板/执行/打开；前端契约测试覆盖）
 - [x] D5.2b2b1 浏览器剪贴板不可用时的 textarea+execCommand 显式复制回退（仅用户点击复制；写入成功才确认；execCommand失败/API不可用均不确认后端copy；临时节点清理并恢复焦点；前端契约测试覆盖）
 - [x] D5.2b2b1b 真实 Chrome 无头布局回归：layout.mjs 适配 WSL 调用 Windows Chrome 路径/输出转换；1440×900、1180×800、1024×768、760×700 四视口栏宽/历史条数/发送区/无横向溢出断言全部通过；截图与 difference 更新；真实屏幕阅读器/高 DPI/手动浏览器操作仍 NOT_RUN
+- [x] D5.2b2b1c 真实浏览器连接真实桌面后端端到端冒烟：WSL 启动真实 desktop serve，经真实 API 创建信任/会话/联系人备注/草稿，Windows Chrome headless 加载真实页面并断言会话标题、收件箱计数、草稿、详情成员、无读取失败；截图 evidence/UI-01/live-browser.png；真实消息历史/文件任务种子、手动交互、屏幕阅读器、高 DPI 与完整 D5.4 仍 NOT_RUN
+- [x] D5.2b2b1d 真实浏览器真实数据种子扩展：双真实桌面服务/运行时，A 向 B 发送 101 条真实消息、真实文件并绑定会话，B 保存联系人备注/草稿；Windows Chrome headless 断言标题/101 未读/最新消息/首屏分页边界/load-older 可见/草稿/详情成员/共享文件/接收 SAVED/文件事件/无读取失败全部通过；截图 evidence/UI-01/live-browser.png；手动点击交互/屏幕阅读器/高DPI仍 NOT_RUN
+- [x] D5.2b2b1e 真实浏览器 CDP 交互/高 DPI/可访问性树：同一真实种子场景通过 CDP 断言 AX 树含“加载更早消息/文件/设置”，deviceScaleFactor=2 无横向溢出并输出高 DPI 截图，真实点击 load-older 加载到 001（101 消息、按钮隐藏），点击文件/消息导航切换生效；高 DPI 为模拟，真实屏幕阅读器/人工手动/多平台仍 NOT_RUN
 - [ ] D5.2b2b2 真实系统剪贴板平台适配/真实屏幕阅读器/高 DPI/浏览器验收（NOT_RUN）
 - [x] D5.3 核心/动作/前端/HTTP/真实浏览器端到端测试（核心/动作/HTTP 自动化测试与 Node 前端契约脚本已通过；环境无 Chromium/浏览器，真实浏览器端到端 NOT_RUN）
 - [ ] D5.4 Windows/macOS/Linux/双机/断电/弱网/撤权/版本竞争真实验收

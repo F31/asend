@@ -521,3 +521,9 @@
 - 2026-12-24 R39：文件事件投影与方向展示（D4.3b2b1e）与检查点提交18d9e52。核心transfers增direction迁移/outgoing，file_events事件表及list_file_events，create/accept/outgoing-saved/commit-saved/pause/cancel/reject记录事件；/api/v1/files增direction，新增/api/v1/files/events；文件中心显示发出/接收与事件列表；核心/桌面/前端契约覆盖；190测试/fmt/clippy/Chrome四视口/openspec126通过。限制：事件未覆盖全部恢复分支、旧outgoing显示incoming、真实双机/事件清理未验。证据evidence/desktop-v0102-file-events-001.md。
 
 - 2026-12-24 R40：Windows桌面运行时文件接收与事件复验（D4.3b2b1f）。Windows实机桌面运行时接收本机CLI文件成功：输出逐字节一致，/api/v1/files显示incoming SAVED/saved_evidence，/api/v1/files/events显示LIST→ARMED→SAVED；WSL→Windows跨OS控制/Offer与LIST/ARMED成功但D数据通道TLS经loopback forwarding超时/EOF，Windows本机发送与Windows→WSL/WSL↔WSL均成功，记为路径/环境未决风险；实体双机仍NOT_RUN。清理临时身份/进程/目录。证据evidence/desktop-v0102-windows-file-runtime-001.md。
+
+- 2026-12-24 R41：检查点提交209f974；真实Chrome连接真实桌面后端端到端冒烟（D5.2b2b1c）。WSL真实desktop serve+真实API创建信任/会话/联系人备注/草稿，Windows Chrome headless加载真实页面并断言标题、收件箱计数、草稿、详情成员、无读取失败；截图evidence/UI-01/live-browser.png；测试脚本live_browser.mjs；限制：无真实历史/文件种子、手动交互/屏幕阅读器/高DPI未测。另：WSL→Windows跨OS数据通道复核因无管理员入站端口/第二台物理设备保持未决。
+
+- 2026-12-24 R42：真实浏览器真实数据种子扩展（D5.2b2b1d）。live_browser.mjs启动双真实desktop serve/运行时，A经真实API向B发送101条消息、真实文件并绑定会话，B保存联系人备注/草稿；Windows Chrome headless通过WSL转发访问B页面，断言标题/101未读/最新消息/首屏分页边界/load-older可见/草稿/成员/共享文件/接收SAVED/文件事件/无读取失败全部通过；截图evidence/UI-01/live-browser.png。未做真实点击交互/屏幕阅读器/高DPI。证据更新。
+
+- 2026-12-24 R43：真实浏览器CDP交互/高DPI/可访问性树（D5.2b2b1e）。live_browser.mjs追加Chrome CDP：AX树含加载更早消息/文件/设置；deviceScaleFactor=2无横向溢出并输出evidence/UI-01/live-browser-highdpi.png；真实点击load-older后到001、101消息节点、按钮隐藏；点击文件/消息导航切换通过。限制：高DPI为模拟、非真实屏幕阅读器/人工手动/多平台。证据更新。
