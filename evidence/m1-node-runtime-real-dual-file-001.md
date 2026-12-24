@@ -16,3 +16,10 @@
 - 笔记本 `asend-cli send-file` → WSL `asend-cli receive-file`，目标 `192.168.124.5:49210/49213`，文件 `C:\asend\return.txt` 25 字节（内容 `laptop-to-wsl-return-2026`）。
 - 结果：笔记本 `saved transfer_id=0300000000006f3c18f43705ab63a41c manifest_id=0c6f559089a9fd9d897b88505ba385b75d2da36f6f16d15853a2273441514bb1 final_digest=7f7399735e06034363307851bb0aa55dc9daac925f06260b202e4d8c49242851 route_epoch=1`；WSL 接收端相同 transfer_id/manifest_id/final_digest，输出 `/tmp/asend-data-a/files/output/return.txt`，内容逐字节一致。
 - 宿主机临时防火墙规则 `asend host dual test` 已清理；笔记本测试规则可完成后续桌面/负向测试后清理。
+
+## 负向：错误端点指纹
+
+- 笔记本向 WSL 发送 `wrong-fp.txt`，仅将 `--trust` 接收端指针末尾 `00` 改为 `01`。
+- 笔记本结果：`asend-send-file failed: tls error: unexpected error: peer SPKI fingerprint mismatch`。
+- WSL 接收端结果：`tls error: received fatal alert: HandshakeFailure`；输出目录只有先前合法 `return.txt`，不存在 `wrong-fp.txt`。
+- 结论：证书 SPKI 固定校验在文件传输前拒绝错误指纹，未发生未授权写入。

@@ -549,3 +549,5 @@
 - 2026-12-24 R53：真实第二台笔记本（192.168.124.18）文件传输。修复配对服务忽略非TLS探测（97fbc22）后，因配对120秒窗口过期改用显式指纹 --trust；WSL send-file→Windows笔记本 receive-file 成功，文件29字节，transfer_id/manifest_id/final_digest两端一致，接收 output_dir=C:\asend\data-b\files\output；证据evidence/m1-node-runtime-real-dual-file-001.md。反向与其他真实双机项仍待做。
 
 - 2026-12-24 R54：真实双机反向文件传输（Windows笔记本→WSL 192.168.124.5）。笔记本 send-file→WSL receive-file 成功，25字节文件，transfer_id/manifest_id/final_digest两端一致，输出/tmp/asend-data-a/files/output/return.txt内容一致；宿主机临时49210/49213防火墙规则已清理。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
+
+- 2026-12-24 R55：真实双机文件错误指纹负向通过。笔记本错误trust（接收端endpoint末尾00→01）发送，send-file报peer SPKI fingerprint mismatch；WSL接收端HandshakeFailure，输出目录无wrong-fp.txt。证据更新evidence/m1-node-runtime-real-dual-file-001.md。
