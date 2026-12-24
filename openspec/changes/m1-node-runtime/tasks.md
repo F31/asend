@@ -12,6 +12,7 @@
 - [x] 2.2b2b2 WSL→Windows 桌面运行时文件通道已打通：默认/显式 data_listen 下控制 TLS+D 数据 TLS 均成功，Windows incoming SAVED/事件 LIST→ARMED→SAVED/字节一致；此前裸 TCP 探测占用 listener backlog 的干扰已排除；同宿主镜像 loopback 验证见 evidence/desktop-v0102-windows-reverse-data-001.md（第二台物理设备仍 2.4b NOT_RUN）
 - [x] 2.3 负向、恢复与权限/撤权边界测试（已补充非法flags/半身份/损坏bindings与store/端口占用/启动撤销/Envelope拒绝/连接关闭与停机排空边界测试；真实平台与双机仍NOT_RUN）
 - [x] 2.4a 本机自动化回归证据（162测试、fmt/check/clippy、OpenSpec strict 114/114；见 evidence/m1-node-runtime-local-regression-001.md）
+- [x] 2.4b1h 真实物理跨机文件传输（WSL→Windows 笔记本 192.168.124.18）：CLI send-file/receive-file 经 49210/49213 完成，transfer_id/manifest_id/final_digest 两端一致；见 evidence/m1-node-runtime-real-dual-file-001.md
 - [x] 2.4b1 真实双机基础链路（WSL Linux x64 10.0.0.184 ↔ Windows 11 x64 10.0.0.142，LAN TCP 49210/49211）：交叉编译 Windows exe、双向配对码核验并持久化 Pending 绑定、笔记本 node 监听、本机 CLI send 等级3投递 → result=2 Delivered、对端 envelope duplicate=false count=1 receipt=true；证据见 evidence/m1-node-runtime-real-dual-machine-001.md
 - [x] 2.4b1g 真实跨机多成员群发（Windows B + 本机第二节点 C，A CLI send-group 两个成员）：首次 B离线 delivered=1/offline=1；B 启动后重发 delivered=2/offline=0/failed=0，B与C均 accepted/envelope duplicate=false count=2 receipt=true；证据见真实双机证据文件
 - [x] 2.4b1f 真实双机撤权拒绝与恢复：Windows node --revoke A 后本机发送收到 TLS HandshakeFailure；撤权持久化，重启不带/带 --trust 均报 endpoint certificate revoked；新数据目录新身份(7ee5...)显式信任 A 后恢复投递 result=2 delivered，对端 accepted/count=1 receipt=true；证据见真实双机证据文件
