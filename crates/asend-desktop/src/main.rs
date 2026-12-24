@@ -185,6 +185,26 @@ fn exact_body_keys(
     }
 }
 
+fn exact_body_keys_optional(
+    object: &serde_json::Map<String, serde_json::Value>,
+    required: &[&str],
+    optional: &[&str],
+    code: &'static str,
+) -> Result<(), ApiFailure> {
+    for key in required {
+        if !object.contains_key(*key) {
+            return Err((400, code, format!("missing field: {key}")));
+        }
+    }
+    if let Some(key) = object
+        .keys()
+        .find(|key| !required.contains(&key.as_str()) && !optional.contains(&key.as_str()))
+    {
+        return Err((400, code, format!("unknown field: {key}")));
+    }
+    Ok(())
+}
+
 fn req_str<'a>(
     object: &'a serde_json::Map<String, serde_json::Value>,
     key: &str,
@@ -4613,20 +4633,47 @@ async fn runtime_info(state: &ServerState) -> Result<serde_json::Value, ApiFailu
     }))
 }
 
-fn parse_runtime_start(body: &str) -> Result<(SocketAddr, [u8; 16], [u8; 16]), ApiFailure> {
+struct RuntimeStartRequest {
+    listen: SocketAddr,
+    data_listen: Option<SocketAddr>,
+    domain: [u8; 16],
+    peer: [u8; 16],
+}
+
+fn parse_runtime_start(body: &str) -> Result<RuntimeStartRequest, ApiFailure> {
     const CODE: &str = "INVALID_RUNTIME";
     let document = parse_json_body(body, CODE)?;
     let object = object_body(&document, CODE)?;
-    exact_body_keys(object, &["listen", "domain", "peer"], CODE)?;
+    exact_body_keys_optional(
+        object,
+        &["listen", "domain", "peer"],
+        &["data_listen"],
+        CODE,
+    )?;
     let listen = req_str(object, "listen", CODE)?
         .parse::<SocketAddr>()
         .map_err(|_| (400, CODE, "invalid listen address".to_string()))?;
+    let data_listen = match object.get("data_listen") {
+        Some(value) => Some(
+            value
+                .as_str()
+                .ok_or_else(|| (400, CODE, "invalid data_listen address".to_string()))?
+                .parse::<SocketAddr>()
+                .map_err(|_| (400, CODE, "invalid data_listen address".to_string()))?,
+        ),
+        None => None,
+    };
     let domain = req_hex::<16>(object, "domain", CODE)?;
     let peer = req_hex::<16>(object, "peer", CODE)?;
     if domain.iter().all(|byte| *byte == 0) || peer.iter().all(|byte| *byte == 0) {
         return Err((400, CODE, "domain/peer must be non-zero".to_string()));
     }
-    Ok((listen, domain, peer))
+    Ok(RuntimeStartRequest {
+        listen,
+        data_listen,
+        domain,
+        peer,
+    })
 }
 async fn runtime_start(
     state: &ServerState,
@@ -4634,7 +4681,12 @@ async fn runtime_start(
     origin: Option<&str>,
     body: &str,
 ) -> Result<serde_json::Value, ApiFailure> {
-    let (listen, domain, peer) = parse_runtime_start(body)?;
+    let RuntimeStartRequest {
+        listen,
+        data_listen: data_bind,
+        domain,
+        peer,
+    } = parse_runtime_start(body)?;
     recheck_write_permission(state, token, origin)?;
     let mut host = state.runtime.lock().await;
     if host.stop.is_some() {
@@ -4676,7 +4728,8 @@ async fn runtime_start(
             return Err((400, "RUNTIME_LISTEN", error.to_string()));
         }
     };
-    let data_listener = match TcpListener::bind(SocketAddr::new(listen.ip(), 0)).await {
+    let data_bind = data_bind.unwrap_or_else(|| SocketAddr::new(listen.ip(), 0));
+    let data_listener = match TcpListener::bind(data_bind).await {
         Ok(listener) => listener,
         Err(error) => {
             let _ = runtime.shutdown(SystemTime::now()).await;

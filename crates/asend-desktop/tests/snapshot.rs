@@ -1934,6 +1934,16 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     );
     let listener_probe = TcpStream::connect(&listen_addr).unwrap();
     drop(listener_probe);
+    let data_listen_addr = started_value["data_listen_addr"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        data_listen_addr.starts_with("127.0.0.1:"),
+        "data_listen={data_listen_addr}"
+    );
+    let data_probe = TcpStream::connect(&data_listen_addr).unwrap();
+    drop(data_probe);
     assert!(dir.join("cert.der").exists());
     assert!(dir.join("key.pk8").exists());
     assert!(dir.join("bindings.json").exists());
@@ -1956,6 +1966,26 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     );
     assert!(bad_start.starts_with("HTTP/1.1 400"));
     assert!(bad_start.contains("INVALID_RUNTIME"));
+    let bad_data_bind = post(
+        "/api/v1/runtime/start",
+        &serde_json::json!({
+            "listen": "127.0.0.1:0", "data_listen": "not-an-address",
+            "domain": "aa".repeat(16), "peer": "bb".repeat(16)
+        })
+        .to_string(),
+    );
+    assert!(bad_data_bind.starts_with("HTTP/1.1 400"));
+    assert!(bad_data_bind.contains("INVALID_RUNTIME"));
+    let unknown_start_key = post(
+        "/api/v1/runtime/start",
+        &serde_json::json!({
+            "listen": "127.0.0.1:0", "unexpected": true,
+            "domain": "aa".repeat(16), "peer": "bb".repeat(16)
+        })
+        .to_string(),
+    );
+    assert!(unknown_start_key.starts_with("HTTP/1.1 400"));
+    assert!(unknown_start_key.contains("INVALID_RUNTIME"));
     let stopped = post("/api/v1/runtime/stop", "{}");
     assert!(stopped.starts_with("HTTP/1.1 200 OK"), "stopped={stopped}");
     let (_, stopped_body) = stopped.split_once("\r\n\r\n").unwrap();
@@ -1965,6 +1995,23 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
     assert!(stopped_value["listen_addr"].is_null());
     let stopped_again = post("/api/v1/runtime/stop", "{}");
     assert!(stopped_again.starts_with("HTTP/1.1 200 OK"));
+    let explicit_data_start = post(
+        "/api/v1/runtime/start",
+        &serde_json::json!({
+            "listen": "127.0.0.1:0", "data_listen": "127.0.0.1:0",
+            "domain": "aa".repeat(16), "peer": "bb".repeat(16)
+        })
+        .to_string(),
+    );
+    assert!(
+        explicit_data_start.starts_with("HTTP/1.1 200 OK"),
+        "explicit_data_start={explicit_data_start}"
+    );
+    let (_, explicit_body) = explicit_data_start.split_once("\r\n\r\n").unwrap();
+    let explicit_value: serde_json::Value = serde_json::from_str(explicit_body).unwrap();
+    let explicit_data = explicit_value["data_listen_addr"].as_str().unwrap();
+    assert!(explicit_data.starts_with("127.0.0.1:"));
+    drop(TcpStream::connect(explicit_data).unwrap());
     let snapshot = get("/api/v1/snapshot");
     assert!(
         snapshot.starts_with("HTTP/1.1 200 OK"),

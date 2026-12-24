@@ -543,3 +543,5 @@
 - 2026-12-24 R50：平台证据矩阵与门禁拆分。m1-desktop-prototype 2.4a汇总Windows CLI/Desktop、跨OS文件、101消息Chrome真实后端/CDP交互/AX/高DPI模拟、四视口与安全边界证据；2.4b Tauri/系统WebView/屏幕阅读器/OS高DPI/多平台保持NOT_RUN；m1-console-telemetry 2.4a本地只读Windows主机证据，2.4b宿主/策略/账号/远端遥测NOT_RUN。证据evidence/m1-desktop-prototype-platform-evidence-001.md。
 
 - 2026-12-24 R51：m1-node-runtime 2.2b2b 拆分为已完成2.2b2b1（CLI/桌面文件业务命令、运行时接收、事件/摘要/会话预关联、联系人与草稿、安全边界、WSL↔WSL与Windows→WSL通过）与未完成2.2b2b2（WSL→Windows运行时D通道受管理员端口/localhost forwarding阻塞，NOT_RUN）；无代码变更。
+
+- 2026-12-24 R52：WSL→Windows桌面运行时文件通道打通与独立data_listen。发现此前裸TCP探测连接会占用数据listener backlog并导致TLS握手EOF；移除探测后默认runtime/start下WSL桌面发送→Windows桌面运行时收件成功（SAVED/saved_evidence/final_digest_present、LIST→ARMED→SAVED incoming、字节一致）；runtime/start新增可选data_listen（默认仍控制IP:0，控制API仅回环），snapshot测试覆盖默认/显式/非法/未知字段；全量测试/fmt/clippy/openspec126/Windows release重建通过；临时管理员防火墙规则与目录已清理。证据evidence/desktop-v0102-windows-reverse-data-001.md。

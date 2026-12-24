@@ -7,13 +7,14 @@
   - Windows 实机 CLI：文件发送→WSL 接收、文件发送→WSL 桌面运行时、CLI console 只读文件 SHA-256 不变。
   - Windows 实机桌面：serve 启动、最新 HTML/JS 加载、桌面运行时接收本机 CLI 文件 `SAVED` 与 `LIST/ARMED/SAVED` incoming 事件。
   - 真实 Windows 桌面发送 API → WSL 桌面运行时：`outgoing LIST/SAVED`、`incoming LIST/ARMED/SAVED`、摘要/会话/文件字节一致。
+  - WSL 桌面 API → Windows 桌面运行时（同宿主镜像 loopback）：incoming `SAVED`、`LIST/ARMED/SAVED`、文件字节一致；见 evidence/desktop-v0102-windows-reverse-data-001.md。
   - 真实桌面双服务 + 101 消息 + 2026 文件种子 + Windows Chrome headless：真实后端 DOM 断言全部通过；CDP 点击 load-older/文件/消息导航、AX 树、deviceScaleFactor=2 无溢出通过。
   - 桌面 UI 布局：Windows Chrome 无头四视口 1440×900/1180×800/1024×768/760×700 通过。
   - 安全/边界：认证 401、Host/Origin 403、撤权/版本冲突、文件发送无信任/缺失路径/缺失会话、草稿/联系人/文件事件边界、桌面握手竞态修复。
 - 未执行/NOT_RUN：
   - Tauri 2/原生壳构建与系统 WebView 打包；Windows/macOS/Linux 安装包与权限；
   - 真实屏幕阅读器（NVDA/JAWS/Orca）、操作系统高 DPI、真实人工手动交互；
-  - 真实 Windows 桌面作为文件接收端的 WSL→Windows 数据通道（需管理员入站端口或第二台设备）；第二台物理设备、断电/弱网；
+  - 第二台物理设备、断电/弱网；跨 OS 文件通道已在本机镜像 loopback 验证；
   - 真实模型/宿主/多端同步/移动后台与完整 3.1 联合放行。
 - 关联证据：
   - `evidence/m1-node-runtime-real-dual-machine-001.md`
