@@ -188,6 +188,7 @@ fn read_only_store_has_no_side_effects_and_concurrent_read_write_is_safe() {
     let snapshot_reader = MessageStore::open_read_only(&path).unwrap();
     assert_eq!(snapshot_reader.counts().unwrap().messages, 0);
     assert_eq!(snapshot_reader.counts().unwrap().deliveries, 30);
+    drop(snapshot_reader);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -309,6 +310,8 @@ fn conversation_pages_are_stable_and_counts_filter_and_deduplicate_deliveries() 
         after_cursor.conversations[0].conversation_id,
         second_conv.conversation_id
     );
+    drop(receiver);
+    drop(store);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -351,6 +354,7 @@ fn conversation_messages_stable_same_timestamp_pagination() {
     let mut expected: Vec<[u8; 16]> = (0..5).map(|index| [0x20 + index as u8; 16]).collect();
     expected.sort();
     assert_eq!(seen, expected);
+    drop(store);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

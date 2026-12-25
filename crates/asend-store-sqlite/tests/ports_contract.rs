@@ -1395,6 +1395,7 @@ fn conversation_and_delivery_ports_match_memory_and_sqlite_contracts() {
     let dir = temp_dir("messages");
     let sqlite = MessageStore::open(&dir.join("messages.db")).unwrap();
     exercise_message_ports(&sqlite);
+    drop(sqlite);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -2291,11 +2292,13 @@ async fn transfer_ports_match_memory_and_sqlite_contracts() {
     let memory_dir = temp_dir("memory-files");
     let memory = MemFileManager::new(memory_dir.join("root"));
     exercise_transfer_ports(&memory, &memory).await;
+    drop(memory);
     std::fs::remove_dir_all(&memory_dir).unwrap();
 
     let sqlite_dir = temp_dir("sqlite-files");
     let sqlite =
         FileManager::open(&sqlite_dir.join("files.sqlite"), &sqlite_dir.join("root")).unwrap();
     exercise_transfer_ports(&sqlite, &sqlite).await;
+    drop(sqlite);
     std::fs::remove_dir_all(&sqlite_dir).unwrap();
 }

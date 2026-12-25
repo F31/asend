@@ -134,5 +134,6 @@ fn receive_fails_without_receipt_when_commit_cannot_happen() {
     assert!(ok.receipt.is_some());
     assert_eq!(store.counts().unwrap().messages, 1);
 
+    drop(store);
     std::fs::remove_dir_all(&dir).unwrap();
 }
