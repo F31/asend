@@ -1,0 +1,62 @@
+[
+  {
+    "id": "ping",
+    "hex": "00000006080512020807",
+    "accept": true
+  },
+  {
+    "id": "zero",
+    "hex": "00000006080512020800",
+    "accept": true
+  },
+  {
+    "id": "absent",
+    "hex": "0000000408051200",
+    "accept": false
+  },
+  {
+    "id": "duplicate",
+    "hex": "000000080805120408010802",
+    "accept": false
+  },
+  {
+    "id": "wrong_wire",
+    "hex": "00000006080512020a00",
+    "accept": false
+  },
+  {
+    "id": "unknown",
+    "hex": "000000080805120408071001",
+    "accept": true
+  },
+  {
+    "id": "reserved",
+    "hex": "00000009080512050807f00b00",
+    "accept": false
+  },
+  {
+    "id": "bad_type",
+    "hex": "00000006086312020807",
+    "accept": false
+  },
+  {
+    "id": "credit",
+    "hex": "00000018082b12140a10010101010101010101010101010101011006",
+    "accept": true
+  },
+  {
+    "id": "twice",
+    "hex": "000000080805080512020807",
+    "accept": false
+  },
+  {
+    "id": "uint32",
+    "hex": "0000000a08051206088080808010",
+    "accept": false
+  },
+  {
+    "id": "truncated",
+    "hex": "000000050805120208",
+    "accept": false
+  }
+]

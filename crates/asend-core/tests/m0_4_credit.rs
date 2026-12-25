@@ -3,8 +3,7 @@ use std::path::PathBuf;
 use asend_kernel::{CreditError, CreditUpdate, CreditWindow, CREDIT_WINDOW};
 
 fn credit_vectors() -> Vec<(u64, u64, u64, serde_json::Value)> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../reference/v0.10.1/contracts/test-vectors/credit.json");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/credit.json");
     let text = std::fs::read_to_string(path).expect("read credit.json");
     serde_json::from_str(&text).expect("parse credit.json")
 }

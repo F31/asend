@@ -12,8 +12,7 @@ struct WireVector {
 }
 
 fn wire_vectors() -> Vec<WireVector> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../reference/v0.10.1/contracts/test-vectors/wire.json");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wire.json");
     let text = std::fs::read_to_string(path).expect("read wire.json");
     serde_json::from_str(&text).expect("parse wire.json")
 }
