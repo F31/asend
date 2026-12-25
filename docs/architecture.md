@@ -71,3 +71,4 @@ SQLite 写路径：有界单写队列 `SqliteWriter`（容量 64）执行短 `BE
 - 回退构建/crate 治理：按 ARC-10/11/12 证据恢复旧依赖/入口并迁回源码；数据 schema/格式不变时无需迁移。回退 SQLite schema v1 需从一致性备份恢复，禁止直接覆盖旧库。
 - 每项任务均有独立 `evidence/arc*.md` 记录失败到通过、命令退出码、NOT_RUN 与回退路径；`WORK.md` 保存完整执行轨迹。
 - 本地验收补充（2026-12-25，`evidence/local-acceptance-002.md`）：Windows GNU 目标全 workspace check、clippy `-D warnings` 与 release 交叉构建通过（仅编译/链接未运行）；512 KiB tmpfs 真实 ENOSPC 注入下桌面 preferences 原子持久化回滚且无临时文件、SQLite 群组写入报错后旧数据可读并可重试恢复；1 GiB + 10000 消息 3 轮 failures=0，RSS HWM 第 2/3 轮稳定在约 121 MB；真实 Windows 运行/双机/断电/EIO/长时稳态仍 NOT_RUN。
+- 本地验收补充（2026-12-25，`evidence/local-acceptance-003.md`）：进程内 LD_PRELOAD 注入真实 EIO（errno 5）下桌面 JSON 与 SQLite WAL 写入均返回明确错误、旧状态保持可读且重试恢复；10 GiB + 10000 消息 2 轮 failures=0（P99=804/1392µs，RSS HWM 两轮均 93684 KB）；声明 feature 子集 50/50 编译通过；`x86_64-unknown-linux-musl` 全 workspace 静态 release 构建与 `capabilities`/`config-check` 冒烟通过；真实断电/介质、Windows/macOS 运行、双机、10 分钟长时稳态与发布签名仍 NOT_RUN。
