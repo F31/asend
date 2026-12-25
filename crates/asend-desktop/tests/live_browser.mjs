@@ -187,6 +187,7 @@ try {
     await cdp.send("Page.enable");
     await cdp.send("Accessibility.enable");
     await cdp.waitFor("document.getElementById('inbox') && document.getElementById('inbox').innerText.includes('真实浏览器联系人')", 12000);
+    await cdp.waitFor("document.getElementById('load-older') && !document.getElementById('load-older').hidden && document.getElementById('timeline').innerText.includes('history-message-101')", 12000);
     const axTree = await cdp.send("Accessibility.getFullAXTree");
     const axNames = axTree.nodes.map(node => node.name?.value).filter(Boolean);
     const axBefore = {
