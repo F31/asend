@@ -36,7 +36,20 @@ pub(crate) use server::*;
 pub(crate) use state::*;
 pub(crate) use util::*;
 
-#[tokio::main]
-async fn main() {
-    entry::run_cli().await;
+fn main() {
+    let worker = std::thread::Builder::new()
+        .name("asend-desktop-main".to_string())
+        .stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+        .spawn(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .thread_stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+                .build()
+                .expect("build asend-desktop runtime");
+            runtime.block_on(entry::run_cli());
+        })
+        .expect("spawn asend-desktop main thread");
+    if let Err(payload) = worker.join() {
+        std::panic::resume_unwind(payload);
+    }
 }

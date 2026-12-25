@@ -373,8 +373,25 @@ async fn run_client(map: HashMap<String, String>) {
     }
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
+    let worker = std::thread::Builder::new()
+        .name("asend-bench-main".to_string())
+        .stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+        .spawn(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .thread_stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+                .build()
+                .expect("build asend-bench runtime");
+            runtime.block_on(async_main());
+        })
+        .expect("spawn asend-bench main thread");
+    if let Err(payload) = worker.join() {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+async fn async_main() {
     let sub = std::env::args().nth(1).unwrap_or_default();
     match sub.as_str() {
         "a06-server" => run_server(args()).await,

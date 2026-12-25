@@ -128,6 +128,25 @@ pub(crate) fn header_value<'a>(headers: &'a str, name: &str) -> Option<&'a str> 
     })
 }
 
+pub(crate) async fn finish_http_response(stream: &mut TcpStream, response: &str) {
+    if stream.write_all(response.as_bytes()).await.is_err() {
+        return;
+    }
+    let _ = stream.shutdown().await;
+    // Drain unread request bytes so platforms that reset TCP segments on close
+    // with unread input (Windows) still deliver the complete response.
+    let mut sink = [0u8; 1024];
+    let _ = tokio::time::timeout(HTTP_CLOSE_DRAIN_TIMEOUT, async {
+        loop {
+            match stream.read(&mut sink).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await;
+}
+
 pub(crate) async fn read_http_request(stream: &mut TcpStream) -> Result<(Vec<u8>, bool), ()> {
     let mut request = Vec::new();
     let mut buf = [0u8; 1024];

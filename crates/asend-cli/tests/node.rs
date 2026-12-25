@@ -1003,6 +1003,7 @@ fn send_persists_queued_delivery_when_connect_fails() {
         )
         .unwrap();
     assert_eq!(snapshot.state, asend_kernel::DeliveryState::Queued);
+    drop(store);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -166,8 +166,26 @@ fn main() {
 }
 
 #[cfg(feature = "messaging")]
-#[tokio::main]
-async fn main() {
+fn main() {
+    let worker = std::thread::Builder::new()
+        .name("asend-cli-main".to_string())
+        .stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+        .spawn(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .thread_stack_size(asend_kernel::config::RUNTIME_THREAD_STACK_BYTES)
+                .build()
+                .expect("build asend-cli runtime");
+            runtime.block_on(async_main());
+        })
+        .expect("spawn asend-cli main thread");
+    if let Err(payload) = worker.join() {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[cfg(feature = "messaging")]
+async fn async_main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("capabilities") => std::process::exit(run_capabilities()),

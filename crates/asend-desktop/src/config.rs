@@ -21,6 +21,7 @@ pub(crate) const MAX_HTTP_IN_FLIGHT_REQUESTS: usize = HTTP.max_in_flight_request
 pub(crate) const HTTP_REQUEST_TIMEOUT: Duration = HTTP.request_timeout;
 
 pub(crate) const HTTP_DRAIN_TIMEOUT: Duration = HTTP.drain_timeout;
+pub(crate) const HTTP_CLOSE_DRAIN_TIMEOUT: Duration = HTTP.close_drain_timeout;
 
 pub(crate) const RUNTIME_STOP_TIMEOUT: Duration = HTTP.runtime_stop_timeout;
 

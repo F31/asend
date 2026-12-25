@@ -15,8 +15,7 @@ pub(crate) async fn handle_connection(
                 "REQUEST_TIMEOUT",
                 "request deadline exceeded".to_string(),
             ));
-            let _ = stream.write_all(response.as_bytes()).await;
-            let _ = stream.shutdown().await;
+            finish_http_response(&mut stream, &response).await;
             return;
         }
         Ok(Err(())) => return,
@@ -763,6 +762,5 @@ pub(crate) async fn handle_connection(
     } else {
         api_error(&(405, "METHOD_NOT_ALLOWED", "method not allowed".to_string()))
     };
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
+    finish_http_response(&mut stream, &response).await;
 }

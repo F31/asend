@@ -70,6 +70,10 @@ pub const DEFAULT_DISCOVERY_DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 pub const DEFAULT_CONNECTION_READ_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_STORAGE_BUSY_TIMEOUT: Duration = Duration::from_secs(1);
 pub const DEFAULT_STORAGE_QUEUE_CAPACITY: usize = 64;
+/// Stack size for async entrypoint threads; matches common Unix main-thread
+/// default and prevents Windows' smaller default stack from overflowing on
+/// large file-transfer futures.
+pub const RUNTIME_THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 /// Typed runtime limits validated at startup and from explicit sources.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,6 +320,7 @@ pub struct DesktopHttpConfig {
     pub runtime_stop_timeout: Duration,
     pub discovery_drain_timeout: Duration,
     pub connection_read_timeout: Duration,
+    pub close_drain_timeout: Duration,
 }
 
 impl DesktopHttpConfig {
@@ -329,6 +334,7 @@ impl DesktopHttpConfig {
         runtime_stop_timeout: Duration::from_secs(10),
         discovery_drain_timeout: Duration::from_secs(1),
         connection_read_timeout: Duration::from_secs(30),
+        close_drain_timeout: Duration::from_millis(100),
     };
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -352,6 +358,7 @@ impl DesktopHttpConfig {
                 !self.connection_read_timeout.is_zero(),
                 "connection_read_timeout",
             ),
+            (!self.close_drain_timeout.is_zero(), "close_drain_timeout"),
         ];
         for (ok, key) in checks {
             if !ok {

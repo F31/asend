@@ -21,6 +21,16 @@ const PROBE_BUDGET_BYTES: u64 = 16 * 1024;
 const PROBE_BUDGET_WINDOW: Duration = Duration::from_secs(60);
 const RESPONSE_DELAY_MAX_MS: u16 = 400;
 
+fn is_transient_udp_error(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::Interrupted
+    )
+}
+
 pub fn response_delay(seed: u16) -> Duration {
     Duration::from_millis(u64::from(seed % (RESPONSE_DELAY_MAX_MS + 1)))
 }
@@ -504,10 +514,11 @@ impl DiscoveryResponder {
         now: SystemTime,
     ) -> Result<bool, DiscoveryError> {
         let mut buf = [0u8; MAX_DATAGRAM];
-        let (n, src) = socket
-            .recv_from(&mut buf)
-            .await
-            .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+        let (n, src) = match socket.recv_from(&mut buf).await {
+            Ok(value) => value,
+            Err(error) if is_transient_udp_error(&error) => return Ok(false),
+            Err(error) => return Err(DiscoveryError::Io(error.to_string())),
+        };
         let packet = DiscoveryPacket::decode(&buf[..n])?;
         let Some(response) = self.response_for(&packet, src, now) else {
             return Ok(false);
@@ -531,10 +542,11 @@ pub async fn respond_once(
     tcp_port: u16,
 ) -> Result<(), DiscoveryError> {
     let mut buf = [0u8; MAX_DATAGRAM];
-    let (n, src) = socket
-        .recv_from(&mut buf)
-        .await
-        .map_err(|e| DiscoveryError::Io(e.to_string()))?;
+    let (n, src) = match socket.recv_from(&mut buf).await {
+        Ok(value) => value,
+        Err(error) if is_transient_udp_error(&error) => return Ok(()),
+        Err(error) => return Err(DiscoveryError::Io(error.to_string())),
+    };
     let packet = DiscoveryPacket::decode(&buf[..n])?;
     if packet.kind != PacketKind::Probe {
         return Ok(());
@@ -572,6 +584,7 @@ pub async fn probe_once(
         let mut buf = [0u8; MAX_DATAGRAM];
         let (n, src) = match tokio::time::timeout(remain, socket.recv_from(&mut buf)).await {
             Ok(Ok(v)) => v,
+            Ok(Err(e)) if is_transient_udp_error(&e) => continue,
             Ok(Err(e)) => return Err(DiscoveryError::Io(e.to_string())),
             Err(_) => return Err(DiscoveryError::Timeout),
         };
@@ -618,6 +631,7 @@ pub async fn browse_once(
         let mut buf = [0u8; MAX_DATAGRAM];
         let (n, src) = match tokio::time::timeout(remain, socket.recv_from(&mut buf)).await {
             Ok(Ok(value)) => value,
+            Ok(Err(e)) if is_transient_udp_error(&e) => continue,
             Ok(Err(e)) => return Err(DiscoveryError::Io(e.to_string())),
             Err(_) => break,
         };
