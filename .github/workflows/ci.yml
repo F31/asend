@@ -16,7 +16,9 @@ jobs:
         run: |
           rustc --version
           cargo --version
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
       - name: Architecture checks and feature trimming
-        run: ./scripts/ci-check.sh
+        run: bash scripts/ci-check.sh
       - name: Resource baseline
-        run: ./scripts/baseline.sh
+        run: bash scripts/baseline.sh
