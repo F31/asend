@@ -1,6 +1,10 @@
+#[cfg(unix)]
 use std::sync::Arc;
 
-use asend_core::platform::{PlatformExit, ShutdownHandle};
+use asend_core::platform::PlatformExit;
+#[cfg(unix)]
+use asend_core::platform::ShutdownHandle;
+#[cfg(unix)]
 use asend_kernel::{Lifecycle, LoadControl, LoadError};
 
 #[test]

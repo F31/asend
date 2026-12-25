@@ -1,9 +1,15 @@
+#[cfg(unix)]
 use std::process::Command;
+#[cfg(unix)]
 use std::sync::Arc;
+#[cfg(unix)]
 use std::time::Duration;
 
+#[cfg(unix)]
 use asend_core::platform::PlatformExit;
+#[cfg(unix)]
 use asend_core::signals::ShutdownSignalWatcher;
+#[cfg(unix)]
 use asend_kernel::{Lifecycle, LoadControl};
 
 #[cfg(unix)]

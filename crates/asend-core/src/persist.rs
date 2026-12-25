@@ -192,6 +192,8 @@ fn atomic_write_with<F>(
 where
     F: FnOnce() -> io::Result<()>,
 {
+    #[cfg(not(unix))]
+    let _ = mode;
     let metadata =
         fs::metadata(root).map_err(|error| io_error(root, "check data directory", error))?;
     if !metadata.is_dir() {

@@ -59,11 +59,20 @@ impl ShutdownSignalWatcher {
         self.wait_with_exit().await.map(|_| ())
     }
 
-    pub async fn wait_with_exit(mut self) -> Result<PlatformExit, SignalError> {
+    pub async fn wait_with_exit(self) -> Result<PlatformExit, SignalError> {
+        #[cfg(unix)]
+        let Self {
+            load,
+            timeout,
+            mut interrupt,
+            mut terminate,
+        } = self;
+        #[cfg(not(unix))]
+        let Self { load, timeout } = self;
         #[cfg(unix)]
         let cause = tokio::select! {
-            _ = self.interrupt.recv() => PlatformExit::Interrupt,
-            _ = self.terminate.recv() => PlatformExit::Terminate,
+            _ = interrupt.recv() => PlatformExit::Interrupt,
+            _ = terminate.recv() => PlatformExit::Terminate,
             result = tokio::signal::ctrl_c() => {
                 result.map_err(SignalError::Io)?;
                 PlatformExit::CtrlC
@@ -74,8 +83,7 @@ impl ShutdownSignalWatcher {
             tokio::signal::ctrl_c().await.map_err(SignalError::Io)?;
             PlatformExit::CtrlC
         };
-        self.load
-            .begin_shutdown_at(SystemTime::now(), self.timeout)
+        load.begin_shutdown_at(SystemTime::now(), timeout)
             .map_err(SignalError::Load)?;
         Ok(cause)
     }
