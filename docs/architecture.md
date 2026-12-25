@@ -63,6 +63,7 @@ SQLite 写路径：有界单写队列 `SqliteWriter`（容量 64）执行短 `BE
 - CI 入口：`scripts/ci-check.sh`（fmt/check/clippy/architecture/独立六目标 feature check/cargo tree 禁止依赖/全量测试/openspec strict）；`.github/workflows/ci.yml` 固定 rustc/cargo 1.96.0 并调用脚本；openspec CLI 缺失时记录 NOT_RUN 而非伪造通过。
 - 资源基线：`scripts/baseline.sh` 复现分页查询次数/内存（`storage_pagination_queue` + `baseline_pagination`）、并发预算回收（`arc06_runtime`）、退出排空/端口释放（`arc07_http_lifecycle`）与大文件传输稳态 RSS/延迟（`asend-bench m0-accept`）。基线结果记录在 `evidence/arc13-governance-closeout-001.md`。
 - 最近单机 Linux 基线（2026-12-25，未含 Windows/macOS/双机）：分页 120 会话/每页 20 条 → 6 页、每页固定 3 读批次、共 18 次读查询，RSS 增量 192 KB；16 MiB 文件 + 20 条消息 1 轮传输 → file_ms=5540、messages=20、failures=0、P50=282µs、P95=435µs、P99=542µs、RSS samples=571（min=4548 KB、max=7812 KB、avg=7454 KB、HWM=8004 KB）。
+- 本地验收补充（2026-12-25，`evidence/local-acceptance-001.md`）：非 root（uid 65534）运行 73 个非架构测试二进制合计 262 passed；`actionlint` 校验 workflow 通过；release bench 1 GiB + 10000 消息与 10 GiB + 10000 消息各 1 轮均 failures=0（10 GiB：file_ms=171936、P50=233µs、P95=547µs、P99=2138µs、RSS HWM=69428 KB）；真实托管 runner/跨平台/双机/断电/长时稳态仍 NOT_RUN。
 
 ## 6. 无向前兼容与回退说明
 

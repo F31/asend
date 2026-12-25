@@ -1176,3 +1176,25 @@ fn dead_code_and_legacy_wrappers_are_removed_from_sources() {
         }
     }
 }
+
+#[test]
+fn tests_use_portable_temp_paths() {
+    let crates_dir = workspace_root().join("crates");
+    let mut sources = Vec::new();
+    for entry in std::fs::read_dir(&crates_dir).unwrap() {
+        let tests = entry.unwrap().path().join("tests");
+        if tests.is_dir() {
+            walk_rust_sources(&tests, &mut sources);
+        }
+    }
+    assert!(!sources.is_empty());
+    let hardcoded = format!("{}{}", '/', "tmp/");
+    for path in sources {
+        let source = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !source.contains(&hardcoded),
+            "{} hardcodes a POSIX temp path; use std::env::temp_dir()",
+            path.display()
+        );
+    }
+}

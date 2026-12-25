@@ -19,6 +19,19 @@ fn now() -> SystemTime {
     SystemTime::now()
 }
 
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "asend-{name}-{}-{}",
+        std::process::id(),
+        now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
 fn ids(tag: u8) -> ([u8; 16], [u8; 16]) {
     let mut d = [0u8; 16];
     let mut p = [0u8; 16];
@@ -367,8 +380,8 @@ fn bindings_pending_persist_restart_and_activation_rules() {
     assert_eq!(store.len(), 1);
 
     // Persist and reload: pending must stay pending across restart.
-    let path = PathBuf::from("/tmp/opencode/a03-bindings-test.json");
-    let _ = std::fs::remove_file(&path);
+    let dir = temp_dir("a03-bindings");
+    let path = dir.join("bindings.json");
     let repo = JsonBindingRepository::from_path(&path);
     repo.save(repo.load().unwrap().revision, &store).unwrap();
     let mut loaded = repo.load().unwrap().store;
@@ -424,6 +437,7 @@ fn bindings_pending_persist_restart_and_activation_rules() {
         revoked.register_pending(domain, peer, rev_pin, t, deadline),
         Err(PairingError::Revoked)
     ));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 async fn tls_pairing_exchange(
