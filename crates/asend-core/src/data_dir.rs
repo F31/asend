@@ -80,6 +80,9 @@ impl DataDir {
             }
             Err(TryLockError::Error(error)) => return Err(io_error(&lock_path, error)),
         }
+        // The exclusive lock guarantees no live writer owns a temp file, so
+        // leftovers from a killed process can be removed safely at startup.
+        crate::persist::cleanup_stale_temp_files(root).map_err(|error| io_error(root, error))?;
         Ok(Self {
             root: root.to_path_buf(),
             lock: Some(lock),

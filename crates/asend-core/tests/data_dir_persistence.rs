@@ -68,6 +68,49 @@ fn data_dir_rejects_second_writer_and_allows_read_only_access() {
 }
 
 #[test]
+fn writable_data_dir_cleans_only_stale_state_temp_files_after_lock() {
+    let dir = temp_dir("data-dir-stale-temp");
+    let stale_state = dir.join(".desktop-preferences.json.12345.0.tmp");
+    let stale_identity = dir.join(".cert.der.77.1.tmp");
+    std::fs::write(&stale_state, b"stale").unwrap();
+    std::fs::write(&stale_identity, b"stale").unwrap();
+    let keep_state = dir.join("desktop-preferences.json");
+    let keep_user = dir.join("notes.txt");
+    let keep_hidden = dir.join(".hidden");
+    let keep_nonnumeric = dir.join(".state.json.abc.def.tmp");
+    std::fs::write(&keep_state, b"current").unwrap();
+    std::fs::write(&keep_user, b"user").unwrap();
+    std::fs::write(&keep_hidden, b"hidden").unwrap();
+    std::fs::write(&keep_nonnumeric, b"other").unwrap();
+
+    let writer = DataDir::open_writable(&dir).unwrap();
+    assert!(!stale_state.exists(), "stale state temp must be removed");
+    assert!(
+        !stale_identity.exists(),
+        "stale identity temp must be removed"
+    );
+    assert!(keep_state.exists());
+    assert!(keep_user.exists());
+    assert!(keep_hidden.exists());
+    assert!(keep_nonnumeric.exists());
+
+    // A blocked second writer must not clean temp files while the owner is active.
+    let active_temp = dir.join(".state.json.99.3.tmp");
+    std::fs::write(&active_temp, b"active").unwrap();
+    assert!(matches!(
+        DataDir::open_writable(&dir),
+        Err(DataDirError::Locked(_))
+    ));
+    assert!(active_temp.exists());
+    drop(writer);
+
+    let reopened = DataDir::open_writable(&dir).unwrap();
+    assert!(!active_temp.exists());
+    drop(reopened);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn persistent_json_writes_versioned_revisioned_file_and_strips_metadata() {
     let dir = temp_dir("persist-version");
     let file = PersistentJson::new(&dir, "state.json", 1);
