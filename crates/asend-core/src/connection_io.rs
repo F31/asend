@@ -1,13 +1,18 @@
 use std::time::SystemTime;
 
 use crate::business::{BusinessConnection, BusinessError};
+#[cfg(feature = "transfer")]
 use crate::data::DataChannel;
-use crate::driver::{pump_business_for, pump_data_for};
-use crate::files::FileError;
-use crate::load::{Lifecycle, LoadError};
-use crate::protocol::{Hello, Message};
+use crate::driver::pump_business_for;
+#[cfg(feature = "transfer")]
+use crate::driver::pump_data_for;
 use crate::scheduler::TrafficScheduler;
-use crate::storage::Subject;
+use asend_kernel::FileError;
+use asend_kernel::Subject;
+use asend_kernel::{Lifecycle, LoadError};
+#[cfg(feature = "transfer")]
+use asend_protocol::Hello;
+use asend_protocol::Message;
 
 impl From<BusinessError> for FileError {
     fn from(value: BusinessError) -> Self {
@@ -27,13 +32,6 @@ pub(crate) struct ConnectionIo<'a> {
 }
 
 impl<'a> ConnectionIo<'a> {
-    pub(crate) fn direct(control: &'a mut BusinessConnection) -> Self {
-        Self {
-            control,
-            schedule: None,
-        }
-    }
-
     pub(crate) fn scheduled(
         control: &'a mut BusinessConnection,
         scheduler: &'a TrafficScheduler,
@@ -79,6 +77,7 @@ impl<'a> ConnectionIo<'a> {
         Self::check_after_pump(ctx.scheduler, &ctx.target, false)
     }
 
+    #[cfg(feature = "transfer")]
     pub(crate) async fn send_data(
         &mut self,
         data: &mut DataChannel,
@@ -100,10 +99,12 @@ impl<'a> ConnectionIo<'a> {
         Ok(self.control.receive().await?)
     }
 
+    #[cfg(feature = "transfer")]
     pub(crate) fn peer_hello(&self) -> &Hello {
         self.control.peer_hello()
     }
 
+    #[cfg(feature = "transfer")]
     pub(crate) fn connection_id(&self) -> [u8; 32] {
         self.control.connection_id()
     }

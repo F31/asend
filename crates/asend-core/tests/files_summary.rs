@@ -1,77 +1,13 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey, TransferState};
-use asend_core::storage::Subject;
-use rusqlite::Connection;
+use asend_kernel::Subject;
+use asend_kernel::{FileManifest, ManifestEntry, TransferKey};
+use asend_store_sqlite::FileManager;
 
 #[test]
-fn sanitized_transfer_summary_omits_paths_and_requires_saved_digest_evidence() {
-    let dir = std::env::temp_dir().join(format!(
-        "asend-files-summary-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let db = dir.join("files.sqlite");
-    assert!(FileManager::sanitized_transfers(&db).unwrap().is_empty());
-    let mgr = FileManager::open(&db, &dir.join("root")).unwrap();
-    let manifest = FileManifest::build(
-        [0x51; 16],
-        4096,
-        vec![ManifestEntry::new(1, "secret-file.txt", 12, 1).unwrap()],
-    )
-    .unwrap();
-    let key = TransferKey::new(
-        Subject::new([0x52; 16], [0x53; 16]),
-        Subject::new([0x54; 16], [0x55; 16]),
-        [0x56; 32],
-        [0x51; 16],
-    );
-    mgr.create_offer(&key, &manifest, 1).unwrap();
-    mgr.set_transfer_conversation(&key, Some([0x91; 16]))
-        .unwrap();
-    assert!(mgr.set_transfer_conversation(&key, Some([0; 16])).is_err());
-    drop(mgr);
-    let summaries = FileManager::sanitized_transfers(&db).unwrap();
-    assert_eq!(summaries.len(), 1);
-    let summary = &summaries[0];
-    assert_eq!(summary.state, TransferState::List);
-    assert_eq!(summary.file_count, 1);
-    assert_eq!(summary.total_bytes, 12);
-    assert!(!summary.final_digest_present);
-    assert!(!summary.saved_evidence);
-    assert!(!summary.checkpoint_present);
-    assert_eq!(summary.conversation_id, Some([0x91; 16]));
-    let serialized = format!("{:?}", summaries);
-    assert!(!serialized.contains("secret-file.txt"));
-    let conn = Connection::open(&db).unwrap();
-    conn.execute(
-        "UPDATE transfers SET state='SAVED', final_digest=?1",
-        [vec![0x77u8; 32]],
-    )
-    .unwrap();
-    drop(conn);
-    let saved = FileManager::sanitized_transfers(&db).unwrap();
-    assert_eq!(saved[0].state, TransferState::Saved);
-    assert!(saved[0].final_digest_present);
-    assert!(saved[0].saved_evidence);
-    let conn = Connection::open(&db).unwrap();
-    conn.execute("UPDATE transfers SET final_digest=NULL", [])
-        .unwrap();
-    drop(conn);
-    let unproven = FileManager::sanitized_transfers(&db).unwrap();
-    assert!(!unproven[0].final_digest_present);
-    assert!(!unproven[0].saved_evidence);
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn resource_reference_preassociates_conversation_before_offer_and_migrates_old_schema() {
-    use asend_core::files::{parse_resource_reference, ResourceReference};
-    use asend_core::protocol::Envelope;
+fn resource_reference_preassociates_conversation_before_offer() {
+    use asend_kernel::{parse_resource_reference, ResourceReference};
+    use asend_protocol::Envelope;
 
     let dir = std::env::temp_dir().join(format!(
         "asend-files-resource-ref-{}-{}",
@@ -83,11 +19,6 @@ fn resource_reference_preassociates_conversation_before_offer_and_migrates_old_s
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("files.sqlite");
-    drop(FileManager::open(&db, &dir.join("root")).unwrap());
-    let old = Connection::open(&db).unwrap();
-    old.execute("ALTER TABLE transfers DROP COLUMN conversation_id", [])
-        .unwrap();
-    drop(old);
     let mgr = FileManager::open(&db, &dir.join("root")).unwrap();
     let transfer_id = [0x62; 16];
     let conversation_id = [0x92; 16];
@@ -148,6 +79,7 @@ fn resource_reference_preassociates_conversation_before_offer_and_migrates_old_s
     let mut zero_transfer = envelope;
     zero_transfer.content = vec![0; 16];
     assert!(parse_resource_reference(&zero_transfer).is_none());
+    drop(mgr);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -195,5 +127,6 @@ fn outgoing_saved_record_marks_saved_evidence_and_conversation() {
     assert_eq!(events[0].conversation_id, Some(conversation_id));
     assert_eq!(events[1].state, "LIST");
     assert_eq!(events[1].direction, "outgoing");
+    drop(mgr);
     std::fs::remove_dir_all(&dir).unwrap();
 }

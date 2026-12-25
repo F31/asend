@@ -4,3 +4,4 @@
 /reference/
 /docs/*
 !/docs/adr/
+!/docs/architecture.md

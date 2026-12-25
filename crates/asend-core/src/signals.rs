@@ -2,8 +2,8 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use crate::load::{LoadControl, LoadError};
 use crate::platform::PlatformExit;
+use asend_kernel::{LoadControl, LoadError};
 
 #[derive(Debug)]
 pub enum SignalError {

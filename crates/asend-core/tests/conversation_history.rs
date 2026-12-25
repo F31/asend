@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::protocol::Envelope;
-use asend_core::storage::{MessageStore, StorageError, Subject};
+use asend_kernel::{StorageError, Subject};
+use asend_protocol::Envelope;
+use asend_store_sqlite::MessageStore;
 
 fn unique_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(

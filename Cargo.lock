@@ -13,6 +13,9 @@ name = "asend-bench"
 version = "0.1.0"
 dependencies = [
  "asend-core",
+ "asend-kernel",
+ "asend-protocol",
+ "asend-store-sqlite",
  "tokio",
 ]
 
@@ -21,6 +24,9 @@ name = "asend-cli"
 version = "0.1.0"
 dependencies = [
  "asend-core",
+ "asend-kernel",
+ "asend-protocol",
+ "asend-store-sqlite",
  "tokio",
 ]
 
@@ -28,10 +34,12 @@ dependencies = [
 name = "asend-core"
 version = "0.1.0"
 dependencies = [
+ "asend-kernel",
+ "asend-protocol",
+ "asend-store-sqlite",
  "blake3",
  "getrandom 0.3.4",
  "rcgen",
- "rusqlite",
  "rustls",
  "serde",
  "serde_json",
@@ -47,9 +55,24 @@ name = "asend-desktop"
 version = "0.1.0"
 dependencies = [
  "asend-core",
+ "asend-kernel",
+ "asend-protocol",
+ "asend-store-sqlite",
  "getrandom 0.3.4",
+ "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "asend-kernel"
+version = "0.1.0"
+dependencies = [
+ "asend-protocol",
+ "blake3",
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -57,6 +80,31 @@ name = "asend-mobile"
 version = "0.1.0"
 dependencies = [
  "asend-core",
+ "asend-kernel",
+ "asend-protocol",
+ "asend-store-sqlite",
+]
+
+[[package]]
+name = "asend-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "asend-store-sqlite"
+version = "0.1.0"
+dependencies = [
+ "asend-core",
+ "asend-kernel",
+ "asend-protocol",
+ "getrandom 0.3.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

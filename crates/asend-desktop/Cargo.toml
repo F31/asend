@@ -4,8 +4,20 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["desktop"]
+desktop = [
+    "asend-core/headless",
+    "asend-core/transfer",
+    "asend-store-sqlite/transfer",
+]
+
 [dependencies]
-asend-core = { path = "../asend-core" }
+asend-kernel = { path = "../asend-kernel" }
+asend-protocol = { path = "../asend-protocol" }
+asend-core = { path = "../asend-core", default-features = false }
+asend-store-sqlite = { path = "../asend-store-sqlite", default-features = false }
 getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }

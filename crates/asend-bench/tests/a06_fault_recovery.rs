@@ -4,10 +4,12 @@ use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use asend_core::identity::generate_identity_at;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Envelope, Receipt};
-use asend_core::storage::{DeliveryState, MessageStore, StorageError, Subject};
+use asend_core::binding_repository::JsonBindingRepository;
+use asend_core::identity::{generate_identity_at, save_identity_to_dir};
+use asend_kernel::BindingStore;
+use asend_kernel::{DeliveryState, StorageError, Subject};
+use asend_protocol::{Envelope, Receipt};
+use asend_store_sqlite::MessageStore;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -81,8 +83,8 @@ impl Fixture {
         let t = SystemTime::now();
         let client_id = generate_identity_at(t, serial_base).unwrap();
         let server_id = generate_identity_at(t, serial_base + 1).unwrap();
-        client_id.save_to_dir(&client_id_dir).unwrap();
-        server_id.save_to_dir(&server_id_dir).unwrap();
+        save_identity_to_dir(&client_id, &client_id_dir).unwrap();
+        save_identity_to_dir(&server_id, &server_id_dir).unwrap();
         let client_subj = Subj::new(1);
         let server_subj = Subj::new(2);
         let deadline = t + Duration::from_secs(3600);
@@ -97,7 +99,9 @@ impl Fixture {
             deadline,
         )
         .unwrap();
-        cb.save(&client_bind).unwrap();
+        JsonBindingRepository::from_path(&client_bind)
+            .save(0, &cb)
+            .unwrap();
         let mut sb = BindingStore::new();
         sb.register_pending(
             client_subj.domain,
@@ -107,7 +111,9 @@ impl Fixture {
             deadline,
         )
         .unwrap();
-        sb.save(&server_bind).unwrap();
+        JsonBindingRepository::from_path(&server_bind)
+            .save(0, &sb)
+            .unwrap();
         Self {
             root: root.clone(),
             client_id_dir,
@@ -387,9 +393,9 @@ fn expired_and_revoked_rejected_without_receipt_or_rows() {
     let _ = std::fs::remove_dir_all(&f.root);
 
     let f = Fixture::new("revoked", 731);
-    let mut sb = BindingStore::load(&f.server_bind).unwrap();
-    sb.revoke(f.client_pin);
-    sb.save(&f.server_bind).unwrap();
+    JsonBindingRepository::from_path(&f.server_bind)
+        .revoke(f.client_pin)
+        .unwrap();
     let created = now_ms();
     let (child, addr, reader) = start_server(&f, "normal");
     let (client_status, client_out) = run_client(&f, &addr, created, 3600, "a06-body-4");

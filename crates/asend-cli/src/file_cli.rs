@@ -1,24 +1,23 @@
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::net::UdpSocket;
 
-use asend_core::business::{
-    accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
+use asend_core::app::{
+    CallerContext, CallerKind, FileSendRequest, ReceiveFileRequest, TargetSelector, TrustPolicy,
 };
+use asend_core::business::{BusinessConfig, ProviderPolicy};
+use asend_core::data_dir::DataDir;
 use asend_core::discovery::{browse_once, DiscoveryResponder};
-use asend_core::files::{FileManager, FileManifest, ManifestEntry};
-use asend_core::identity::load_or_generate_in_dir;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
-use asend_core::storage::Subject;
-use asend_core::transfer::{receive_file_transfer, send_file_transfer};
+use asend_core::runtime::NodeRuntime;
+use asend_kernel::config::{
+    RuntimeConfig, CAPABILITY_FILE_TRANSFER, DEFAULT_DISCOVERY_BROWSE_TIMEOUT, FILES_ROOT_DIR,
+};
+use asend_kernel::Subject;
 
 use super::{hex, local_id, parse_hex, parse_trust, TrustedPeer};
-
-const CAPS: [&str; 4] = ["durable_receipt", "envelope", "file_v1", "route_epoch"];
 
 struct SendFileArgs {
     data_dir: PathBuf,
@@ -60,87 +59,19 @@ fn parse_file_trust(value: &str) -> Result<FileTrust, String> {
     }
 }
 
-fn bindings_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("bindings.json")
-}
-
-fn load_file_bindings(data_dir: &Path) -> Result<BindingStore, String> {
-    let path = bindings_path(data_dir);
-    if !path.exists() {
-        return Ok(BindingStore::new());
-    }
-    BindingStore::load(&path).map_err(|error| error.to_string())
-}
-
-fn resolve_file_trust(
-    data_dir: &Path,
-    trust: Option<&FileTrust>,
-    now: SystemTime,
-) -> Result<TrustedPeer, String> {
+fn selector_for_trust(trust: &Option<FileTrust>) -> TargetSelector {
     match trust {
-        Some(FileTrust::Explicit(peer)) => Ok(peer.clone()),
-        Some(FileTrust::Saved { domain, peer }) => {
-            let bindings = load_file_bindings(data_dir)?;
-            let matches: Vec<_> = bindings
-                .entries(now)
-                .into_iter()
-                .filter(|entry| {
-                    entry.domain_id == *domain && entry.peer_id == *peer && !entry.expired
-                })
-                .collect();
-            match matches.as_slice() {
-                [] => Err(
-                    "no saved trusted binding for peer; pass --trust DOMAIN:PEER:ENDPOINT"
-                        .to_string(),
-                ),
-                [entry] => Ok(TrustedPeer {
-                    domain: entry.domain_id,
-                    peer: entry.peer_id,
-                    endpoint: entry.endpoint_id,
-                }),
-                _ => Err(
-                    "multiple saved endpoints for peer; pass explicit --trust DOMAIN:PEER:ENDPOINT"
-                        .to_string(),
-                ),
-            }
-        }
-        None => {
-            let bindings = load_file_bindings(data_dir)?;
-            let matches: Vec<_> = bindings
-                .entries(now)
-                .into_iter()
-                .filter(|entry| !entry.expired)
-                .collect();
-            match matches.as_slice() {
-                [] => {
-                    Err("no saved trusted binding; pass --trust DOMAIN:PEER:ENDPOINT".to_string())
-                }
-                [entry] => Ok(TrustedPeer {
-                    domain: entry.domain_id,
-                    peer: entry.peer_id,
-                    endpoint: entry.endpoint_id,
-                }),
-                _ => Err(
-                    "multiple saved trusted bindings; pass --trust DOMAIN:PEER[:ENDPOINT]"
-                        .to_string(),
-                ),
-            }
-        }
+        Some(FileTrust::Explicit(peer)) => TargetSelector::Explicit {
+            domain: peer.domain,
+            peer: peer.peer,
+            endpoint: peer.endpoint,
+        },
+        Some(FileTrust::Saved { domain, peer }) => TargetSelector::Saved {
+            domain: *domain,
+            peer: *peer,
+        },
+        None => TargetSelector::UniqueSaved,
     }
-}
-
-fn remember_peer(
-    data_dir: &Path,
-    bindings: &mut BindingStore,
-    peer: &TrustedPeer,
-    now: SystemTime,
-) -> Result<(), String> {
-    bindings
-        .activate_after_agree(peer.endpoint, now, true)
-        .map_err(|error| error.to_string())?;
-    bindings
-        .save(&bindings_path(data_dir))
-        .map_err(|error| error.to_string())
 }
 
 pub async fn run(args: &[String]) -> i32 {
@@ -371,50 +302,9 @@ fn parse_receive_file_args(args: &[String]) -> Result<ReceiveFileArgs, String> {
     })
 }
 
-fn register_peer(
-    bindings: &mut BindingStore,
-    peer: &TrustedPeer,
-    now: SystemTime,
-) -> Result<(), String> {
-    bindings
-        .register_pending(
-            peer.domain,
-            peer.peer,
-            peer.endpoint,
-            now,
-            now + Duration::from_secs(120),
-        )
-        .map_err(|error| error.to_string())?;
-    Ok(())
-}
-
 fn business_config(domain: [u8; 16], peer: [u8; 16]) -> Result<BusinessConfig, String> {
-    BusinessConfig::new(domain, peer, &CAPS, &["file_v1"], 65_536)
+    BusinessConfig::from_profile(domain, peer, CAPABILITY_FILE_TRANSFER)
         .map_err(|error| error.to_string())
-}
-
-fn manifest_for_file(
-    path: &Path,
-    transfer_id: [u8; 16],
-) -> Result<(FileManifest, PathBuf), String> {
-    let metadata = std::fs::metadata(path).map_err(|error| format!("file metadata: {error}"))?;
-    if !metadata.is_file() {
-        return Err("--file must be a regular file".to_string());
-    }
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| "file name must be valid UTF-8".to_string())?;
-    let source_dir = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."))
-        .to_path_buf();
-    let entry =
-        ManifestEntry::new(1, name, metadata.len(), 1).map_err(|error| error.to_string())?;
-    let manifest =
-        FileManifest::build(transfer_id, 65_536, vec![entry]).map_err(|error| error.to_string())?;
-    Ok((manifest, source_dir))
 }
 
 struct NearbyCandidate {
@@ -439,7 +329,7 @@ async fn probe_nearby(target: SocketAddr) -> Result<Vec<NearbyCandidate>, String
         target,
         probe_id,
         local_id(6),
-        Duration::from_secs(2),
+        DEFAULT_DISCOVERY_BROWSE_TIMEOUT,
     )
     .await
     .map_err(|error| error.to_string())?;
@@ -477,11 +367,13 @@ async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr
 }
 
 async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
-    let identity = load_or_generate_in_dir(&args.data_dir).map_err(|error| error.to_string())?;
-    let started = now();
-    let transfer_id = args.transfer_id.unwrap_or_else(|| local_id(3));
-    let (manifest, source_dir) = manifest_for_file(&args.file, transfer_id)?;
-    let trust = resolve_file_trust(&args.data_dir, args.trust.as_ref(), started)?;
+    let _data_dir_guard =
+        DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
+    let app = crate::open_app(&_data_dir_guard);
+    let sender = Subject::new(args.domain, args.peer);
+    let caller = app
+        .caller(CallerKind::Cli, sender)
+        .map_err(|error| error.to_string())?;
     let (addr, data_addr) = if let Some(target) = args.discover {
         discover_receiver(target).await?
     } else {
@@ -491,37 +383,34 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
                 .ok_or_else(|| "missing --data-addr".to_string())?,
         )
     };
-    let mut bindings = load_file_bindings(&args.data_dir)?;
-    register_peer(&mut bindings, &trust, started)?;
-    let config = business_config(args.domain, args.peer)?;
-    let mut connection = connect_business(
+    let runtime =
+        NodeRuntime::start(RuntimeConfig::default()).map_err(|error| error.to_string())?;
+    let context = runtime.context();
+    let request = FileSendRequest {
+        operation_id: format!("cli-file-send-{}", hex(&local_id(8))),
+        caller,
+        conversation_id: None,
         addr,
-        &ProviderPolicy::default(),
-        &identity,
-        &config,
-        trust.endpoint,
-        &[],
-        &mut bindings,
-        started,
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    let echo = send_file_transfer(
-        &mut connection,
         data_addr,
-        &identity,
-        trust.endpoint,
-        &manifest,
-        &source_dir,
-        &[],
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    if echo.transfer_id != transfer_id {
-        return Err("transfer id mismatch".to_string());
+        target_selector: selector_for_trust(&args.trust),
+        transfer_id: args.transfer_id,
+        path: args.file,
+        trust_policy: TrustPolicy::RegisterPending,
+        require_conversation: false,
+        record_local_commit: false,
+        activate_binding_after_success: true,
+    };
+    let result = app.send_file(&request, &context).await;
+    runtime
+        .shutdown(SystemTime::now())
+        .await
+        .map_err(|error| error.to_string())?;
+    let echo = result.map_err(|error| error.to_string())?.value;
+    if let Some(expected) = args.transfer_id {
+        if echo.transfer_id != expected {
+            return Err("transfer id mismatch".to_string());
+        }
     }
-    remember_peer(&args.data_dir, &mut bindings, &trust, now())?;
-    let _ = connection.shutdown().await;
     Ok(format!(
         "asend-send-file saved transfer_id={} manifest_id={} final_digest={} route_epoch={}",
         hex(&echo.transfer_id),
@@ -532,24 +421,38 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
 }
 
 async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
-    let identity = load_or_generate_in_dir(&args.data_dir).map_err(|error| error.to_string())?;
+    let _data_dir_guard =
+        DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
+    let app = crate::open_app(&_data_dir_guard);
     let started = now();
     let local = Subject::new(args.domain, args.peer);
-    let trust = resolve_file_trust(&args.data_dir, args.trust.as_ref(), started)?;
-    let mut bindings = load_file_bindings(&args.data_dir)?;
-    register_peer(&mut bindings, &trust, started)?;
+    let identity = app.identity().map_err(|error| error.to_string())?;
+    let caller = CallerContext::new(CallerKind::Cli, local, identity.endpoint_id())
+        .map_err(|error| error.to_string())?;
+    let (mut bindings, target) = app
+        .prepare_target_binding(
+            &caller,
+            selector_for_trust(&args.trust),
+            TrustPolicy::RegisterPending,
+            started,
+        )
+        .map_err(|error| error.to_string())?;
     let config = business_config(args.domain, args.peer)?;
-    let control_listener = bind_business_listener(args.control_listen, &ProviderPolicy::default())
+    let runtime =
+        NodeRuntime::start(RuntimeConfig::default()).map_err(|error| error.to_string())?;
+    let control_addr = runtime
+        .listen(args.control_listen)
         .await
         .map_err(|error| error.to_string())?;
-    let data_listener = tokio::net::TcpListener::bind(args.data_listen)
+    let data_addr = runtime
+        .listen_data(args.data_listen)
         .await
         .map_err(|error| format!("bind data listener: {error}"))?;
-    let control_addr = control_listener
-        .local_addr()
-        .map_err(|error| error.to_string())?;
-    let data_addr = data_listener
-        .local_addr()
+    runtime
+        .start_data_acceptor(
+            Arc::new(identity.clone()),
+            bindings.store.revoked().to_vec(),
+        )
         .map_err(|error| error.to_string())?;
     if let Some(discover) = args.discover {
         let socket = Arc::new(
@@ -574,46 +477,45 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     }
     println!("asend-receive-file ready control_addr={control_addr} data_addr={data_addr}");
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    let mut connection = accept_business(
-        &control_listener,
-        &ProviderPolicy::default(),
-        &identity,
-        &config,
-        Some(trust.endpoint),
-        &[],
-        &mut bindings,
-        started,
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    let manager = FileManager::open(
-        &args.data_dir.join("files.sqlite"),
-        &args.data_dir.join("files"),
-    )
-    .map_err(|error| error.to_string())?;
-    let load = Arc::new(LoadControl::new(8));
-    let echo = receive_file_transfer(
-        &mut connection,
-        &data_listener,
-        &identity,
-        Some(trust.endpoint),
-        &manager,
-        local,
-        now_ms(),
-        &[],
-        load,
-        local,
-    )
-    .await
-    .map_err(|error| error.to_string())?;
+    let revoked = bindings.store.revoked().to_vec();
+    let mut connection = runtime
+        .accept_one(
+            &ProviderPolicy::default(),
+            &identity,
+            &config,
+            Some(target.endpoint_id),
+            &revoked,
+            &mut bindings.store,
+            started,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let endpoint_key: [u8; 16] = target.endpoint_id[..16].try_into().unwrap_or([0u8; 16]);
+    let request = ReceiveFileRequest {
+        caller,
+        local_subject: local,
+        endpoint_key,
+        target: target.subject,
+        expected_sender_pin: Some(target.endpoint_id),
+        now_ms: now_ms(),
+    };
+    let result = app
+        .receive_file(&identity, &mut connection, &runtime.context(), &request)
+        .await;
     let _ = connection.shutdown().await;
-    remember_peer(&args.data_dir, &mut bindings, &trust, now())?;
+    runtime
+        .shutdown(SystemTime::now())
+        .await
+        .map_err(|error| error.to_string())?;
+    let echo = result.map_err(|error| error.to_string())?;
+    app.activate_target_binding(&mut bindings, &target, now())
+        .map_err(|error| error.to_string())?;
     Ok(format!(
         "asend-receive-file saved transfer_id={} manifest_id={} final_digest={} route_epoch={} output_dir={}",
         hex(&echo.transfer_id),
         hex(&echo.manifest_id),
         hex(&echo.final_digest),
         echo.route_epoch,
-        args.data_dir.join("files").join("output").display()
+        args.data_dir.join(FILES_ROOT_DIR).join("output").display()
     ))
 }

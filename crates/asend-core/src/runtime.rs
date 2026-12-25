@@ -1,39 +1,66 @@
 use std::net::SocketAddr;
-use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use tokio::net::TcpListener;
+
+use crate::data::{DataAcceptor, DataRouter};
 
 use crate::business::{
     accept_business, bind_business_listener, BusinessConfig, BusinessConnection, BusinessError,
     ProviderPolicy,
 };
-use crate::identity::EndpointIdentity;
-use crate::load::{LoadControl, LoadError, ShutdownReport};
-use crate::pairing::BindingStore;
 use crate::sampler::PressureSamplerTask;
 use crate::scheduler::TrafficScheduler;
+use asend_kernel::config::RuntimeConfig;
+use asend_kernel::BindingStore;
+use asend_kernel::EndpointIdentity;
+use asend_kernel::{LoadControl, LoadError, ShutdownReport};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuntimeConfig {
-    pub concurrency: usize,
-    pub sample_interval: Duration,
-    pub shutdown_timeout: Duration,
-    pub extensions_enabled: bool,
-    pub auto_public: bool,
-    pub contribute_uploads: bool,
+#[derive(Clone)]
+pub struct RuntimeContext {
+    load: Arc<LoadControl>,
+    scheduler: TrafficScheduler,
+    data_router: DataRouter,
 }
 
-impl Default for RuntimeConfig {
-    fn default() -> Self {
+impl RuntimeContext {
+    pub fn new(load: Arc<LoadControl>) -> Self {
+        let scheduler = TrafficScheduler::new(load.clone());
+        Self::from_parts(load, scheduler, DataRouter::new())
+    }
+
+    pub fn from_scheduler(scheduler: TrafficScheduler) -> Self {
+        let load = scheduler.load().clone();
+        Self::from_parts(load, scheduler, DataRouter::new())
+    }
+
+    pub fn from_load_and_scheduler(load: Arc<LoadControl>, scheduler: TrafficScheduler) -> Self {
+        Self::from_parts(load, scheduler, DataRouter::new())
+    }
+
+    fn from_parts(
+        load: Arc<LoadControl>,
+        scheduler: TrafficScheduler,
+        data_router: DataRouter,
+    ) -> Self {
         Self {
-            concurrency: 8,
-            sample_interval: Duration::from_secs(1),
-            shutdown_timeout: Duration::from_secs(5),
-            extensions_enabled: false,
-            auto_public: false,
-            contribute_uploads: false,
+            load,
+            scheduler,
+            data_router,
         }
+    }
+
+    pub fn load(&self) -> Arc<LoadControl> {
+        self.load.clone()
+    }
+
+    pub fn scheduler(&self) -> TrafficScheduler {
+        self.scheduler.clone()
+    }
+
+    pub fn data_router(&self) -> DataRouter {
+        self.data_router.clone()
     }
 }
 
@@ -41,18 +68,16 @@ pub struct NodeRuntime {
     config: RuntimeConfig,
     load: Arc<LoadControl>,
     scheduler: TrafficScheduler,
-    sampler: Option<PressureSamplerTask>,
-    listener: Option<TcpListener>,
+    sampler: Mutex<Option<PressureSamplerTask>>,
+    listener: Mutex<Option<Arc<TcpListener>>>,
+    data_router: DataRouter,
+    data_listener: Mutex<Option<TcpListener>>,
+    data_acceptor: Mutex<Option<DataAcceptor>>,
 }
 
 impl NodeRuntime {
     pub fn start(config: RuntimeConfig) -> Result<Self, LoadError> {
-        if config.concurrency == 0
-            || config.sample_interval.is_zero()
-            || config.shutdown_timeout.is_zero()
-        {
-            return Err(LoadError::InvalidSize);
-        }
+        config.validate().map_err(|_| LoadError::InvalidSize)?;
         let load = Arc::new(LoadControl::new(config.concurrency));
         let scheduler = TrafficScheduler::new(load.clone());
         let sampler = PressureSamplerTask::spawn(scheduler.clone(), config.sample_interval)?;
@@ -60,8 +85,11 @@ impl NodeRuntime {
             config,
             load,
             scheduler,
-            sampler: Some(sampler),
-            listener: None,
+            sampler: Mutex::new(Some(sampler)),
+            listener: Mutex::new(None),
+            data_router: DataRouter::new(),
+            data_listener: Mutex::new(None),
+            data_acceptor: Mutex::new(None),
         })
     }
 
@@ -77,17 +105,87 @@ impl NodeRuntime {
         self.scheduler.clone()
     }
 
-    pub async fn listen(&mut self, addr: SocketAddr) -> Result<SocketAddr, BusinessError> {
+    pub fn context(&self) -> RuntimeContext {
+        RuntimeContext::from_parts(
+            self.load.clone(),
+            self.scheduler.clone(),
+            self.data_router.clone(),
+        )
+    }
+
+    pub fn data_router(&self) -> DataRouter {
+        self.data_router.clone()
+    }
+
+    pub async fn listen_data(&self, addr: SocketAddr) -> Result<SocketAddr, BusinessError> {
+        let listener = TcpListener::bind(addr)
+            .await
+            .map_err(|error| BusinessError::Io(error.to_string()))?;
+        let local = listener
+            .local_addr()
+            .map_err(|error| BusinessError::Io(error.to_string()))?;
+        *self.data_listener.lock().expect("data listener lock") = Some(listener);
+        Ok(local)
+    }
+
+    pub fn data_local_addr(&self) -> Option<SocketAddr> {
+        self.data_listener
+            .lock()
+            .expect("data listener lock")
+            .as_ref()
+            .and_then(|listener| listener.local_addr().ok())
+    }
+
+    pub fn start_data_acceptor(
+        &self,
+        identity: Arc<EndpointIdentity>,
+        revoked: Vec<[u8; 32]>,
+    ) -> Result<(), BusinessError> {
+        let mut acceptor = self.data_acceptor.lock().expect("data acceptor lock");
+        if acceptor.is_some() {
+            return Err(BusinessError::InvalidField("data acceptor already started"));
+        }
+        let listener = self
+            .data_listener
+            .lock()
+            .expect("data listener lock")
+            .take()
+            .ok_or_else(|| BusinessError::Io("data listener not bound".to_string()))?;
+        *acceptor = Some(DataAcceptor::start(
+            listener,
+            identity,
+            revoked,
+            self.data_router.clone(),
+            self.load.clone(),
+        ));
+        Ok(())
+    }
+
+    pub fn reset_for_start(&self) -> Result<(), LoadError> {
+        self.load.reset_for_start()?;
+        let mut sampler = self.sampler.lock().expect("sampler lock");
+        if sampler.is_none() {
+            *sampler = Some(PressureSamplerTask::spawn(
+                self.scheduler.clone(),
+                self.config.sample_interval,
+            )?);
+        }
+        Ok(())
+    }
+
+    pub async fn listen(&self, addr: SocketAddr) -> Result<SocketAddr, BusinessError> {
         let listener = bind_business_listener(addr, &ProviderPolicy::default()).await?;
         let local = listener
             .local_addr()
             .map_err(|e| BusinessError::Io(e.to_string()))?;
-        self.listener = Some(listener);
+        *self.listener.lock().expect("listener lock") = Some(Arc::new(listener));
         Ok(local)
     }
 
     pub fn local_addr(&self) -> Option<SocketAddr> {
         self.listener
+            .lock()
+            .expect("listener lock")
             .as_ref()
             .and_then(|listener| listener.local_addr().ok())
     }
@@ -105,10 +203,16 @@ impl NodeRuntime {
     ) -> Result<BusinessConnection, BusinessError> {
         let listener = self
             .listener
-            .as_ref()
+            .lock()
+            .expect("listener lock")
+            .clone()
             .ok_or_else(|| BusinessError::Io("listener not bound".to_string()))?;
-        accept_business(
-            listener,
+        let permit = self
+            .load
+            .try_acquire_connection()
+            .map_err(BusinessError::Load)?;
+        let mut connection = accept_business(
+            listener.as_ref(),
             policy,
             identity,
             config,
@@ -117,12 +221,23 @@ impl NodeRuntime {
             bindings,
             now,
         )
-        .await
+        .await?;
+        connection.attach_connection_permit(permit);
+        Ok(connection)
     }
 
-    pub async fn shutdown(mut self, now: SystemTime) -> Result<ShutdownReport, LoadError> {
-        self.listener.take();
-        if let Some(sampler) = self.sampler.take() {
+    pub async fn shutdown(&self, now: SystemTime) -> Result<ShutdownReport, LoadError> {
+        self.listener.lock().expect("listener lock").take();
+        let acceptor = self
+            .data_acceptor
+            .lock()
+            .expect("data acceptor lock")
+            .take();
+        if let Some(acceptor) = acceptor {
+            acceptor.shutdown().await;
+        }
+        let sampler = self.sampler.lock().expect("sampler lock").take();
+        if let Some(sampler) = sampler {
             sampler.shutdown().await;
         }
         self.load

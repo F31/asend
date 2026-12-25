@@ -9,12 +9,13 @@ use std::sync::Arc;
 
 use asend_core::data::DataChannel;
 use asend_core::duplex::DataDuplex;
-use asend_core::files::FileError;
-use asend_core::identity::{generate_identity_at, pairing_client_config, DATA_ALPN};
-use asend_core::load::LoadControl;
-use asend_core::protocol::{encode_message_with_limit, Block, Message, MAX_DATA_FRAME};
+use asend_core::identity::{generate_identity_at, pairing_client_config};
 use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
+use asend_kernel::FileError;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::DATA_ALPN;
+use asend_protocol::{encode_message_with_limit, Block, Message, MAX_DATA_FRAME};
 
 fn block(data: Vec<u8>) -> Message {
     Message::Block(Block {

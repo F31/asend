@@ -4,14 +4,16 @@ use std::time::{Duration, SystemTime};
 
 use tokio::io::AsyncWriteExt;
 
+use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::identity::{
     generate_identity_at, pairing_client_config, pairing_server_config, validate_certificate,
-    EndpointIdentity, IdentityError, BUSINESS_ALPN, PAIR_ALPN,
 };
-use asend_core::pairing::{
-    accept_pairing, connect_pairing, BindingState, BindingStore, PairCode, PairingError,
-    PairingOutcome, PairingSession, PairingWindow,
+use asend_core::pairing::{accept_pairing, connect_pairing};
+use asend_kernel::{
+    BindingState, BindingStore, PairCode, PairingError, PairingOutcome, PairingSession,
+    PairingWindow,
 };
+use asend_kernel::{EndpointIdentity, IdentityError, BUSINESS_ALPN, PAIR_ALPN};
 
 fn now() -> SystemTime {
     SystemTime::now()
@@ -251,7 +253,7 @@ fn pairing_session_rejects_wrong_nonce_and_business_frames_and_timeout() {
     let confirm_b = b.local_confirm(1, t).unwrap();
 
     // Wrong local_nonce in remote PairConfirm must be rejected before confirm.
-    let wrong_nonce = asend_core::protocol::encode_pair_confirm_frame([9; 16], [2; 16], 1);
+    let wrong_nonce = asend_protocol::encode_pair_confirm_frame([9; 16], [2; 16], 1);
     assert!(matches!(
         a.on_remote_frame(&wrong_nonce, id_b.endpoint_id(), t),
         Err(PairingError::NonceMismatch)
@@ -367,8 +369,9 @@ fn bindings_pending_persist_restart_and_activation_rules() {
     // Persist and reload: pending must stay pending across restart.
     let path = PathBuf::from("/tmp/opencode/a03-bindings-test.json");
     let _ = std::fs::remove_file(&path);
-    store.save(&path).unwrap();
-    let mut loaded = BindingStore::load(&path).unwrap();
+    let repo = JsonBindingRepository::from_path(&path);
+    repo.save(repo.load().unwrap().revision, &store).unwrap();
+    let mut loaded = repo.load().unwrap().store;
     assert_eq!(loaded.state(pin, t), Some(BindingState::Pending));
     assert!(!loaded.is_active(pin, t));
 

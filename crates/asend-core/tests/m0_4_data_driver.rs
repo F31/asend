@@ -4,14 +4,14 @@ use std::time::{Duration, SystemTime};
 use asend_core::data::DataChannel;
 use asend_core::driver::pump_data_once;
 use asend_core::identity::generate_identity_at;
-use asend_core::load::{CongestionLevel, LoadControl};
-use asend_core::protocol::{
+use asend_core::sampler::PressureSampler;
+use asend_core::scheduler::{priority_for_message, Priority, TrafficScheduler};
+use asend_kernel::Subject;
+use asend_kernel::{CongestionLevel, LoadControl};
+use asend_protocol::{
     encode_message, encode_message_with_limit, message_frame_len, Block, Cancel, Credit, DataMark,
     Envelope, Manifest, Message, Offer, Open, Ping, Receipt, MAX_DATA_FRAME,
 };
-use asend_core::sampler::PressureSampler;
-use asend_core::scheduler::{priority_for_message, Priority, TrafficScheduler};
-use asend_core::storage::Subject;
 
 fn subj(tag: u8) -> Subject {
     let mut d = [0u8; 16];

@@ -3,7 +3,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::files::FileError;
+use asend_kernel::FileError;
 
 const HASH_CHUNK: usize = 64 * 1024;
 

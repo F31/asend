@@ -6,11 +6,11 @@ use asend_core::business::{
 };
 use asend_core::duplex::BusinessDuplex;
 use asend_core::identity::generate_identity_at;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Envelope, Message, Ping, Receipt};
 use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_protocol::{Envelope, Message, Ping, Receipt};
 
 fn subj(tag: u8) -> Subject {
     let mut d = [0u8; 16];

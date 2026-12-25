@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use asend_core::load::{CongestionLevel, LoadControl, LoadError};
-use asend_core::protocol::{Block, Message};
 use asend_core::scheduler::{Priority, TrafficScheduler};
-use asend_core::storage::Subject;
+use asend_kernel::Subject;
+use asend_kernel::{CongestionLevel, LoadControl, LoadError};
+use asend_protocol::{Block, Message};
 
 fn subj(tag: u8) -> Subject {
     let mut d = [0u8; 16];

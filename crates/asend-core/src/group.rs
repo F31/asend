@@ -7,11 +7,11 @@ use tokio::task::JoinSet;
 
 use crate::business::{connect_business, BusinessConfig, BusinessError, ProviderPolicy};
 use crate::connection_io::ConnectionIo;
-use crate::identity::EndpointIdentity;
-use crate::pairing::BindingStore;
-use crate::protocol::{Envelope, Message};
-use crate::scheduler::TrafficScheduler;
-use crate::storage::{DeliverySnapshot, MessageStore, ReceiveResult, StorageError, Subject};
+use crate::runtime::RuntimeContext;
+use asend_kernel::BindingStore;
+use asend_kernel::EndpointIdentity;
+use asend_kernel::{DeliverySnapshot, MessageStore, ReceiveResult, StorageError, Subject};
+use asend_protocol::{Envelope, Message};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GroupMember {
@@ -195,8 +195,8 @@ impl From<StorageError> for GroupError {
     }
 }
 
-pub fn receive_group_envelope(
-    store: &MessageStore,
+pub fn receive_group_envelope<S: MessageStore>(
+    store: &S,
     group: &FixedGroup,
     local: Subject,
     origin: Subject,
@@ -261,13 +261,22 @@ enum TargetOutcome {
     Connected(Box<Option<Message>>),
 }
 
-struct GroupSchedule<'a> {
-    scheduler: &'a TrafficScheduler,
-    endpoint_keys: &'a GroupEndpointKeys,
+#[allow(clippy::too_many_arguments)]
+async fn offload_store<S, T, F>(store: &S, operation: F) -> Result<T, GroupError>
+where
+    S: MessageStore + Clone + 'static,
+    T: Send + 'static,
+    F: FnOnce(&S) -> Result<T, StorageError> + Send + 'static,
+{
+    let store = store.clone();
+    tokio::task::spawn_blocking(move || operation(&store))
+        .await
+        .map_err(|error| GroupError::Storage(StorageError::Storage(error.to_string())))?
+        .map_err(GroupError::Storage)
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn dispatch_fixed_group_inner(
+async fn dispatch_fixed_group_inner<S: MessageStore + Clone + 'static>(
     policy: &ProviderPolicy,
     identity: &EndpointIdentity,
     local_config: &BusinessConfig,
@@ -276,16 +285,27 @@ async fn dispatch_fixed_group_inner(
     template: &Envelope,
     addresses: &HashMap<Subject, SocketAddr>,
     bindings: &mut BindingStore,
-    store: &MessageStore,
+    store: &S,
     quota: usize,
     now: SystemTime,
-    schedule: Option<GroupSchedule<'_>>,
+    context: &RuntimeContext,
+    endpoint_keys: &GroupEndpointKeys,
 ) -> Result<GroupDispatchResult, GroupError> {
     let targets = group.validate_outgoing_envelope(sender, template)?;
-    if let Some(schedule) = schedule.as_ref() {
-        schedule.endpoint_keys.validate_for(group, sender)?;
+    endpoint_keys.validate_for(group, sender)?;
+    let scheduler = context.scheduler();
+    let template_for_store = template.clone();
+    let targets_for_store = targets.clone();
+    let prepare_result = offload_store(store, move |store| {
+        store.prepare_group_outbound(sender, &targets_for_store, &template_for_store, quota)
+    })
+    .await;
+    if let Err(GroupError::Storage(error)) = &prepare_result {
+        if matches!(error, StorageError::QuotaExceeded) {
+            return Err(GroupError::Storage(StorageError::QuotaExceeded));
+        }
     }
-    let _ = store.prepare_group_outbound(sender, &targets, template, quota)?;
+    let _ = prepare_result?;
     let message_id = template.message_id.clone();
     let mut delivered = Vec::new();
     let mut offline = Vec::new();
@@ -306,16 +326,10 @@ async fn dispatch_fixed_group_inner(
         let task_endpoint = *endpoint;
         let mut envelope = template.clone();
         envelope.target = subject.target_bytes().to_vec();
-        let schedule_for_task = match schedule.as_ref() {
-            Some(sched) => Some((
-                sched.scheduler.clone(),
-                sched
-                    .endpoint_keys
-                    .get(subject)
-                    .ok_or(GroupError::MissingEndpointKey)?,
-            )),
-            None => None,
-        };
+        let scheduler_for_task = scheduler.clone();
+        let endpoint_key = endpoint_keys
+            .get(subject)
+            .ok_or(GroupError::MissingEndpointKey)?;
         tasks.spawn(async move {
             let outcome = match connect_business(
                 addr,
@@ -331,24 +345,22 @@ async fn dispatch_fixed_group_inner(
             {
                 Ok(mut conn) => {
                     let exchange = {
-                        if let Some((scheduler, key)) = schedule_for_task {
-                            let mut io =
-                                ConnectionIo::scheduled(&mut conn, &scheduler, key, task_subject);
-                            match io.send(&Message::Envelope(envelope)).await {
-                                Ok(()) => io.receive().await,
-                                Err(error) => Err(error),
-                            }
-                        } else {
-                            let mut io = ConnectionIo::direct(&mut conn);
-                            match io.send(&Message::Envelope(envelope)).await {
-                                Ok(()) => io.receive().await,
-                                Err(error) => Err(error),
-                            }
+                        let mut io = ConnectionIo::scheduled(
+                            &mut conn,
+                            &scheduler_for_task,
+                            endpoint_key,
+                            task_subject,
+                        );
+                        match io.send(&Message::Envelope(envelope)).await {
+                            Ok(()) => io.receive().await,
+                            Err(error) => Err(error),
                         }
                     };
-                    let _ =
-                        tokio::time::timeout(std::time::Duration::from_secs(1), conn.shutdown())
-                            .await;
+                    let _ = tokio::time::timeout(
+                        asend_kernel::config::DEFAULT_CONNECTION_SHUTDOWN_GRACE,
+                        conn.shutdown(),
+                    )
+                    .await;
                     TargetOutcome::Connected(Box::new(exchange.ok()))
                 }
                 Err(BusinessError::Io(_)) | Err(BusinessError::HandshakeTimeout) => {
@@ -370,17 +382,46 @@ async fn dispatch_fixed_group_inner(
             TargetOutcome::Failed => failed.push(*subject),
             TargetOutcome::Connected(receipt) => {
                 let _ = bindings.activate_after_agree(*endpoint, now, true);
-                store.begin_attempt(sender, *subject, *endpoint, &message_id)?;
+                let subject_copy = *subject;
+                let endpoint_copy = *endpoint;
+                let message_id_for_store = message_id.clone();
+                offload_store(store, move |store| {
+                    store.begin_attempt(sender, subject_copy, endpoint_copy, &message_id_for_store)
+                })
+                .await?;
                 match *receipt {
                     Some(Message::Receipt(receipt)) => {
-                        match store.apply_receipt(sender, *subject, *endpoint, *endpoint, &receipt)
+                        let subject_copy = *subject;
+                        let endpoint_copy = *endpoint;
+                        let receipt_for_store = receipt.clone();
+                        match offload_store(store, move |store| {
+                            store.apply_receipt(
+                                sender,
+                                subject_copy,
+                                endpoint_copy,
+                                endpoint_copy,
+                                &receipt_for_store,
+                            )
+                        })
+                        .await
                         {
                             Ok(_) => delivered.push(*subject),
                             Err(_) => failed.push(*subject),
                         }
                     }
                     _ => {
-                        let _ = store.mark_unknown(sender, *subject, *endpoint, &message_id);
+                        let subject_copy = *subject;
+                        let endpoint_copy = *endpoint;
+                        let message_id_for_store = message_id.clone();
+                        let _ = offload_store(store, move |store| {
+                            store.mark_unknown(
+                                sender,
+                                subject_copy,
+                                endpoint_copy,
+                                &message_id_for_store,
+                            )
+                        })
+                        .await;
                         failed.push(*subject);
                     }
                 }
@@ -390,7 +431,15 @@ async fn dispatch_fixed_group_inner(
 
     let mut snapshots = Vec::new();
     for (subject, endpoint) in &targets {
-        snapshots.push(store.delivery(sender, *subject, *endpoint, &message_id)?);
+        let subject_copy = *subject;
+        let endpoint_copy = *endpoint;
+        let message_id_for_store = message_id.clone();
+        snapshots.push(
+            offload_store(store, move |store| {
+                store.delivery(sender, subject_copy, endpoint_copy, &message_id_for_store)
+            })
+            .await?,
+        );
     }
     Ok(GroupDispatchResult {
         delivered,
@@ -401,7 +450,7 @@ async fn dispatch_fixed_group_inner(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn dispatch_fixed_group(
+pub async fn dispatch_fixed_group<S: MessageStore + Clone + 'static>(
     policy: &ProviderPolicy,
     identity: &EndpointIdentity,
     local_config: &BusinessConfig,
@@ -410,41 +459,10 @@ pub async fn dispatch_fixed_group(
     template: &Envelope,
     addresses: &HashMap<Subject, SocketAddr>,
     bindings: &mut BindingStore,
-    store: &MessageStore,
+    store: &S,
     quota: usize,
     now: SystemTime,
-) -> Result<GroupDispatchResult, GroupError> {
-    dispatch_fixed_group_inner(
-        policy,
-        identity,
-        local_config,
-        group,
-        sender,
-        template,
-        addresses,
-        bindings,
-        store,
-        quota,
-        now,
-        None,
-    )
-    .await
-}
-
-#[allow(clippy::too_many_arguments)]
-pub async fn dispatch_fixed_group_scheduled(
-    policy: &ProviderPolicy,
-    identity: &EndpointIdentity,
-    local_config: &BusinessConfig,
-    group: &FixedGroup,
-    sender: Subject,
-    template: &Envelope,
-    addresses: &HashMap<Subject, SocketAddr>,
-    bindings: &mut BindingStore,
-    store: &MessageStore,
-    quota: usize,
-    now: SystemTime,
-    scheduler: &TrafficScheduler,
+    context: &RuntimeContext,
     endpoint_keys: &GroupEndpointKeys,
 ) -> Result<GroupDispatchResult, GroupError> {
     dispatch_fixed_group_inner(
@@ -459,15 +477,13 @@ pub async fn dispatch_fixed_group_scheduled(
         store,
         quota,
         now,
-        Some(GroupSchedule {
-            scheduler,
-            endpoint_keys,
-        }),
+        context,
+        endpoint_keys,
     )
     .await
 }
 
-pub fn persist_group(store: &MessageStore, group: &FixedGroup) -> Result<(), GroupError> {
+pub fn persist_group<S: MessageStore>(store: &S, group: &FixedGroup) -> Result<(), GroupError> {
     let members: Vec<(Subject, [u8; 32])> = group
         .sorted_members()
         .into_iter()
@@ -478,8 +494,8 @@ pub fn persist_group(store: &MessageStore, group: &FixedGroup) -> Result<(), Gro
         .map_err(GroupError::Storage)
 }
 
-pub fn revoke_group_member(
-    store: &MessageStore,
+pub fn revoke_group_member<S: MessageStore>(
+    store: &S,
     conversation_id: [u8; 16],
     subject: Subject,
 ) -> Result<bool, GroupError> {
@@ -488,8 +504,8 @@ pub fn revoke_group_member(
         .map_err(GroupError::Storage)
 }
 
-pub fn load_fixed_group(
-    store: &MessageStore,
+pub fn load_fixed_group<S: MessageStore>(
+    store: &S,
     conversation_id: [u8; 16],
 ) -> Result<Option<FixedGroup>, GroupError> {
     let Some(record) = store

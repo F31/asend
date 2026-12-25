@@ -6,17 +6,17 @@ use asend_core::business::{
     ProviderPolicy,
 };
 use asend_core::data::DataChannel;
-use asend_core::files::{
-    blake3_32, FileError, FileManager, FileManifest, ManifestEntry, TransferKey, TransferState,
-};
 use asend_core::identity::generate_identity_at;
-use asend_core::load::{
+use asend_kernel::BindingStore;
+use asend_kernel::Subject;
+use asend_kernel::{blake3_32, FileError, FileManifest, ManifestEntry, TransferKey, TransferState};
+use asend_kernel::{
     pressure_value, BudgetSnapshot, CongestionController, CongestionLevel, Direction, Lifecycle,
     LoadControl, LoadError, NodeBudget, RevocationGate, ShutdownController,
 };
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Envelope, Message, Ping};
-use asend_core::storage::{MessageStore, Subject};
+use asend_protocol::{Envelope, Message, Ping};
+use asend_store_sqlite::FileManager;
+use asend_store_sqlite::MessageStore;
 
 fn now_ms() -> u64 {
     SystemTime::now()

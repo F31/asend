@@ -8,16 +8,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
+use asend_core::data::DataAcceptor;
 use asend_core::duplex::BusinessDuplex;
-use asend_core::files::{FileManager, FileManifest, ManifestEntry};
 use asend_core::hashing::blake3_file;
 use asend_core::identity::generate_identity_at;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Message, Ping};
-use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
-use asend_core::transfer::{receive_file_transfer_scheduled, send_file_transfer_scheduled};
+use asend_core::runtime::RuntimeContext;
+use asend_core::transfer::{FileTransferService, TransferOptions};
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::{FileManifest, ManifestEntry};
+use asend_protocol::{Message, Ping};
+use asend_store_sqlite::FileManager;
 
 const SOURCE_GEN_CHUNK: usize = 1024 * 1024;
 
@@ -150,13 +152,10 @@ fn binding_for(remote: Subject, remote_pin: [u8; 32], t: SystemTime) -> BindingS
 }
 
 fn business_config(subject: Subject) -> Result<BusinessConfig, String> {
-    let caps = ["durable_receipt", "envelope", "file_v1", "route_epoch"];
-    BusinessConfig::new(
+    BusinessConfig::from_profile(
         subject.domain_id,
         subject.peer_id,
-        &caps,
-        &["file_v1"],
-        65_536,
+        asend_kernel::config::CAPABILITY_FILE_TRANSFER,
     )
     .map_err(|e| e.to_string())
 }
@@ -225,8 +224,15 @@ async fn run_round(
         samples
     });
 
-    let recv_load = Arc::new(LoadControl::new(8));
-    let recv_scheduler = TrafficScheduler::new(recv_load.clone());
+    let recv_context = RuntimeContext::new(Arc::new(LoadControl::new(8)));
+    let recv_load = recv_context.load();
+    let data_acceptor = DataAcceptor::start(
+        data_listener,
+        Arc::new(receiver_id.clone()),
+        vec![],
+        recv_context.data_router(),
+        recv_load.clone(),
+    );
     let receiver_file_id = receiver_id.clone();
     let receiver_file_cfg = receiver_cfg.clone();
     let receiver_file_root = recv_root.clone();
@@ -246,23 +252,21 @@ async fn run_round(
         .await
         .map_err(|e| e.to_string())?;
         let mgr = FileManager::open(&recv_db, &receiver_file_root).map_err(|e| e.to_string())?;
-        receive_file_transfer_scheduled(
-            &mut conn,
-            &recv_scheduler,
-            [2u8; 16],
-            sender_subj,
-            &data_listener,
-            &receiver_file_id,
-            Some(sender_pin),
-            &mgr,
-            receiver_subj,
-            now_ms(),
-            &[],
-            recv_scheduler.load().clone(),
-            receiver_subj,
-        )
-        .await
-        .map_err(|e| e.to_string())
+        let service = FileTransferService::new(recv_context);
+        service
+            .receive(
+                &mut conn,
+                [2u8; 16],
+                sender_subj,
+                &receiver_file_id,
+                Some(sender_pin),
+                &mgr,
+                receiver_subj,
+                now_ms(),
+                TransferOptions::default(),
+            )
+            .await
+            .map_err(|e| e.to_string())
     });
 
     let receiver_msg_id = receiver_id.clone();
@@ -293,12 +297,12 @@ async fn run_round(
         Ok::<usize, String>(received)
     });
 
-    let sender_load = Arc::new(LoadControl::new(8));
-    let sender_scheduler = TrafficScheduler::new(sender_load.clone());
+    let sender_context = RuntimeContext::new(Arc::new(LoadControl::new(8)));
+    let sender_load = sender_context.load();
+    let sender_scheduler = sender_context.scheduler();
     let sender_file_bindings = binding_for(receiver_subj, receiver_pin, t);
     let sender_file_id = sender_id.clone();
     let sender_file_cfg = sender_cfg.clone();
-    let sender_file_scheduler = sender_scheduler.clone();
     let file_sender = tokio::spawn(async move {
         let mut bindings = sender_file_bindings;
         let mut conn = connect_business(
@@ -314,20 +318,22 @@ async fn run_round(
         .await
         .map_err(|e| e.to_string())?;
         let started = Instant::now();
-        let echo = send_file_transfer_scheduled(
-            &mut conn,
-            &sender_file_scheduler,
-            [1u8; 16],
-            receiver_subj,
-            data_addr,
-            &sender_file_id,
-            receiver_pin,
-            &manifest,
-            &source_dir,
-            &[],
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+        let service = FileTransferService::new(sender_context);
+        let echo = service
+            .send(
+                &mut conn,
+                [1u8; 16],
+                receiver_subj,
+                data_addr,
+                &sender_file_id,
+                receiver_pin,
+                &manifest,
+                &source_dir,
+                &[],
+                TransferOptions::default(),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
         Ok::<_, String>((started.elapsed(), echo.final_digest))
     });
 
@@ -431,6 +437,7 @@ async fn run_round(
     let p95 = percentile_us(&latencies, 0.95);
     let p99 = percentile_us(&latencies, 0.99);
     let max = latencies.last().copied().unwrap_or(0);
+    data_acceptor.shutdown().await;
     let peak = sender_load.budget.peak_snapshot();
     let recv_peak = recv_load.budget.peak_snapshot();
     let rss = rss_hwm_kb().unwrap_or(0);

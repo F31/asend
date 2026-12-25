@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use asend_core::load::{Lifecycle, LoadControl, LoadError};
 use asend_core::platform::{PlatformExit, ShutdownHandle};
+use asend_kernel::{Lifecycle, LoadControl, LoadError};
 
 #[test]
 fn platform_exit_codes_are_conventional() {

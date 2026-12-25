@@ -1,7 +1,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::protocol::Envelope;
-use asend_core::storage::{MessageStore, Subject};
+use asend_kernel::Subject;
+use asend_protocol::Envelope;
+use asend_store_sqlite::MessageStore;
 
 #[test]
 fn read_only_store_snapshots_metadata_and_rejects_writes_without_creating_missing_db() {

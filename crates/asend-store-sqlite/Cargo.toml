@@ -1,0 +1,22 @@
+[package]
+name = "asend-store-sqlite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["transfer"]
+transfer = ["asend-core/transfer", "dep:tokio"]
+
+[dependencies]
+asend-kernel = { path = "../asend-kernel" }
+asend-protocol = { path = "../asend-protocol" }
+asend-core = { path = "../asend-core", default-features = false }
+getrandom = "0.3"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "macros", "sync"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"

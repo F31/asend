@@ -2,9 +2,11 @@ use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use asend_core::files::FileManager;
+use asend_core::binding_repository::JsonBindingRepository;
+
 use asend_core::identity::load_or_generate_in_dir;
-use asend_core::pairing::{BindingState, BindingStore};
+use asend_kernel::{BindingState, BindingStore};
+use asend_store_sqlite::FileManager;
 
 fn uniq(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -140,12 +142,18 @@ fn send_file_and_receive_file_transfer_loopback_with_saved_evidence() {
     assert_eq!(summaries[0].state.as_str(), "SAVED");
     assert!(summaries[0].saved_evidence);
     assert!(summaries[0].final_digest_present);
-    let sender_bindings = BindingStore::load(&sender_dir.join("bindings.json")).unwrap();
+    let sender_bindings = JsonBindingRepository::from_path(&sender_dir.join("bindings.json"))
+        .load()
+        .unwrap()
+        .store;
     assert_eq!(
         sender_bindings.state(receiver_identity.endpoint_id(), SystemTime::now()),
         Some(BindingState::Active)
     );
-    let receiver_bindings = BindingStore::load(&receiver_dir.join("bindings.json")).unwrap();
+    let receiver_bindings = JsonBindingRepository::from_path(&receiver_dir.join("bindings.json"))
+        .load()
+        .unwrap()
+        .store;
     assert_eq!(
         receiver_bindings.state(sender_identity.endpoint_id(), SystemTime::now()),
         Some(BindingState::Active)
@@ -271,7 +279,9 @@ fn auto_trust_rejects_multiple_saved_bindings() {
             .unwrap();
         bindings.activate_after_agree(endpoint, now, true).unwrap();
     }
-    bindings.save(&base.join("bindings.json")).unwrap();
+    JsonBindingRepository::from_path(&base.join("bindings.json"))
+        .save(0, &bindings)
+        .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
         .args([
             "receive-file",

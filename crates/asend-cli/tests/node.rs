@@ -225,7 +225,7 @@ fn node_listen_binds_port_and_closes_on_sigterm() {
 async fn node_accepts_trusted_business_client_after_provisioning() {
     use asend_core::business::{connect_business, BusinessConfig, ProviderPolicy};
     use asend_core::identity::generate_identity_at;
-    use asend_core::pairing::BindingStore;
+    use asend_kernel::BindingStore;
     use std::time::{Duration, SystemTime};
 
     fn read_ready(
@@ -356,16 +356,16 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         format!("asend-node accepted peer={}", hex(&client_pin))
     );
     client
-        .send(&asend_core::protocol::Message::Ping(
-            asend_core::protocol::Ping { nonce: 42 },
-        ))
+        .send(&asend_protocol::Message::Ping(asend_protocol::Ping {
+            nonce: 42,
+        }))
         .await
         .unwrap();
     let mut pinged = String::new();
     server_reader.read_line(&mut pinged).unwrap();
     assert_eq!(pinged.trim(), "asend-node ping nonce=42");
     match client.receive().await.unwrap() {
-        asend_core::protocol::Message::Pong(pong) => assert_eq!(pong.nonce, 42),
+        asend_protocol::Message::Pong(pong) => assert_eq!(pong.nonce, 42),
         other => panic!("expected pong, got {other:?}"),
     }
     let mut second = connect_business(
@@ -387,26 +387,26 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         format!("asend-node accepted peer={}", hex(&client_pin))
     );
     second
-        .send(&asend_core::protocol::Message::Ping(
-            asend_core::protocol::Ping { nonce: 43 },
-        ))
+        .send(&asend_protocol::Message::Ping(asend_protocol::Ping {
+            nonce: 43,
+        }))
         .await
         .unwrap();
     let mut pinged_second = String::new();
     server_reader.read_line(&mut pinged_second).unwrap();
     assert_eq!(pinged_second.trim(), "asend-node ping nonce=43");
     match second.receive().await.unwrap() {
-        asend_core::protocol::Message::Pong(pong) => assert_eq!(pong.nonce, 43),
+        asend_protocol::Message::Pong(pong) => assert_eq!(pong.nonce, 43),
         other => panic!("expected pong, got {other:?}"),
     }
     let now_ms = now
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let envelope = asend_core::protocol::Envelope {
+    let envelope = asend_protocol::Envelope {
         message_id: vec![9u8; 16],
         conversation_id: vec![8u8; 16],
-        target: asend_core::storage::Subject::new(server_d, server_p)
+        target: asend_kernel::Subject::new(server_d, server_p)
             .target_bytes()
             .to_vec(),
         kind: 1,
@@ -423,7 +423,7 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         reply_mode: None,
     };
     client
-        .send(&asend_core::protocol::Message::Envelope(envelope.clone()))
+        .send(&asend_protocol::Message::Envelope(envelope.clone()))
         .await
         .unwrap();
     let mut stored = String::new();
@@ -433,14 +433,14 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope duplicate=false count=1 receipt=true"
     );
     let receipt = match client.receive().await.unwrap() {
-        asend_core::protocol::Message::Receipt(receipt) => receipt,
+        asend_protocol::Message::Receipt(receipt) => receipt,
         other => panic!("expected receipt, got {other:?}"),
     };
     assert_eq!(receipt.message_id, vec![9u8; 16]);
     assert_eq!(receipt.result, 2);
     assert_eq!(receipt.endpoint_id, server_pin.to_vec());
     client
-        .send(&asend_core::protocol::Message::Envelope(envelope.clone()))
+        .send(&asend_protocol::Message::Envelope(envelope.clone()))
         .await
         .unwrap();
     let mut duplicate = String::new();
@@ -450,7 +450,7 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope duplicate=true count=1 receipt=true"
     );
     let duplicate_receipt = match client.receive().await.unwrap() {
-        asend_core::protocol::Message::Receipt(receipt) => receipt,
+        asend_protocol::Message::Receipt(receipt) => receipt,
         other => panic!("expected receipt, got {other:?}"),
     };
     assert_eq!(duplicate_receipt, receipt);
@@ -462,7 +462,7 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
             .unwrap()
             .as_nanos()
     ));
-    client_id.save_to_dir(&client_dir).unwrap();
+    asend_core::identity::save_identity_to_dir(&client_id, &client_dir).unwrap();
     let sent = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
         .arg("send")
         .arg("--data-dir")
@@ -515,19 +515,16 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         *slot = u8::from_str_radix(&sent_message_hex[i * 2..i * 2 + 2], 16).unwrap();
     }
     let sent_store =
-        asend_core::storage::MessageStore::open(&client_dir.join("messages.db")).unwrap();
+        asend_store_sqlite::MessageStore::open(&client_dir.join("messages.db")).unwrap();
     let snapshot = sent_store
         .delivery(
-            asend_core::storage::Subject::new(client_d, client_p),
-            asend_core::storage::Subject::new(server_d, server_p),
+            asend_kernel::Subject::new(client_d, client_p),
+            asend_kernel::Subject::new(server_d, server_p),
             server_pin,
             &sent_message_id,
         )
         .unwrap();
-    assert_eq!(
-        snapshot.state,
-        asend_core::storage::DeliveryState::Delivered
-    );
+    assert_eq!(snapshot.state, asend_kernel::DeliveryState::Delivered);
     assert_eq!(snapshot.receipt_result, Some(2));
     let mut cli_accepted = String::new();
     server_reader.read_line(&mut cli_accepted).unwrap();
@@ -599,18 +596,18 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope duplicate=false count=3 receipt=true"
     );
     let accepted_store =
-        asend_core::storage::MessageStore::open(&client_dir.join("messages.db")).unwrap();
+        asend_store_sqlite::MessageStore::open(&client_dir.join("messages.db")).unwrap();
     let accepted_snapshot = accepted_store
         .delivery(
-            asend_core::storage::Subject::new(client_d, client_p),
-            asend_core::storage::Subject::new(server_d, server_p),
+            asend_kernel::Subject::new(client_d, client_p),
+            asend_kernel::Subject::new(server_d, server_p),
             server_pin,
             &[0x55; 16],
         )
         .unwrap();
     assert_eq!(
         accepted_snapshot.state,
-        asend_core::storage::DeliveryState::Accepted
+        asend_kernel::DeliveryState::Accepted
     );
     assert_eq!(accepted_snapshot.receipt_result, Some(1));
     let local_message_hex = "77".repeat(16);
@@ -671,18 +668,18 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope duplicate=false count=4 receipt=false"
     );
     let local_store =
-        asend_core::storage::MessageStore::open(&client_dir.join("messages.db")).unwrap();
+        asend_store_sqlite::MessageStore::open(&client_dir.join("messages.db")).unwrap();
     let local_snapshot = local_store
         .delivery(
-            asend_core::storage::Subject::new(client_d, client_p),
-            asend_core::storage::Subject::new(server_d, server_p),
+            asend_kernel::Subject::new(client_d, client_p),
+            asend_kernel::Subject::new(server_d, server_p),
             server_pin,
             &[0x77; 16],
         )
         .unwrap();
     assert_eq!(
         local_snapshot.state,
-        asend_core::storage::DeliveryState::LocalWrite
+        asend_kernel::DeliveryState::LocalWrite
     );
     assert_eq!(local_snapshot.receipt_result, None);
     let rejected_message_hex = "33".repeat(16);
@@ -734,18 +731,18 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope rejected kind=rejected result=3"
     );
     let rejected_store =
-        asend_core::storage::MessageStore::open(&client_dir.join("messages.db")).unwrap();
+        asend_store_sqlite::MessageStore::open(&client_dir.join("messages.db")).unwrap();
     let rejected_snapshot = rejected_store
         .delivery(
-            asend_core::storage::Subject::new(client_d, client_p),
-            asend_core::storage::Subject::new([0x99; 16], server_p),
+            asend_kernel::Subject::new(client_d, client_p),
+            asend_kernel::Subject::new([0x99; 16], server_p),
             server_pin,
             &[0x33; 16],
         )
         .unwrap();
     assert_eq!(
         rejected_snapshot.state,
-        asend_core::storage::DeliveryState::Rejected
+        asend_kernel::DeliveryState::Rejected
     );
     std::fs::remove_dir_all(&client_dir).unwrap();
     drop(second);
@@ -796,7 +793,7 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         format!("asend-node accepted peer={}", hex(&client_pin))
     );
     restarted_client
-        .send(&asend_core::protocol::Message::Envelope(envelope))
+        .send(&asend_protocol::Message::Envelope(envelope))
         .await
         .unwrap();
     let mut restarted_stored = String::new();
@@ -806,7 +803,7 @@ async fn node_accepts_trusted_business_client_after_provisioning() {
         "asend-node envelope duplicate=true count=4 receipt=true"
     );
     match restarted_client.receive().await.unwrap() {
-        asend_core::protocol::Message::Receipt(again) => assert_eq!(again, receipt),
+        asend_protocol::Message::Receipt(again) => assert_eq!(again, receipt),
         other => panic!("expected receipt, got {other:?}"),
     }
     let restarted_rest = stop(&mut restarted, &mut restarted_reader);
@@ -993,16 +990,16 @@ fn send_persists_queued_delivery_when_connect_fails() {
     );
     assert!(stderr.contains("attempt=1/3"), "stderr={stderr:?}");
     assert!(stderr.contains("attempt=3/3"), "stderr={stderr:?}");
-    let store = asend_core::storage::MessageStore::open(&dir.join("messages.db")).unwrap();
+    let store = asend_store_sqlite::MessageStore::open(&dir.join("messages.db")).unwrap();
     let snapshot = store
         .delivery(
-            asend_core::storage::Subject::new([0x31; 16], [0x32; 16]),
-            asend_core::storage::Subject::new([0x41; 16], [0x42; 16]),
+            asend_kernel::Subject::new([0x31; 16], [0x32; 16]),
+            asend_kernel::Subject::new([0x41; 16], [0x42; 16]),
             [0xaa; 32],
             &[0x11; 16],
         )
         .unwrap();
-    assert_eq!(snapshot.state, asend_core::storage::DeliveryState::Queued);
+    assert_eq!(snapshot.state, asend_kernel::DeliveryState::Queued);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -1066,7 +1063,7 @@ fn node_rejects_corrupt_store_without_overwriting() {
 #[cfg(unix)]
 #[test]
 fn pair_cli_exchanges_codes_and_persists_pending_binding() {
-    use asend_core::pairing::{BindingState, BindingStore};
+    use asend_kernel::BindingState;
     use std::io::Write;
     use std::time::{Duration, SystemTime};
     let now = SystemTime::now();
@@ -1081,8 +1078,8 @@ fn pair_cli_exchanges_codes_and_persists_pending_binding() {
     let dir_b = base.join("b");
     let id_a = asend_core::identity::generate_identity_at(now, 960).unwrap();
     let id_b = asend_core::identity::generate_identity_at(now, 961).unwrap();
-    id_a.save_to_dir(&dir_a).unwrap();
-    id_b.save_to_dir(&dir_b).unwrap();
+    asend_core::identity::save_identity_to_dir(&id_a, &dir_a).unwrap();
+    asend_core::identity::save_identity_to_dir(&id_b, &dir_b).unwrap();
     let domain_a = [0x71u8; 16];
     let peer_a = [0x72u8; 16];
     let domain_b = [0x81u8; 16];
@@ -1194,13 +1191,23 @@ fn pair_cli_exchanges_codes_and_persists_pending_binding() {
         )
     );
     let deadline = SystemTime::now() + Duration::from_secs(1);
-    let store_a = BindingStore::load(&dir_a.join("bindings.json")).unwrap();
+    let store_a = asend_core::binding_repository::JsonBindingRepository::from_path(
+        &dir_a.join("bindings.json"),
+    )
+    .load()
+    .unwrap()
+    .store;
     assert_eq!(store_a.len(), 1);
     assert_eq!(
         store_a.state(id_b.endpoint_id(), deadline),
         Some(BindingState::Pending)
     );
-    let store_b = BindingStore::load(&dir_b.join("bindings.json")).unwrap();
+    let store_b = asend_core::binding_repository::JsonBindingRepository::from_path(
+        &dir_b.join("bindings.json"),
+    )
+    .load()
+    .unwrap()
+    .store;
     assert_eq!(store_b.len(), 1);
     assert_eq!(
         store_b.state(id_a.endpoint_id(), deadline),
@@ -1282,7 +1289,12 @@ fn pair_cli_exchanges_codes_and_persists_pending_binding() {
     let mut rest = String::new();
     node_out.read_to_string(&mut rest).unwrap();
     assert!(rest.contains("asend-node stopped"), "rest={rest:?}");
-    let store_a = BindingStore::load(&dir_a.join("bindings.json")).unwrap();
+    let store_a = asend_core::binding_repository::JsonBindingRepository::from_path(
+        &dir_a.join("bindings.json"),
+    )
+    .load()
+    .unwrap()
+    .store;
     assert_eq!(
         store_a.state(
             id_b.endpoint_id(),
@@ -1323,8 +1335,8 @@ fn group_send_cli_delivers_to_member() {
     let send_dir = base.join("send");
     let id_r = asend_core::identity::generate_identity_at(now, 970).unwrap();
     let id_s = asend_core::identity::generate_identity_at(now, 971).unwrap();
-    id_r.save_to_dir(&recv_dir).unwrap();
-    id_s.save_to_dir(&send_dir).unwrap();
+    asend_core::identity::save_identity_to_dir(&id_r, &recv_dir).unwrap();
+    asend_core::identity::save_identity_to_dir(&id_s, &send_dir).unwrap();
     let rd = [0xa1u8; 16];
     let rp = [0xa2u8; 16];
     let sd = [0xb1u8; 16];
@@ -1537,15 +1549,15 @@ fn console_cli_shows_sanitized_snapshot_without_content() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let store = asend_core::storage::MessageStore::open(&dir.join("messages.db")).unwrap();
+    let store = asend_store_sqlite::MessageStore::open(&dir.join("messages.db")).unwrap();
     let now_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let envelope = asend_core::protocol::Envelope {
+    let envelope = asend_protocol::Envelope {
         message_id: vec![0x9a; 16],
         conversation_id: vec![0x9b; 16],
-        target: asend_core::storage::Subject::new([3; 16], [4; 16])
+        target: asend_kernel::Subject::new([3; 16], [4; 16])
             .target_bytes()
             .to_vec(),
         kind: 1,
@@ -1563,8 +1575,8 @@ fn console_cli_shows_sanitized_snapshot_without_content() {
     };
     store
         .prepare_outbound(
-            asend_core::storage::Subject::new([1; 16], [2; 16]),
-            asend_core::storage::Subject::new([3; 16], [4; 16]),
+            asend_kernel::Subject::new([1; 16], [2; 16]),
+            asend_kernel::Subject::new([3; 16], [4; 16]),
             [5; 32],
             &envelope,
             now_ms,

@@ -1,7 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::files::{blake3_32, FileError};
 use asend_core::hashing::blake3_file;
+use asend_kernel::{blake3_32, FileError};
 
 fn temp_file(tag: &str, data: &[u8]) -> std::path::PathBuf {
     let mut b = [0u8; 6];

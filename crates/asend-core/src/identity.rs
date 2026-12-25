@@ -1,7 +1,9 @@
-use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use asend_kernel::config::{IDENTITY_CERT_FILE, IDENTITY_KEY_FILE};
+use asend_kernel::{EndpointIdentity, IdentityError, ValidatedCertificate};
 
 use rcgen::{
     CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
@@ -16,97 +18,30 @@ use sha2::{Digest, Sha256};
 use x509_parser::certificate::X509Certificate;
 use x509_parser::prelude::FromDer;
 
-pub const PAIR_ALPN: &[u8] = b"asend-pair/1";
-pub const BUSINESS_ALPN: &[u8] = b"asend/1";
-pub const DATA_ALPN: &[u8] = b"asend-data/1";
-
 const ED25519_OID: &str = "1.3.101.112";
 const KEY_USAGE_OID: &str = "2.5.29.15";
 const BASIC_CONSTRAINTS_OID: &str = "2.5.29.19";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IdentityError {
-    Certificate(String),
-    Expired,
-    InvalidProfile(&'static str),
-    UnknownCriticalExtension(String),
-    FingerprintMismatch,
-    Revoked,
-    TlsConfig(String),
+pub fn save_identity_to_dir(identity: &EndpointIdentity, dir: &Path) -> Result<(), IdentityError> {
+    std::fs::create_dir_all(dir).map_err(|e| IdentityError::Certificate(e.to_string()))?;
+    crate::persist::atomic_write(dir, IDENTITY_CERT_FILE, identity.cert_der(), None)
+        .map_err(|e| IdentityError::Certificate(e.to_string()))?;
+    crate::persist::atomic_write(dir, IDENTITY_KEY_FILE, identity.key_pkcs8(), Some(0o600))
+        .map_err(|e| IdentityError::Certificate(e.to_string()))?;
+    Ok(())
 }
 
-impl fmt::Display for IdentityError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Certificate(e) => write!(f, "certificate error: {e}"),
-            Self::Expired => f.write_str("certificate not valid at current time"),
-            Self::InvalidProfile(r) => write!(f, "certificate profile violation: {r}"),
-            Self::UnknownCriticalExtension(oid) => {
-                write!(f, "unknown critical extension {oid}")
-            }
-            Self::FingerprintMismatch => f.write_str("peer SPKI fingerprint mismatch"),
-            Self::Revoked => f.write_str("peer certificate revoked locally"),
-            Self::TlsConfig(e) => write!(f, "tls config error: {e}"),
-        }
-    }
-}
-
-impl std::error::Error for IdentityError {}
-
-#[derive(Debug, Clone)]
-pub struct EndpointIdentity {
-    cert_der: Vec<u8>,
-    key_pkcs8: Vec<u8>,
-    endpoint_id: [u8; 32],
-}
-
-impl EndpointIdentity {
-    pub fn cert_der(&self) -> &[u8] {
-        &self.cert_der
-    }
-
-    pub fn key_pkcs8(&self) -> &[u8] {
-        &self.key_pkcs8
-    }
-
-    pub fn endpoint_id(&self) -> [u8; 32] {
-        self.endpoint_id
-    }
-
-    pub fn save_to_dir(&self, dir: &Path) -> Result<(), IdentityError> {
-        std::fs::create_dir_all(dir).map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        let cert_path = dir.join("cert.der");
-        let key_path = dir.join("key.pk8");
-        std::fs::write(&cert_path, &self.cert_der)
-            .map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        std::fs::write(&key_path, &self.key_pkcs8)
-            .map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))
-                .map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        }
-        Ok(())
-    }
-
-    pub fn load_from_dir(dir: &Path) -> Result<Self, IdentityError> {
-        let cert_der = std::fs::read(dir.join("cert.der"))
-            .map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        let key_pkcs8 = std::fs::read(dir.join("key.pk8"))
-            .map_err(|e| IdentityError::Certificate(e.to_string()))?;
-        let endpoint_id = spki_sha256(&cert_der)?;
-        Ok(Self {
-            cert_der,
-            key_pkcs8,
-            endpoint_id,
-        })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ValidatedCertificate {
-    pub endpoint_id: [u8; 32],
+pub fn load_identity_from_dir(dir: &Path) -> Result<EndpointIdentity, IdentityError> {
+    let cert_der = std::fs::read(dir.join(IDENTITY_CERT_FILE))
+        .map_err(|e| IdentityError::Certificate(e.to_string()))?;
+    let key_pkcs8 = std::fs::read(dir.join(IDENTITY_KEY_FILE))
+        .map_err(|e| IdentityError::Certificate(e.to_string()))?;
+    let endpoint_id = spki_sha256(&cert_der)?;
+    Ok(EndpointIdentity::from_parts(
+        cert_der,
+        key_pkcs8,
+        endpoint_id,
+    ))
 }
 
 pub fn spki_sha256(cert_der: &[u8]) -> Result<[u8; 32], IdentityError> {
@@ -118,14 +53,14 @@ pub fn spki_sha256(cert_der: &[u8]) -> Result<[u8; 32], IdentityError> {
 }
 
 pub fn load_or_generate_in_dir(dir: &Path) -> Result<EndpointIdentity, IdentityError> {
-    let cert = dir.join("cert.der");
-    let key = dir.join("key.pk8");
+    let cert = dir.join(IDENTITY_CERT_FILE);
+    let key = dir.join(IDENTITY_KEY_FILE);
     match (cert.exists(), key.exists()) {
-        (true, true) => EndpointIdentity::load_from_dir(dir),
+        (true, true) => load_identity_from_dir(dir),
         (false, false) => {
             let identity = generate_identity()?;
-            identity.save_to_dir(dir)?;
-            EndpointIdentity::load_from_dir(dir)
+            save_identity_to_dir(&identity, dir)?;
+            load_identity_from_dir(dir)
         }
         _ => Err(IdentityError::Certificate(
             "incomplete identity directory".to_string(),
@@ -166,11 +101,11 @@ pub fn generate_identity_at(
     let cert_der = cert.der().to_vec();
     let endpoint_id = spki_sha256(&cert_der)?;
     let key_pkcs8 = key.serialize_der();
-    Ok(EndpointIdentity {
+    Ok(EndpointIdentity::from_parts(
         cert_der,
         key_pkcs8,
         endpoint_id,
-    })
+    ))
 }
 
 pub fn validate_certificate(
@@ -382,11 +317,11 @@ fn provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 fn cert_chain(identity: &EndpointIdentity) -> Vec<CertificateDer<'static>> {
-    vec![CertificateDer::from(identity.cert_der.clone())]
+    vec![CertificateDer::from(identity.cert_der().to_vec())]
 }
 
 fn private_key(identity: &EndpointIdentity) -> PrivateKeyDer<'static> {
-    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(identity.key_pkcs8.clone()))
+    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(identity.key_pkcs8().to_vec()))
 }
 
 pub fn pairing_client_config(

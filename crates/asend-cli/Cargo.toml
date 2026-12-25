@@ -4,6 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["headless"]
+minimal = ["dep:asend-core"]
+messaging = [
+    "dep:asend-core",
+    "asend-core/messaging",
+    "dep:asend-store-sqlite",
+    "dep:tokio",
+    "tokio/rt-multi-thread",
+    "tokio/macros",
+    "tokio/net",
+    "tokio/io-util",
+    "tokio/time",
+    "tokio/sync",
+]
+transfer = ["messaging", "asend-core/transfer", "asend-store-sqlite/transfer"]
+headless = ["transfer", "asend-core/headless", "tokio/signal"]
+
 [dependencies]
-asend-core = { path = "../asend-core" }
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+asend-kernel = { path = "../asend-kernel" }
+asend-protocol = { path = "../asend-protocol" }
+asend-core = { path = "../asend-core", default-features = false, optional = true }
+asend-store-sqlite = { path = "../asend-store-sqlite", default-features = false, optional = true }
+tokio = { version = "1", default-features = false, optional = true }

@@ -1,7 +1,7 @@
 # ADR-003 A05 持久收件存储依赖准入
 
 - 日期：2026-12-22
-- 状态：已采纳（覆盖 A05 单目标持久收件，A06 沿用）
+- 状态：已采纳（覆盖 A05 单目标持久收件，A06 沿用；ARC-05/ARC-10 修订存储实现，见下方“后续修订”）
 - 范围：M0.1 / A05 消息与投递快照、去重事务、回执证据
 
 ## 问题
@@ -23,6 +23,12 @@ A05 需要按 P04～P05、`contracts/storage.yaml` 与 `message-state.yaml` 固�
 3. 表按 `storage.yaml` 逻辑键落地：`messages`（本地主体、原始主体、message_id）、`deliveries`（本地、原始、message、target、endpoint）、`receipt_evidence`（delivery 键 + evidence_id）；内容正文只在本地库内，日志与证据快照不输出正文/密钥。
 4. 消息不可变字段（target、message_id、content、content_type、created/ttl/delivery）重投必须一致；同键异文返回 `IdConflict`；原目标端点不可更换。
 5. 不采用示例 SQL 直接当生产迁移；建表语句在本 ADR 后随模块固定并带 schema version。
+
+## 后续修订（ARC-01/05/10/13）
+
+- SQLite schema 以 `PRAGMA user_version=1` 事务化初始化并显式拒绝旧/未知版本（旧迁移/补列分支已删除）；只读打开不建表/不迁移。
+- 单 `Mutex<Connection>` 已替换为 `asend-store-sqlite` crate：有界 `SqliteWriter` 单写队列（短 `BEGIN IMMEDIATE` 事务）+ 只读 `SqliteReader`；应用/领域层通过端口访问，不依赖 rusqlite；查询/分页在只读连接上完成。ADR 中“单连接 + Mutex 串行写”的历史描述由本修订取代，WAL/`synchronous=FULL` 与事务外网络/文件操作原则保留。
+- 当前入口、版本记录与回退说明见 `docs/architecture.md` 与 `docs/adr/ADR-005-architecture-governance.md`。
 
 ## 可逆退出
 

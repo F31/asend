@@ -1,31 +1,30 @@
 use std::sync::Arc;
 
-use tokio::net::TcpListener;
-
 use crate::connection_io::ConnectionIo;
-use crate::data::{DataChannel, DataOutcome};
-use crate::files::{
-    staged_final_digest_cancellable, CommitEcho, FileError, FileManager, FileManifest,
-    ManifestConfirmation, ManifestEntry, ManifestPolicy, ResumeInfo, TransferKey, TransferState,
-};
-use crate::identity::EndpointIdentity;
-use crate::load::LoadControl;
-use crate::protocol::{
-    message_frame_len, Accept, Commit, DataMark, Entry as WireEntry, Message, Offer, Reject,
-    ResumeState, State,
-};
-use crate::storage::Subject;
+use crate::data::{DataOutcome, DataRouter};
+use crate::files::disk::staged_final_digest_cancellable;
 use crate::transfer::common::{
     current_ms, receive_control, status_state_message, to16, to32, TransferTimeouts,
+};
+use asend_kernel::EndpointIdentity;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::{
+    CommitEcho, FileError, FileManifest, ManifestConfirmation, ManifestEntry, ManifestPolicy,
+    ResumeInfo, TransferKey, TransferOperations, TransferState,
+};
+use asend_protocol::{
+    message_frame_len, Accept, Commit, DataMark, Entry as WireEntry, Message, Offer, Reject,
+    ResumeState, State,
 };
 
 async fn reply_status(
     control: &mut ConnectionIo<'_>,
-    mgr: &FileManager,
+    mgr: &dyn TransferOperations,
     key: &TransferKey,
     manifest_id: [u8; 32],
 ) -> Result<(), FileError> {
-    let st = mgr.status(key)?;
+    let st = mgr.status_async(key).await?;
     if st.state == TransferState::Saved {
         let fd = st.final_digest.ok_or(FileError::InvalidState)?;
         control
@@ -78,11 +77,11 @@ async fn send_resume_state(
 
 async fn send_state_reason(
     control: &mut ConnectionIo<'_>,
-    mgr: &FileManager,
+    mgr: &dyn TransferOperations,
     key: &TransferKey,
     error: &FileError,
 ) -> Result<(), FileError> {
-    let st = mgr.status(key)?;
+    let st = mgr.status_async(key).await?;
     control
         .send(&Message::State(State {
             transfer_id: key.transfer_id.to_vec(),
@@ -97,13 +96,12 @@ async fn send_state_reason(
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn receive_file_transfer_io(
     control: &mut ConnectionIo<'_>,
-    data_listener: &TcpListener,
+    data_router: &DataRouter,
     receiver_identity: &EndpointIdentity,
     expected_sender_pin: Option<[u8; 32]>,
-    mgr: &FileManager,
+    mgr: &dyn TransferOperations,
     local: Subject,
     now_ms: u64,
-    revoked: &[[u8; 32]],
     timeouts: TransferTimeouts,
     load: (Arc<LoadControl>, Subject),
     policy: Option<&dyn ManifestPolicy>,
@@ -116,13 +114,12 @@ pub(super) async fn receive_file_transfer_io(
     receive_file_transfer_from_offer_io(
         control,
         offer,
-        data_listener,
+        data_router,
         receiver_identity,
         expected_sender_pin,
         mgr,
         local,
         now_ms,
-        revoked,
         timeouts,
         load,
         policy,
@@ -135,13 +132,12 @@ pub(super) async fn receive_file_transfer_io(
 pub(super) async fn receive_file_transfer_from_offer_io(
     control: &mut ConnectionIo<'_>,
     offer: Offer,
-    data_listener: &TcpListener,
+    data_router: &DataRouter,
     receiver_identity: &EndpointIdentity,
     expected_sender_pin: Option<[u8; 32]>,
-    mgr: &FileManager,
+    mgr: &dyn TransferOperations,
     local: Subject,
     now_ms: u64,
-    revoked: &[[u8; 32]],
     timeouts: TransferTimeouts,
     load: (Arc<LoadControl>, Subject),
     policy: Option<&dyn ManifestPolicy>,
@@ -149,6 +145,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
 ) -> Result<CommitEcho, FileError> {
     let control_id = control.connection_id();
     let transfer_id = to16(&offer.transfer_id)?;
+    let mut data_route = data_router.register(transfer_id, expected_sender_pin);
     let offered_manifest_id = to32(&offer.manifest_id)?;
     if offer.block_bytes == 0 {
         return Err(FileError::InvalidManifest("zero block size"));
@@ -288,11 +285,11 @@ pub(super) async fn receive_file_transfer_from_offer_io(
         Subject::new(to16(&hello.domain_id)?, to16(&hello.peer_id)?)
     };
     let key = TransferKey::new(local, origin, receiver_identity.endpoint_id(), transfer_id);
-    mgr.create_offer(&key, &manifest, now_ms)?;
-    mgr.accept_on(&key, now_ms, control_id)?;
+    mgr.create_offer_async(&key, &manifest, now_ms).await?;
+    mgr.accept_on_async(&key, now_ms, control_id).await?;
     drop(manifest_guards);
-    let mut epoch = mgr.status(&key)?.epoch;
-    let ticket = mgr.ticket(&key)?;
+    let mut epoch = mgr.status_async(&key).await?.epoch;
+    let ticket = mgr.ticket_async(&key).await?;
     control
         .send(&Message::Accept(Accept {
             transfer_id: transfer_id.to_vec(),
@@ -304,12 +301,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
 
     let saved: CommitEcho = 'outer: loop {
         let mut data = {
-            let accept = DataChannel::accept(
-                data_listener,
-                receiver_identity,
-                expected_sender_pin,
-                revoked,
-            );
+            let accept = data_route.next();
             tokio::pin!(accept);
             let open_timeout = tokio::time::sleep(timeouts.ready);
             tokio::pin!(open_timeout);
@@ -317,12 +309,15 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                 tokio::select! {
                     biased;
                     result = &mut accept => {
+                        let Some(result) = result else {
+                            return Err(FileError::Io("data acceptor closed".into()));
+                        };
                         let mut data = result?;
                         data.attach_load(load.0.clone(), load.1);
                         break data;
                     }
                     _ = &mut open_timeout => {
-                        let _ = mgr.pause_on_disconnect(&key);
+                        let _ = mgr.pause_on_disconnect_async(&key).await;
                         return Err(FileError::Io("open timeout".into()));
                     }
                     message = receive_control(control) => {
@@ -335,7 +330,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                             Message::Cancel(c)
                                 if c.transfer_id.as_slice() == transfer_id.as_slice() =>
                             {
-                                let st = mgr.cancel(&key)?;
+                                let st = mgr.cancel_async(&key).await?;
                                 control
                                     .send(&status_state_message(transfer_id, &st))
                                     .await?;
@@ -348,10 +343,10 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                                     return Err(FileError::InvalidState);
                                 }
                                 let resume_id = to16(&r.resume_id)?;
-                                match mgr.resume_at_on(&key, resume_id, r.last_epoch, current_ms(), control_id) {
+                                match mgr.resume_at_on_async(&key, resume_id, r.last_epoch, current_ms(), control_id).await {
                                     Ok(info) => {
                                         send_resume_state(control, &transfer_id, &info).await?;
-                                        let ticket = mgr.ticket(&key)?;
+                                        let ticket = mgr.ticket_async(&key).await?;
                                         control
                                             .send(&Message::Accept(Accept {
                                                 transfer_id: transfer_id.to_vec(),
@@ -378,7 +373,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
         {
             match error {
                 FileError::TicketExpired => {
-                    let st = mgr.status(&key)?;
+                    let st = mgr.status_async(&key).await?;
                     control
                         .send(&Message::State(State {
                             transfer_id: transfer_id.to_vec(),
@@ -412,7 +407,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                         Message::Cancel(c)
                             if c.transfer_id.as_slice() == transfer_id.as_slice() =>
                         {
-                            let st = mgr.cancel(&key)?;
+                            let st = mgr.cancel_async(&key).await?;
                             control
                                 .send(&status_state_message(transfer_id, &st))
                                 .await?;
@@ -422,7 +417,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                             if r.transfer_id.as_slice() == transfer_id.as_slice()
                                 && r.manifest_id.as_slice() == manifest.manifest_id.as_slice() =>
                         {
-                            let _ = mgr.pause_on_disconnect(&key);
+                            let _ = mgr.pause_on_disconnect_async(&key).await;
                             pending_resume = Some(r);
                             break 'writing;
                         }
@@ -440,7 +435,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                     break;
                 }
                 Err(error) => {
-                    let _ = mgr.pause_on_disconnect(&key);
+                    let _ = mgr.pause_on_disconnect_async(&key).await;
                     if matches!(
                         error,
                         FileError::BadBlock(_)
@@ -449,7 +444,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                             | FileError::IdConflict
                             | FileError::MissingBlock
                     ) {
-                        let st = mgr.status(&key)?;
+                        let st = mgr.status_async(&key).await?;
                         control
                             .send(&Message::State(State {
                                 transfer_id: transfer_id.to_vec(),
@@ -468,15 +463,24 @@ pub(super) async fn receive_file_transfer_from_offer_io(
 
         if completed {
             let check_now = current_ms();
-            if let Err(error) = mgr.begin_check(&key, epoch, check_now) {
+            if let Err(error) = mgr.begin_check_async(&key, epoch, check_now).await {
                 let _ = send_state_reason(control, mgr, &key, &error).await;
                 return Err(error);
             }
+            let disk_permit = match load.0.try_acquire_disk_job() {
+                Ok(permit) => permit,
+                Err(error) => {
+                    let error = FileError::Load(error);
+                    let _ = send_state_reason(control, mgr, &key, &error).await;
+                    return Err(error);
+                }
+            };
             let root = mgr.root().to_path_buf();
             let check_manifest = manifest.clone();
             let cancel_check = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let cancel_worker = cancel_check.clone();
             let compute = tokio::task::spawn_blocking(move || {
+                let _disk_permit = disk_permit;
                 staged_final_digest_cancellable(&root, &check_manifest, &cancel_worker)
             });
             tokio::pin!(compute);
@@ -498,12 +502,12 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                                 return Err(error);
                             }
                         };
-                        if let Err(error) = mgr.complete_check_with_digest(
+                        if let Err(error) = mgr.complete_check_with_digest_async(
                             &key,
                             current_ms(),
                             timeouts.check,
                             digest,
-                        ) {
+                        ).await {
                             let _ = send_state_reason(control, mgr, &key, &error).await;
                             return Err(error);
                         }
@@ -512,7 +516,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                     _ = &mut deadline => {
                         cancel_check.store(true, std::sync::atomic::Ordering::Relaxed);
                         let error = FileError::CheckTimeout;
-                        let _ = mgr.timeout_check(&key);
+                        let _ = mgr.timeout_check_async(&key).await;
                         let _ = send_state_reason(control, mgr, &key, &error).await;
                         return Err(error);
                     }
@@ -527,7 +531,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                                 if c.transfer_id.as_slice() == transfer_id.as_slice() =>
                             {
                                 cancel_check.store(true, std::sync::atomic::Ordering::Relaxed);
-                                let st = mgr.cancel(&key)?;
+                                let st = mgr.cancel_async(&key).await?;
                                 control
                                     .send(&status_state_message(transfer_id, &st))
                                     .await?;
@@ -549,7 +553,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                     match tokio::time::timeout(timeouts.ready, receive_control(control)).await {
                         Ok(result) => result?,
                         Err(_) => {
-                            let _ = mgr.pause_on_disconnect(&key);
+                            let _ = mgr.pause_on_disconnect_async(&key).await;
                             return Err(FileError::Io("ready timeout".into()));
                         }
                     };
@@ -562,25 +566,30 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                             return Err(FileError::InvalidState);
                         }
                         let final_digest = to32(&c.final_digest)?;
-                        if let Err(error) = mgr.commit_prepare_at(&key, final_digest, current_ms())
+                        if let Err(error) = mgr
+                            .commit_prepare_at_async(&key, final_digest, current_ms())
+                            .await
                         {
                             let _ = send_state_reason(control, mgr, &key, &error).await;
                             return Err(error);
                         }
-                        if let Err(error) =
-                            mgr.publish_rename_at(&key, current_ms(), timeouts.committing)
+                        if let Err(error) = mgr
+                            .publish_rename_at_async(&key, current_ms(), timeouts.committing)
+                            .await
                         {
                             let _ = send_state_reason(control, mgr, &key, &error).await;
                             return Err(error);
                         }
-                        let saved =
-                            match mgr.commit_finish_at(&key, current_ms(), timeouts.committing) {
-                                Ok(saved) => saved,
-                                Err(error) => {
-                                    let _ = send_state_reason(control, mgr, &key, &error).await;
-                                    return Err(error);
-                                }
-                            };
+                        let saved = match mgr
+                            .commit_finish_at_async(&key, current_ms(), timeouts.committing)
+                            .await
+                        {
+                            Ok(saved) => saved,
+                            Err(error) => {
+                                let _ = send_state_reason(control, mgr, &key, &error).await;
+                                return Err(error);
+                            }
+                        };
                         control
                             .send(&Message::Saved(Commit {
                                 transfer_id: saved.transfer_id.to_vec(),
@@ -595,7 +604,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                         reply_status(control, mgr, &key, manifest.manifest_id).await?;
                     }
                     Message::Cancel(c) if c.transfer_id.as_slice() == transfer_id.as_slice() => {
-                        let st = mgr.cancel(&key)?;
+                        let st = mgr.cancel_async(&key).await?;
                         control
                             .send(&status_state_message(transfer_id, &st))
                             .await?;
@@ -620,13 +629,16 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                         return Err(FileError::InvalidState);
                     }
                     let resume_id = to16(&r.resume_id)?;
-                    match mgr.resume_at_on(&key, resume_id, r.last_epoch, current_ms(), control_id)
+                    match mgr
+                        .resume_at_on_async(&key, resume_id, r.last_epoch, current_ms(), control_id)
+                        .await
                     {
                         Ok(info) => {
                             send_resume_state(control, &transfer_id, &info).await?;
-                            mgr.accept_resume_on(&key, current_ms(), control_id)?;
-                            epoch = mgr.status(&key)?.epoch;
-                            let ticket = mgr.ticket(&key)?;
+                            mgr.accept_resume_on_async(&key, current_ms(), control_id)
+                                .await?;
+                            epoch = mgr.status_async(&key).await?.epoch;
+                            let ticket = mgr.ticket_async(&key).await?;
                             control
                                 .send(&Message::Accept(Accept {
                                     transfer_id: transfer_id.to_vec(),
@@ -646,7 +658,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                     reply_status(control, mgr, &key, manifest.manifest_id).await?;
                 }
                 Message::Cancel(c) if c.transfer_id.as_slice() == transfer_id.as_slice() => {
-                    let st = mgr.cancel(&key)?;
+                    let st = mgr.cancel_async(&key).await?;
                     control
                         .send(&status_state_message(transfer_id, &st))
                         .await?;
@@ -670,7 +682,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
                 reply_status(control, mgr, &key, manifest.manifest_id).await?;
             }
             Ok(_) => {
-                let st = mgr.status(&key)?;
+                let st = mgr.status_async(&key).await?;
                 control
                     .send(&status_state_message(transfer_id, &st))
                     .await?;

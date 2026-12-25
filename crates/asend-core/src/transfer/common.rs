@@ -2,14 +2,17 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::connection_io::ConnectionIo;
-use crate::files::{compute_final_digest, FileError, FileManifest};
 use crate::hashing::blake3_file;
-use crate::protocol::{
+use asend_kernel::config::{
+    DEFAULT_CHECK_TIMEOUT, DEFAULT_COMMITTING_TIMEOUT, DEFAULT_CONFIRM_TIMEOUT,
+    DEFAULT_MANIFEST_PAGE_TIMEOUT, DEFAULT_PROGRESS_TIMEOUT, DEFAULT_READY_TIMEOUT,
+    MANIFEST_PAGE_ENTRIES,
+};
+use asend_kernel::{compute_final_digest, FileError, FileManifest};
+use asend_protocol::{
     encode_message_with_limit, Accept, Entry as WireEntry, Manifest, Message, State,
     MAX_CONTROL_FRAME,
 };
-
-pub(super) const MANIFEST_PAGE_ENTRIES: usize = 50;
 
 pub(super) fn current_ms() -> u64 {
     SystemTime::now()
@@ -31,12 +34,12 @@ pub struct TransferTimeouts {
 impl Default for TransferTimeouts {
     fn default() -> Self {
         Self {
-            manifest_page: Duration::from_secs(30),
-            progress: Duration::from_secs(60),
-            ready: Duration::from_secs(60),
-            check: Duration::from_secs(60),
-            committing: Duration::from_secs(60),
-            confirm: Duration::from_secs(300),
+            manifest_page: DEFAULT_MANIFEST_PAGE_TIMEOUT,
+            progress: DEFAULT_PROGRESS_TIMEOUT,
+            ready: DEFAULT_READY_TIMEOUT,
+            check: DEFAULT_CHECK_TIMEOUT,
+            committing: DEFAULT_COMMITTING_TIMEOUT,
+            confirm: DEFAULT_CONFIRM_TIMEOUT,
         }
     }
 }
@@ -141,7 +144,7 @@ pub(super) fn validate_accept(
 
 pub(super) fn status_state_message(
     transfer_id: [u8; 16],
-    status: &crate::files::TransferStatus,
+    status: &asend_kernel::TransferStatus,
 ) -> Message {
     Message::State(State {
         transfer_id: transfer_id.to_vec(),
@@ -155,8 +158,8 @@ pub(super) fn status_state_message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::{FileManifest, ManifestEntry};
-    use crate::protocol::{encode_message_with_limit, Manifest, MAX_CONTROL_FRAME};
+    use asend_kernel::{FileManifest, ManifestEntry};
+    use asend_protocol::{encode_message_with_limit, Manifest, MAX_CONTROL_FRAME};
 
     #[test]
     fn manifest_pages_respect_byte_budget_and_flatten() {

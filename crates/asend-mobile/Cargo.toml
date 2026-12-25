@@ -4,5 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["mobile"]
+mobile = []
+
 [dependencies]
-asend-core = { path = "../asend-core" }
+asend-kernel = { path = "../asend-kernel" }
+asend-protocol = { path = "../asend-protocol" }
+asend-core = { path = "../asend-core", default-features = false }
+asend-store-sqlite = { path = "../asend-store-sqlite", default-features = false }

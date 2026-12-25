@@ -2,8 +2,8 @@ use std::time::{Duration, SystemTime};
 
 use tokio::sync::watch;
 
-use crate::load::{CongestionLevel, LoadError};
 use crate::scheduler::TrafficScheduler;
+use asend_kernel::{CongestionLevel, LoadError};
 
 pub struct PressureSampler {
     interval: Duration,

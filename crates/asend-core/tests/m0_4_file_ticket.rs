@@ -1,18 +1,20 @@
+mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use support::*;
 
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
 use asend_core::data::DataChannel;
-use asend_core::files::{FileManager, FileManifest, ManifestEntry};
 use asend_core::identity::generate_identity_at;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Entry as WireEntry, Manifest, Message, Offer, State, Status};
 use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
-use asend_core::transfer::receive_file_transfer_scheduled;
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::{FileManifest, ManifestEntry};
+use asend_protocol::{Entry as WireEntry, Manifest, Message, Offer, State, Status};
+use asend_store_sqlite::FileManager;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -127,7 +129,7 @@ async fn bad_ticket_closes_d_keeps_control_and_good_ticket_opens_writing() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,

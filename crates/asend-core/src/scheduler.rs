@@ -2,13 +2,13 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use crate::load::{
+use asend_kernel::Subject;
+use asend_kernel::{
     pressure_value, BudgetSnapshot, CongestionLevel, Direction, Lifecycle, LoadControl, LoadError,
     ShutdownReport, APP_MAX_BYTES, APP_MAX_ITEMS, CONTROL_MAX_BYTES, CONTROL_MAX_ITEMS,
     FILE_SLOTS_PER_DIRECTION, FILE_SLOT_BYTES, PER_ENDPOINT_MAX_BYTES, PER_ENDPOINT_MAX_ITEMS,
 };
-use crate::protocol::{message_frame_len, Message, MAX_CONTROL_FRAME};
-use crate::storage::Subject;
+use asend_protocol::{message_frame_len, Message, MAX_CONTROL_FRAME};
 
 const BASE_QUANTUM: usize = 4096;
 const P0_MAX_BURST: usize = 16;

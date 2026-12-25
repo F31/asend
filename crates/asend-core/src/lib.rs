@@ -1,27 +1,48 @@
-//! asend core library. Protocol, identity, network, delivery and storage modules are added per task card.
+//! asend core library: application services, adapters and runtime composition.
 
+pub mod app;
 pub mod assist;
+pub mod binding_repository;
+#[cfg(feature = "network")]
 pub mod business;
+#[cfg(feature = "network")]
 mod connection_io;
-pub mod credit;
+#[cfg(feature = "network")]
 pub mod data;
+pub mod data_dir;
+#[cfg(feature = "network")]
 pub mod discovery;
+#[cfg(feature = "network")]
 pub mod driver;
+#[cfg(feature = "network")]
 pub mod duplex;
+#[cfg(feature = "transfer")]
 pub mod files;
+#[cfg(feature = "network")]
 pub mod group;
+#[cfg(feature = "transfer")]
 pub mod hashing;
+#[cfg(feature = "network")]
 pub mod identity;
-pub mod load;
+#[cfg(feature = "network")]
 pub mod mdns;
+#[cfg(feature = "network")]
 pub mod mdns_udp;
+#[cfg(feature = "network")]
 pub mod node;
+pub mod operations;
+#[cfg(feature = "network")]
 pub mod pairing;
+pub mod persist;
+#[cfg(feature = "headless")]
 pub mod platform;
-pub mod protocol;
+#[cfg(feature = "network")]
 pub mod runtime;
+#[cfg(feature = "network")]
 pub mod sampler;
+#[cfg(feature = "network")]
 pub mod scheduler;
+#[cfg(feature = "headless")]
 pub mod signals;
-pub mod storage;
+#[cfg(feature = "transfer")]
 pub mod transfer;

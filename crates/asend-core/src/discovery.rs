@@ -815,7 +815,7 @@ impl DiscoveryService {
                     due.duration_since(SystemTime::now())
                         .unwrap_or(Duration::ZERO)
                 })
-                .unwrap_or(Duration::from_secs(3600));
+                .unwrap_or(asend_kernel::config::DEFAULT_DISCOVERY_IDLE_WAIT);
             tokio::select! {
                 changed = stop.changed() => {
                     if changed.is_err() || *stop.borrow() {

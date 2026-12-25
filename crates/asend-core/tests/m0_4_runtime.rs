@@ -1,9 +1,10 @@
 use std::time::{Duration, SystemTime};
 
-use asend_core::load::{Lifecycle, LoadError};
-use asend_core::runtime::{NodeRuntime, RuntimeConfig};
+use asend_core::runtime::NodeRuntime;
 use asend_core::scheduler::Priority;
-use asend_core::storage::Subject;
+use asend_kernel::config::RuntimeConfig;
+use asend_kernel::Subject;
+use asend_kernel::{Lifecycle, LoadError};
 
 fn subj(tag: u8) -> Subject {
     let mut d = [0u8; 16];
@@ -83,7 +84,7 @@ async fn runtime_starts_scheduler_and_shutdown_pauses_queued_work() {
 async fn runtime_listener_accepts_approved_business_connection_and_shuts_down() {
     use asend_core::business::{connect_business, BusinessConfig, ProviderPolicy};
     use asend_core::identity::generate_identity_at;
-    use asend_core::pairing::BindingStore;
+    use asend_kernel::BindingStore;
 
     let now = SystemTime::now();
     let deadline = now + Duration::from_secs(120);
@@ -118,7 +119,7 @@ async fn runtime_listener_accepts_approved_business_connection_and_shuts_down() 
     )
     .unwrap();
     let policy = ProviderPolicy::default();
-    let mut runtime = NodeRuntime::start(RuntimeConfig {
+    let runtime = NodeRuntime::start(RuntimeConfig {
         sample_interval: Duration::from_millis(5),
         shutdown_timeout: Duration::from_secs(2),
         ..RuntimeConfig::default()
@@ -174,7 +175,7 @@ async fn runtime_listener_accepts_approved_business_connection_and_shuts_down() 
 async fn runtime_accept_without_listener_is_rejected() {
     use asend_core::business::{BusinessConfig, ProviderPolicy};
     use asend_core::identity::generate_identity_at;
-    use asend_core::pairing::BindingStore;
+    use asend_kernel::BindingStore;
 
     let runtime = NodeRuntime::start(RuntimeConfig::default()).unwrap();
     let now = SystemTime::now();

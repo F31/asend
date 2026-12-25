@@ -1,18 +1,18 @@
+mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use support::*;
 
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
-use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferState};
 use asend_core::identity::generate_identity_at;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
 use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
-use asend_core::transfer::{
-    receive_file_transfer_scheduled, resume_file_transfer_scheduled, send_file_transfer_scheduled,
-};
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::{FileManifest, ManifestEntry, TransferState};
+use asend_store_sqlite::FileManager;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -136,7 +136,7 @@ async fn control_offer_manifest_accept_data_ready_commit_saved_end_to_end() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -179,31 +179,27 @@ async fn control_offer_manifest_accept_data_ready_commit_saved_end_to_end() {
     .await
     .unwrap();
     // STATUS after SAVED returns original Saved echo.
-    conn.send(&asend_core::protocol::Message::Status(
-        asend_core::protocol::Status {
-            transfer_id: tid.to_vec(),
-        },
-    ))
+    conn.send(&asend_protocol::Message::Status(asend_protocol::Status {
+        transfer_id: tid.to_vec(),
+    }))
     .await
     .unwrap();
     match conn.receive().await.unwrap() {
-        asend_core::protocol::Message::Saved(c) => {
+        asend_protocol::Message::Saved(c) => {
             assert_eq!(c.transfer_id, tid.to_vec());
             assert_eq!(c.final_digest, sent_echo.final_digest.to_vec());
         }
         other => panic!("unexpected {other:?}"),
     }
     // CANCEL after SAVED cannot regress terminal state.
-    conn.send(&asend_core::protocol::Message::Cancel(
-        asend_core::protocol::Cancel {
-            transfer_id: tid.to_vec(),
-            route_epoch: 1,
-        },
-    ))
+    conn.send(&asend_protocol::Message::Cancel(asend_protocol::Cancel {
+        transfer_id: tid.to_vec(),
+        route_epoch: 1,
+    }))
     .await
     .unwrap();
     match conn.receive().await.unwrap() {
-        asend_core::protocol::Message::Saved(_) => {}
+        asend_protocol::Message::Saved(_) => {}
         other => panic!("unexpected {other:?}"),
     }
     drop(conn);
@@ -213,7 +209,7 @@ async fn control_offer_manifest_accept_data_ready_commit_saved_end_to_end() {
     assert_eq!(sent_echo.manifest_id, manifest.manifest_id);
 
     let mgr = FileManager::open(&recv_db, &recv_root).unwrap();
-    let key = asend_core::files::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
+    let key = asend_kernel::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
     assert_eq!(mgr.status(&key).unwrap().state, TransferState::Saved);
     assert_eq!(
         std::fs::read(recv_root.join("output").join("box").join("a.bin")).unwrap(),
@@ -225,8 +221,8 @@ async fn control_offer_manifest_accept_data_ready_commit_saved_end_to_end() {
 #[tokio::test]
 async fn resume_control_after_data_disconnect_status_paused_and_stale_epoch() {
     use asend_core::data::DataChannel;
-    use asend_core::files::blake3_32;
-    use asend_core::protocol::{
+    use asend_kernel::blake3_32;
+    use asend_protocol::{
         Entry as WireEntry, Manifest, Message, Offer, Resume, ResumeState, State, Status,
     };
 
@@ -319,7 +315,7 @@ async fn resume_control_after_data_disconnect_status_paused_and_stale_epoch() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -454,17 +450,15 @@ async fn resume_control_after_data_disconnect_status_paused_and_stale_epoch() {
         last: 0,
         resume_id: vec![1u8; 16],
     });
-    let enc = asend_core::protocol::encode_message(&rs).unwrap();
-    let dec =
-        asend_core::protocol::decode_message(&asend_core::protocol::decode_frame(&enc).unwrap())
-            .unwrap();
+    let enc = asend_protocol::encode_message(&rs).unwrap();
+    let dec = asend_protocol::decode_message(&asend_protocol::decode_frame(&enc).unwrap()).unwrap();
     assert_eq!(dec, rs);
 
     drop(conn);
     let (recv_echo, recv_db, recv_root) = recv_task.await.unwrap();
     assert_eq!(echo, recv_echo);
     let mgr = FileManager::open(&recv_db, &recv_root).unwrap();
-    let key = asend_core::files::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
+    let key = asend_kernel::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
     let status = mgr.status(&key).unwrap();
     assert_eq!(status.state, TransferState::Saved);
     assert_eq!(status.epoch, 2);
@@ -477,7 +471,7 @@ async fn resume_control_after_data_disconnect_status_paused_and_stale_epoch() {
 
 #[test]
 fn cancel_reject_and_pause_terminal_guards() {
-    use asend_core::files::{FileError, TransferKey};
+    use asend_kernel::{FileError, TransferKey};
     let dir = uniq("cancel");
     let mgr = FileManager::open(&dir.join("f.sqlite"), &dir.join("root")).unwrap();
     let key = TransferKey::new(subj(21), subj(22), [0x33; 32], [0x51; 16]);
@@ -521,7 +515,7 @@ fn cancel_reject_and_pause_terminal_guards() {
 async fn read_resume_reply(
     conn: &mut asend_core::business::BusinessConnection,
 ) -> (u64, [u8; 32], Vec<(u32, u64, u64)>) {
-    use asend_core::protocol::Message;
+    use asend_protocol::Message;
     let mut ranges = Vec::new();
     let mut resume_id: Option<Vec<u8>> = None;
     let mut expected_epoch = 0;
@@ -558,8 +552,8 @@ async fn read_resume_reply(
 #[tokio::test]
 async fn same_resume_id_replays_ranges_and_accept_while_waiting_d() {
     use asend_core::data::DataChannel;
-    use asend_core::files::{blake3_32, compute_final_digest};
-    use asend_core::protocol::{Commit, Entry as WireEntry, Manifest, Message, Offer, Resume};
+    use asend_kernel::{blake3_32, compute_final_digest};
+    use asend_protocol::{Commit, Entry as WireEntry, Manifest, Message, Offer, Resume};
 
     let t = SystemTime::now();
     let deadline = t + Duration::from_secs(3600);
@@ -647,7 +641,7 @@ async fn same_resume_id_replays_ranges_and_accept_while_waiting_d() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -776,7 +770,7 @@ async fn same_resume_id_replays_ranges_and_accept_while_waiting_d() {
     let (echo, recv_db, recv_root) = recv_task.await.unwrap();
     assert_eq!(echo.final_digest, final_digest);
     let mgr = FileManager::open(&recv_db, &recv_root).unwrap();
-    let key = asend_core::files::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
+    let key = asend_kernel::TransferKey::new(receiver_subj, sender_subj, receiver_pin, tid);
     assert_eq!(mgr.status(&key).unwrap().state, TransferState::Saved);
     assert_eq!(mgr.status(&key).unwrap().epoch, new_epoch);
     assert_eq!(

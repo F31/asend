@@ -5,12 +5,12 @@ use std::path::Path;
 
 use crate::connection_io::ConnectionIo;
 use crate::data::DataChannel;
-use crate::files::{blake3_32, CommitEcho, FileError, FileManifest, ManifestEntry};
-use crate::identity::EndpointIdentity;
-use crate::protocol::{Cancel, Commit, DataMark, Manifest, Message, Offer, Resume};
 use crate::transfer::common::{
     manifest_pages, receive_control, source_final_digest, validate_accept, TransferTimeouts,
 };
+use asend_kernel::EndpointIdentity;
+use asend_kernel::{blake3_32, CommitEcho, FileError, FileManifest, ManifestEntry};
+use asend_protocol::{Cancel, Commit, DataMark, Manifest, Message, Offer, Resume};
 
 async fn receive_control_timeout(
     control: &mut ConnectionIo<'_>,
@@ -56,7 +56,7 @@ async fn send_source_range(
         control
             .send_data(
                 data,
-                Message::Block(crate::protocol::Block {
+                Message::Block(asend_protocol::Block {
                     file_id: entry.file_id,
                     offset,
                     digest: blake3_32(&chunk).to_vec(),
@@ -169,7 +169,7 @@ pub(super) async fn send_file_transfer_io(
     control
         .send_data(
             &mut data,
-            Message::Open(crate::protocol::Open {
+            Message::Open(asend_protocol::Open {
                 transfer_id: manifest.transfer_id.to_vec(),
                 route_epoch: epoch,
                 ticket: ticket.to_vec(),
@@ -294,7 +294,7 @@ pub(super) async fn resume_file_transfer_io(
     control
         .send_data(
             &mut data,
-            Message::Open(crate::protocol::Open {
+            Message::Open(asend_protocol::Open {
                 transfer_id: manifest.transfer_id.to_vec(),
                 route_epoch: epoch,
                 ticket: ticket.to_vec(),

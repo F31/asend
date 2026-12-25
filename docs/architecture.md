@@ -1,0 +1,71 @@
+# asend 架构与版本记录
+
+更新时间：2026-12-25（ARC-13 收口）。本文件与 `docs/adr/ADR-005-architecture-governance.md` 是当前工程基线；设计原件仍以只读 `reference/v0.10.1` 为准。
+
+## 1. Crate 与依赖方向
+
+| crate | 角色 | 允许依赖（normal） | 禁止 |
+| --- | --- | --- | --- |
+| `asend-protocol` | 纯协议帧/消息编解码、输入预算、逻辑通道 | 无 | socket/文件/SQLite/TLS/tokio |
+| `asend-kernel` | 纯领域类型、授权/预算/生命周期/证据、小端口、强类型配置 | `asend-protocol`, `blake3`, `getrandom`, `serde`, `serde_json` | 网络/TLS/rcgen/x509/rusqlite/core/adapter |
+| `asend-core` | 应用服务、TLS 身份/配对、网络/调度/传输、JSON 仓储、文件 staging | protocol/kernel + 可选网络/TLS/文件依赖 | rusqlite、SQLite/SQL 记号、适配器 crate |
+| `asend-store-sqlite` | SQLite schema/事务/读写连接/有界单写队列、文件传输适配器 | kernel/protocol/core + rusqlite；`transfer` feature 带 tokio | 应用规则/网络/TLS |
+| `asend-cli` | 无头节点/CLI/文件命令启动入口 | protocol/kernel/core/store-sqlite（按 feature） | 直接 rusqlite |
+| `asend-desktop` | 桌面 HTTP/静态资源/运行时宿主启动入口 | protocol/kernel/core/store-sqlite（按 feature） | 直接 rusqlite |
+| `asend-mobile` | 移动只读快照入口（库 + 示例） | protocol/kernel/core 基础/store-sqlite 消息适配器 | 网络/TLS/transfer 装配 |
+| `asend-bench` | 故障/文件/消息/RSS 基准入口 | protocol/kernel/core/store-sqlite + tokio | 产品运行默认路径 |
+
+入口 crate 是唯一 composition root：创建 `JsonBindingRepository`、`OperationRepository`、`SystemClock` 与 `SqliteMessageStoreFactory`/`SqliteTransferFactory` 并注入 `AppService`；业务组件不打开数据库、不直接读写绑定文件。
+
+## 2. 构建能力矩阵与安全不变量
+
+`asend_kernel::config::BuildProfile` 定义六个目标，所有目标保留 `binding_revocation`（绑定/撤销）与 `atomic_persistence`（原子持久化）；启用网络的 messaging/transfer/headless/desktop 额外保留 `tls_identity_verification`。
+
+| profile | 入口/feature | 组件 | 裁剪重点 |
+| --- | --- | --- | --- |
+| minimal | `asend-cli --no-default-features --features minimal` | protocol/kernel/core 基础 + 持久化/绑定 | 无 tokio/TLS/rcgen/x509/SQLite/transfer |
+| messaging | `asend-cli --no-default-features --features messaging` | + 网络 TLS、SQLite 消息、消息/群组/relay | 无文件传输/守护/桌面 |
+| transfer | `asend-cli --no-default-features --features transfer` | + 文件传输/发现/文件命令 | 无 node 守护/桌面 |
+| headless | `asend-cli`（默认 `headless`） | + node 守护/信号监督 | 无桌面 HTTP |
+| desktop | `asend-desktop`（默认 `desktop`） | + 桌面 HTTP/静态资源/宿主 | 无独立 CLI 入口 |
+| mobile | `asend-mobile`（默认 `mobile`） | core 基础 + 消息 SQLite + 只读快照 | 无 tokio/TLS/transfer/桌面 |
+
+约束：
+- `identity.rs`、`app/bindings.rs`、`persist.rs`、`data_dir.rs`、`binding_repository.rs`、`operations.rs` 不在 `cfg(feature)` 下关闭；禁止 `insecure`/`skip_tls`/`no_verify`/`disable_tls`/`disable_revocation`/`disable_persistence` feature。
+- workspace 整体构建会合并 feature（例如把 `.asend-core/full` 合并进移动端构建）；裁剪验证必须用独立 `CARGO_TARGET_DIR` + `-p <pkg> --no-default-features --features <profile>`，并以 `cargo tree` 复核真实依赖。ARC-12 证据见 `evidence/arc12-build-profiles-001.md`。
+
+## 3. 配置与启动校验
+
+- 纯常量/类型化配置位于 `asend-kernel::config`：`RuntimeConfig`、`RuntimeKey`、`RuntimeOverrides`、`ConfigSource`、`ConfigError`、`DesktopHttpConfig`、`CapabilityProfile` 与集中默认超时/容量/文件名。
+- 配置来源规则：仅 `Default` 与 `Cli` 受支持；`Environment`/`File` 显式拒绝；未知/重复/空值/越界/非法 CLI 值在启动或 `config-check` 阶段拒绝。
+- 启动入口：CLI `capabilities`/`config-check`，desktop `capabilities` 与 serve 配置校验，mobile `BUILD_PROFILE`/`capability_summary` 与 `examples/snapshot`。
+- 业务能力配置使用 `CAPABILITY_MESSAGING`/`CAPABILITY_GROUP`/`CAPABILITY_RUNTIME`/`CAPABILITY_FILE_SEND`/`CAPABILITY_FILE_TRANSFER`，默认 `DEFAULT_MAX_CONTROL = 65536`；新旧业务路径不再手写 65536/120s/300s/3600s/5s/250ms/100ms 等散落默认值。
+
+## 4. 存储、协议与版本记录
+
+| 域 | 权威实现 | 版本/格式 | 兼容策略 |
+| --- | --- | --- | --- |
+| 消息/投递 SQLite | `asend-store-sqlite::message_store` | `messages.db`，`PRAGMA user_version=1`，WAL + synchronous=FULL | 旧/未知版本拒绝且不改写；只读不建表/不迁移 |
+| 文件传输 SQLite | `asend-store-sqlite::file_manager`/`file_repository` | `files.sqlite`，`user_version=1` | 旧/未知版本拒绝且不改写 |
+| 绑定 | `asend-core::binding_repository` | `bindings.json`，`format_version=1` + `storage_revision` | 修订冲突/损坏/未知版本拒绝 |
+| 操作 | `asend-core::operations` | `desktop-operations.json`，`format_version=1` | 同 ID 异文/版本冲突拒绝；无旧分域文件兼容 |
+| 桌面接力 | `asend-core::app::relay` | `desktop-relay.json` v2、settings v1 | 旧 v1 不迁移；旧分域 operations 文件启动失败 |
+| 其他桌面投影 | `asend-core::app::{preferences,contacts,assistant,notices,members,inbox}` | 各域 `format_version=1` | 严格字段校验、损坏/未知版本拒绝 |
+| 身份/证书 | `asend-core::identity` + kernel 数据类型 | Ed25519 自签 X.509 v3，密钥文件权限 0600，TLS 1.3 | 证书规则/SPKI pin/撤销失败即拒绝，不关闭校验 |
+| 协议 | `asend-protocol` | 原生 `asend/1`，major=1、minor=1（候选修订，未冻结） | 无旧版本兼容；严格字段校验/预算 |
+| 内存端口/预算/证据 | `asend-kernel` | `OperationState` Prepared/Running/Saved/Unknown/Failed；`LoadControl`/`NodeBudget` | 证据与预算只经 port 注入，内核无基础设施 |
+
+SQLite 写路径：有界单写队列 `SqliteWriter`（容量 64）执行短 `BEGIN IMMEDIATE` 事务；读路径走只读 `SqliteReader`；网络/文件/哈希等待在事务外，分页固定 3 个读批次，取消/退出归还连接/磁盘/Rx 槽/字节预算。
+
+## 5. 自动化架构守护与 CI
+
+- 架构测试：`crates/asend-core/tests/architecture.rs`（使用 `cargo metadata` 与 `cargo tree` 验证真实依赖方向、feature 隔离、协议/内核纯净、端口/适配器边界、禁止直发包装器/旧迁移标记、业务默认集中、启动能力入口、CI/文档存在）。
+- CI 入口：`scripts/ci-check.sh`（fmt/check/clippy/architecture/独立六目标 feature check/cargo tree 禁止依赖/全量测试/openspec strict）；`.github/workflows/ci.yml` 固定 rustc/cargo 1.96.0 并调用脚本；openspec CLI 缺失时记录 NOT_RUN 而非伪造通过。
+- 资源基线：`scripts/baseline.sh` 复现分页查询次数/内存（`storage_pagination_queue` + `baseline_pagination`）、并发预算回收（`arc06_runtime`）、退出排空/端口释放（`arc07_http_lifecycle`）与大文件传输稳态 RSS/延迟（`asend-bench m0-accept`）。基线结果记录在 `evidence/arc13-governance-closeout-001.md`。
+- 最近单机 Linux 基线（2026-12-25，未含 Windows/macOS/双机）：分页 120 会话/每页 20 条 → 6 页、每页固定 3 读批次、共 18 次读查询，RSS 增量 192 KB；16 MiB 文件 + 20 条消息 1 轮传输 → file_ms=5540、messages=20、failures=0、P50=282µs、P95=435µs、P99=542µs、RSS samples=571（min=4548 KB、max=7812 KB、avg=7454 KB、HWM=8004 KB）。
+
+## 6. 无向前兼容与回退说明
+
+- 不保留旧数据库迁移、旧 JSON 兼容分支、旧 API/CLI 参数或旧模块路径 re-export；旧格式显式拒绝并提示备份/重置，不静默覆盖用户数据。
+- 回退构建/crate 治理：按 ARC-10/11/12 证据恢复旧依赖/入口并迁回源码；数据 schema/格式不变时无需迁移。回退 SQLite schema v1 需从一致性备份恢复，禁止直接覆盖旧库。
+- 每项任务均有独立 `evidence/arc*.md` 记录失败到通过、命令退出码、NOT_RUN 与回退路径；`WORK.md` 保存完整执行轨迹。

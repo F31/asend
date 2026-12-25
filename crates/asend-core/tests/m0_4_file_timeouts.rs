@@ -1,25 +1,24 @@
+mod support;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use support::*;
 
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
 use asend_core::data::DataChannel;
-use asend_core::files::{
-    blake3_32, FileError, FileManager, FileManifest, ManifestConfirmation, ManifestEntry,
-    TransferKey, TransferState,
-};
 use asend_core::identity::generate_identity_at;
-use asend_core::load::LoadControl;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Entry as WireEntry, Manifest, Message, Offer, State};
 use asend_core::scheduler::TrafficScheduler;
-use asend_core::storage::Subject;
-use asend_core::transfer::{
-    receive_file_transfer_scheduled, receive_file_transfer_scheduled_with_confirmation,
-    receive_file_transfer_scheduled_with_policy, receive_file_transfer_scheduled_with_timeouts,
-    send_file_transfer_scheduled_with_timeouts, TransferTimeouts,
+use asend_core::transfer::TransferTimeouts;
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::Subject;
+use asend_kernel::{
+    blake3_32, FileError, FileManifest, ManifestConfirmation, ManifestEntry, TransferKey,
+    TransferState,
 };
+use asend_protocol::{Entry as WireEntry, Manifest, Message, Offer, State};
+use asend_store_sqlite::FileManager;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -51,8 +50,8 @@ struct Pair {
     policy: ProviderPolicy,
     sender_subj: Subject,
     receiver_subj: Subject,
-    sender_id: asend_core::identity::EndpointIdentity,
-    receiver_id: asend_core::identity::EndpointIdentity,
+    sender_id: asend_kernel::EndpointIdentity,
+    receiver_id: asend_kernel::EndpointIdentity,
     sender_pin: [u8; 32],
     receiver_pin: [u8; 32],
     sender_cfg: BusinessConfig,
@@ -233,7 +232,7 @@ async fn manifest_page_timeout_rejects_unaccepted_invite_without_persisting() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -318,7 +317,7 @@ async fn ready_timeout_pauses_transfer() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -502,7 +501,7 @@ async fn open_d_wait_timeout_pauses_armed_transfer() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -541,7 +540,7 @@ async fn open_d_wait_timeout_pauses_armed_transfer() {
 
 #[tokio::test]
 async fn sender_returns_rejected_code_from_receiver() {
-    use asend_core::protocol::Reject;
+    use asend_protocol::Reject;
 
     let mut pair = setup("send-reject", 2501).await;
     let dir = uniq("send-reject");
@@ -595,7 +594,7 @@ async fn sender_returns_rejected_code_from_receiver() {
     .await
     .unwrap();
     let scheduler = TrafficScheduler::new(Arc::new(LoadControl::new(8)));
-    let result = asend_core::transfer::send_file_transfer_scheduled(
+    let result = send_file_transfer_scheduled(
         &mut conn,
         &scheduler,
         [1; 16],
@@ -615,7 +614,7 @@ async fn sender_returns_rejected_code_from_receiver() {
 
 #[tokio::test]
 async fn source_changed_after_ready_cancels_and_errors() {
-    use asend_core::protocol::{Accept, Cancel, DataMark, Open};
+    use asend_protocol::{Accept, Cancel, DataMark, Open};
 
     let mut pair = setup("source-change", 2601).await;
     let dir = uniq("source-change");
@@ -703,7 +702,7 @@ async fn source_changed_after_ready_cancels_and_errors() {
     .await
     .unwrap();
     let scheduler = TrafficScheduler::new(Arc::new(LoadControl::new(8)));
-    let result = asend_core::transfer::send_file_transfer_scheduled(
+    let result = send_file_transfer_scheduled(
         &mut conn,
         &scheduler,
         [1; 16],
@@ -723,7 +722,7 @@ async fn source_changed_after_ready_cancels_and_errors() {
 
 #[tokio::test]
 async fn resume_report_uses_single_total_timeout() {
-    use asend_core::protocol::{Resume, ResumeState};
+    use asend_protocol::{Resume, ResumeState};
     use std::time::Instant;
 
     let mut pair = setup("resume-report", 2701).await;
@@ -794,7 +793,7 @@ async fn resume_report_uses_single_total_timeout() {
     };
     let started = Instant::now();
     let scheduler = TrafficScheduler::new(Arc::new(LoadControl::new(8)));
-    let result = asend_core::transfer::resume_file_transfer_scheduled_with_timeouts(
+    let result = resume_file_transfer_scheduled_with_timeouts(
         &mut conn,
         &scheduler,
         [1; 16],
@@ -861,7 +860,7 @@ async fn receive_with_load_uses_rx_slot_and_releases() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -888,7 +887,7 @@ async fn receive_with_load_uses_rx_slot_and_releases() {
     .await
     .unwrap();
     let scheduler = TrafficScheduler::new(Arc::new(LoadControl::new(8)));
-    let echo = asend_core::transfer::send_file_transfer_scheduled(
+    let echo = send_file_transfer_scheduled(
         &mut conn,
         &scheduler,
         [1; 16],
@@ -919,7 +918,7 @@ async fn receive_with_load_uses_rx_slot_and_releases() {
 
 #[tokio::test]
 async fn receiver_rejects_manifest_digest_mismatch_with_reject_frame() {
-    use asend_core::protocol::Reject;
+    use asend_protocol::Reject;
 
     let mut pair = setup("reject-manifest", 2901).await;
     let dir = uniq("reject-manifest");
@@ -961,7 +960,7 @@ async fn receiver_rejects_manifest_digest_mismatch_with_reject_frame() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1030,8 +1029,8 @@ async fn receiver_rejects_manifest_digest_mismatch_with_reject_frame() {
 
 #[tokio::test]
 async fn receiver_policy_reject_sends_code_without_persisting() {
-    use asend_core::files::ManifestPolicy;
-    use asend_core::protocol::Reject;
+    use asend_kernel::ManifestPolicy;
+    use asend_protocol::Reject;
 
     struct Decline;
     impl ManifestPolicy for Decline {
@@ -1080,7 +1079,7 @@ async fn receiver_policy_reject_sends_code_without_persisting() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1163,7 +1162,7 @@ async fn expired_ticket_sends_state_and_keeps_control() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1215,7 +1214,7 @@ async fn expired_ticket_sends_state_and_keeps_control() {
 
 #[tokio::test]
 async fn receive_manifest_respects_global_budget_and_rejects() {
-    use asend_core::load::{LoadError, MANIFEST_MAX_BYTES};
+    use asend_kernel::{LoadError, MANIFEST_MAX_BYTES};
 
     let mut pair = setup("manifest-budget", 3201).await;
     let dir = uniq("manifest-budget");
@@ -1261,7 +1260,7 @@ async fn receive_manifest_respects_global_budget_and_rejects() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1289,7 +1288,7 @@ async fn receive_manifest_respects_global_budget_and_rejects() {
     .await
     .unwrap();
     let scheduler = TrafficScheduler::new(Arc::new(LoadControl::new(8)));
-    let sent = asend_core::transfer::send_file_transfer_scheduled(
+    let sent = send_file_transfer_scheduled(
         &mut conn,
         &scheduler,
         [1; 16],
@@ -1382,7 +1381,7 @@ async fn manual_confirmation_deny_rejects_without_persisting() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1473,7 +1472,7 @@ async fn manual_confirmation_timeout_rejects_without_persisting() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1553,7 +1552,7 @@ async fn manual_confirmation_allow_sends_accept() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,
@@ -1633,7 +1632,7 @@ async fn manual_confirmation_control_disconnect_discards_pending() {
             &scheduler,
             [2; 16],
             sender_subj,
-            &data_listener,
+            data_listener,
             &receiver_id,
             Some(sender_pin),
             &mgr,

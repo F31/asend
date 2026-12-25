@@ -2,9 +2,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
-use asend_core::load::{Lifecycle, LoadControl};
 use asend_core::platform::PlatformExit;
 use asend_core::signals::ShutdownSignalWatcher;
+use asend_kernel::{Lifecycle, LoadControl};
 
 #[cfg(unix)]
 #[tokio::test]

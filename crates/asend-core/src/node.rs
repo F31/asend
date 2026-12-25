@@ -4,28 +4,15 @@ use std::time::SystemTime;
 use crate::business::{
     connect_business, BusinessConfig, BusinessConnection, BusinessError, ProviderPolicy,
 };
-use crate::files::{parse_resource_reference, ResourceReference};
-use crate::identity::EndpointIdentity;
-use crate::pairing::BindingStore;
-use crate::protocol::{Envelope, Message, Receipt};
-use crate::storage::{
-    DeliverySnapshot, DeliveryState, MessageStore, StorageError, StoreCounts, Subject,
-};
+use crate::connection_io::ConnectionIo;
+use crate::runtime::RuntimeContext;
+use asend_kernel::BindingStore;
+use asend_kernel::EndpointIdentity;
+use asend_kernel::{parse_resource_reference, ResourceReference};
+use asend_kernel::{DeliveryCommit, DeliveryState, StorageError, Subject};
+use asend_protocol::{Envelope, Message, Receipt};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NodeSnapshot {
-    pub counts: StoreCounts,
-    pub deliveries: Vec<DeliverySnapshot>,
-}
-
-pub fn read_snapshot(store: &MessageStore) -> Result<NodeSnapshot, StorageError> {
-    Ok(NodeSnapshot {
-        counts: store.counts()?,
-        deliveries: store.sanitized_snapshot()?,
-    })
-}
-
-pub struct SendContext<'a> {
+pub struct SendContext<'a, S: DeliveryCommit> {
     pub addr: SocketAddr,
     pub policy: &'a ProviderPolicy,
     pub identity: &'a EndpointIdentity,
@@ -33,11 +20,12 @@ pub struct SendContext<'a> {
     pub peer_pin: [u8; 32],
     pub revoked: &'a [[u8; 32]],
     pub bindings: &'a mut BindingStore,
-    pub store: &'a MessageStore,
+    pub store: &'a S,
     pub sender: Subject,
     pub target: Subject,
     pub target_endpoint: [u8; 32],
     pub now: SystemTime,
+    pub context: &'a RuntimeContext,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,8 +56,8 @@ impl std::fmt::Display for NodeSendError {
 
 impl std::error::Error for NodeSendError {}
 
-pub async fn send_envelope(
-    ctx: SendContext<'_>,
+pub async fn send_envelope<S: DeliveryCommit + Clone + 'static>(
+    ctx: SendContext<'_, S>,
     envelope: &Envelope,
 ) -> Result<SendOutcome, NodeSendError> {
     let message_id: [u8; 16] = envelope
@@ -89,24 +77,37 @@ pub async fn send_envelope(
     )
     .await
     .map_err(|error| NodeSendError::Connect(error.to_string()))?;
-    connection
-        .send(&Message::Envelope(envelope.clone()))
+    let endpoint_key: [u8; 16] = ctx.target_endpoint[..16]
+        .try_into()
+        .map_err(|_| NodeSendError::Store("invalid endpoint key".to_string()))?;
+    let scheduler = ctx.context.scheduler();
+    let mut io = ConnectionIo::scheduled(&mut connection, &scheduler, endpoint_key, ctx.target);
+    io.send(&Message::Envelope(envelope.clone()))
         .await
         .map_err(|error| NodeSendError::Send(error.to_string()))?;
     if envelope.delivery == 1 {
-        let snapshot = ctx
-            .store
-            .complete_local_write(ctx.sender, ctx.target, ctx.target_endpoint, &message_id)
-            .map_err(|error| NodeSendError::Store(error.to_string()))?;
-        let _ =
-            tokio::time::timeout(std::time::Duration::from_secs(1), connection.shutdown()).await;
+        let store = ctx.store.clone();
+        let sender = ctx.sender;
+        let target = ctx.target;
+        let endpoint = ctx.target_endpoint;
+        let snapshot = tokio::task::spawn_blocking(move || {
+            store.complete_local_write(sender, target, endpoint, &message_id)
+        })
+        .await
+        .map_err(|error| NodeSendError::Store(error.to_string()))?
+        .map_err(|error| NodeSendError::Store(error.to_string()))?;
+        let _ = tokio::time::timeout(
+            asend_kernel::config::DEFAULT_CONNECTION_SHUTDOWN_GRACE,
+            connection.shutdown(),
+        )
+        .await;
         return Ok(SendOutcome {
             result: None,
             endpoint_id: ctx.target_endpoint,
             state: snapshot.state,
         });
     }
-    let receipt = match connection.receive().await {
+    let receipt = match io.receive().await {
         Ok(Message::Receipt(receipt)) if receipt.message_id == message_id => receipt,
         Ok(other) => {
             return Err(NodeSendError::Receipt(format!(
@@ -121,17 +122,22 @@ pub async fn send_envelope(
         .as_slice()
         .try_into()
         .map_err(|_| NodeSendError::Store("invalid receipt endpoint".to_string()))?;
-    let snapshot = ctx
-        .store
-        .apply_receipt(
-            ctx.sender,
-            ctx.target,
-            ctx.target_endpoint,
-            ctx.target_endpoint,
-            &receipt,
-        )
-        .map_err(|error| NodeSendError::Store(error.to_string()))?;
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(1), connection.shutdown()).await;
+    let store = ctx.store.clone();
+    let sender = ctx.sender;
+    let target = ctx.target;
+    let endpoint = ctx.target_endpoint;
+    let receipt_for_store = receipt.clone();
+    let snapshot = tokio::task::spawn_blocking(move || {
+        store.apply_receipt(sender, target, endpoint, endpoint, &receipt_for_store)
+    })
+    .await
+    .map_err(|error| NodeSendError::Store(error.to_string()))?
+    .map_err(|error| NodeSendError::Store(error.to_string()))?;
+    let _ = tokio::time::timeout(
+        asend_kernel::config::DEFAULT_CONNECTION_SHUTDOWN_GRACE,
+        connection.shutdown(),
+    )
+    .await;
     Ok(SendOutcome {
         result: Some(receipt.result),
         endpoint_id,
@@ -174,10 +180,10 @@ impl std::fmt::Display for NodeSessionError {
 impl std::error::Error for NodeSessionError {}
 
 #[allow(clippy::too_many_arguments)]
-pub async fn handle_message(
+pub async fn handle_message<S: DeliveryCommit + Clone + 'static>(
     connection: &mut BusinessConnection,
     message: Message,
-    store: &MessageStore,
+    store: &S,
     local: Subject,
     local_endpoint: [u8; 32],
     origin: Subject,
@@ -188,7 +194,14 @@ pub async fn handle_message(
         Message::Pong(_) => Ok(NodeSessionEvent::Pong),
         Message::Envelope(envelope) => {
             let resource_reference = parse_resource_reference(&envelope);
-            match store.receive_envelope(local, origin, local_endpoint, &envelope, now_ms) {
+            let store = store.clone();
+            let envelope_for_store = envelope.clone();
+            let stored = tokio::task::spawn_blocking(move || {
+                store.receive_envelope(local, origin, local_endpoint, &envelope_for_store, now_ms)
+            })
+            .await
+            .map_err(|error| NodeSessionError::Envelope(error.to_string()))?;
+            match stored {
                 Ok(result) => {
                     let has_receipt = result.receipt.is_some();
                     if let Some(receipt) = result.receipt {

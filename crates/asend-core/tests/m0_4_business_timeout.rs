@@ -4,9 +4,9 @@ use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
 use asend_core::identity::generate_identity_at;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Message, Ping};
-use asend_core::storage::Subject;
+use asend_kernel::BindingStore;
+use asend_kernel::Subject;
+use asend_protocol::{Message, Ping};
 
 fn subj(tag: u8) -> Subject {
     let mut d = [0u8; 16];

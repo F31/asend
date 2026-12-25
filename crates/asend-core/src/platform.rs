@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::load::{LoadControl, LoadError};
+use asend_kernel::{LoadControl, LoadError};
 
 #[cfg(unix)]
 pub type OwnedOsHandle = std::os::fd::OwnedFd;

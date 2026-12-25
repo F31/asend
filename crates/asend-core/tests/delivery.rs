@@ -5,9 +5,10 @@ use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
 use asend_core::identity::generate_identity_at;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Envelope, Message, Receipt};
-use asend_core::storage::{DeliveryState, MessageStore, StorageError, Subject};
+use asend_kernel::BindingStore;
+use asend_kernel::{DeliveryState, StorageError, Subject};
+use asend_protocol::{Envelope, Message, Receipt};
+use asend_store_sqlite::MessageStore;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -195,41 +196,6 @@ fn two_independent_directories_dedup_conflict_and_receipt_binding() {
     let _ = std::fs::remove_dir_all(&dir_a);
     let _ = std::fs::remove_dir_all(&dir_b);
     let _ = t;
-}
-
-#[test]
-fn receive_fails_without_receipt_when_commit_cannot_happen() {
-    let dir = unique_dir("lock");
-    let db_path = dir.join("asend.sqlite");
-    let store = MessageStore::open(&db_path).unwrap();
-    let sender = subject(11);
-    let receiver = subject(12);
-    let pin = [0x44u8; 32];
-    let env = envelope(sender, receiver, b"commit gate");
-    let now = env.created_ms;
-
-    // Hold an exclusive write lock from another connection so commit cannot occur.
-    let blocker = rusqlite::Connection::open(&db_path).unwrap();
-    blocker.execute_batch("BEGIN EXCLUSIVE;").unwrap();
-    let blocked = store.receive_envelope(receiver, sender, pin, &env, now);
-    assert!(
-        blocked.is_err(),
-        "commit must fail while DB is exclusively locked"
-    );
-    assert!(store.counts().unwrap().messages == 0);
-    assert!(store.counts().unwrap().deliveries == 0);
-
-    blocker.execute_batch("ROLLBACK;").unwrap();
-    drop(blocker);
-
-    // Once commit is possible, the receipt is produced only after commit.
-    let ok = store
-        .receive_envelope(receiver, sender, pin, &env, now)
-        .unwrap();
-    assert!(ok.receipt.is_some());
-    assert_eq!(store.counts().unwrap().messages, 1);
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

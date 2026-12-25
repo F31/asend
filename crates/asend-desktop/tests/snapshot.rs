@@ -3,14 +3,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use asend_core::business::{connect_business, BusinessConfig, ProviderPolicy};
 use asend_core::discovery::{DiscoveryPacket, PacketKind};
-use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey};
 use asend_core::identity::load_or_generate_in_dir;
 use asend_core::node::{send_envelope, SendContext};
-use asend_core::pairing::BindingStore;
-use asend_core::pairing::PairCode;
-use asend_core::protocol::Envelope;
-use asend_core::storage::{MessageStore, Subject};
-use asend_core::transfer::send_file_transfer;
+use asend_core::runtime::RuntimeContext;
+use asend_core::transfer::{FileTransferService, TransferOptions};
+use asend_kernel::BindingStore;
+use asend_kernel::LoadControl;
+use asend_kernel::PairCode;
+use asend_kernel::Subject;
+use asend_kernel::{FileManifest, ManifestEntry, TransferKey};
+use asend_protocol::Envelope;
+use asend_store_sqlite::FileManager;
+use asend_store_sqlite::MessageStore;
 
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     if text.len() != N * 2 {
@@ -183,7 +187,9 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
         .register_pending([0x41; 16], [0x42; 16], [0x43; 32], now, deadline)
         .unwrap();
     bindings.revoke([0x43; 32]);
-    bindings.save(&dir.join("bindings.json")).unwrap();
+    asend_core::binding_repository::JsonBindingRepository::from_path(&dir.join("bindings.json"))
+        .save(0, &bindings)
+        .unwrap();
     let files = FileManager::open(&dir.join("files.sqlite"), &dir.join("files")).unwrap();
     let manifest = FileManifest::build(
         [0x51; 16],
@@ -200,6 +206,8 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     files.create_offer(&key, &manifest, now_ms).unwrap();
     drop(files);
     let assistant_file = serde_json::json!({
+        "format_version": 1,
+        "storage_revision": 1,
         "drafts": [
             {
                 "draft_id": "draft-valid-then-stale",
@@ -362,9 +370,8 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     assert_eq!(value2["deliveries"][0]["message"], "be".repeat(16));
     assert!(value2["next_cursor"].is_null());
     let legacy = authed("/api/snapshot");
-    assert!(legacy.starts_with("HTTP/1.1 200 OK"));
-    let (_, legacy_body) = legacy.split_once("\r\n\r\n").unwrap();
-    assert_eq!(legacy_body.matches("\"message\":").count(), 2);
+    assert!(legacy.starts_with("HTTP/1.1 404 Not Found"));
+    assert!(legacy.contains("NOT_FOUND"));
     let bad_cursor = authed("/api/v1/snapshot?cursor=zz");
     assert!(bad_cursor.starts_with("HTTP/1.1 400"));
     assert!(bad_cursor.contains("INVALID_CURSOR"));
@@ -1171,7 +1178,6 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
 
 #[test]
 fn desktop_inbox_projects_conversations_drafts_and_local_read_state() {
-    use asend_core::storage::MessageStore;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpStream;
     use std::process::{Command, Stdio};
@@ -1248,6 +1254,8 @@ fn desktop_inbox_projects_conversations_drafts_and_local_read_state() {
     mgr.create_offer(&transfer_key, &manifest, now_ms).unwrap();
     drop(mgr);
     let draft_file = serde_json::json!({
+        "format_version": 1,
+        "storage_revision": 1,
         "read_messages": [],
         "drafts": [],
         "operations": {},
@@ -1589,7 +1597,6 @@ fn desktop_inbox_projects_conversations_drafts_and_local_read_state() {
 
 #[test]
 fn desktop_members_enforces_permissions_revocation_expiry_and_versions() {
-    use asend_core::storage::MessageStore;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpStream;
     use std::process::{Command, Stdio};
@@ -2135,7 +2142,7 @@ fn desktop_runtime_hosts_node_runtime_start_stop_trust_revoke() {
 
 #[test]
 fn desktop_file_actions_pause_resume_with_recheck_and_idempotency() {
-    use asend_core::files::{FileManager, FileManifest, ManifestEntry, TransferKey, TransferState};
+    use asend_kernel::{FileManifest, ManifestEntry, TransferKey, TransferState};
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpStream;
     use std::process::{Command, Stdio};
@@ -2289,7 +2296,7 @@ fn desktop_file_actions_pause_resume_with_recheck_and_idempotency() {
     let (_, files_after_body) = files_after.split_once("\r\n\r\n").unwrap();
     let files_after_value: serde_json::Value = serde_json::from_str(files_after_body).unwrap();
     assert_eq!(files_after_value["items"][0]["state"], "ARMED");
-    assert!(dir.join("desktop-files.json").exists());
+    assert!(dir.join("desktop-operations.json").exists());
     let app = get("/app.js");
     assert!(app.contains("/api/v1/files/"));
     #[cfg(windows)]
@@ -2304,7 +2311,6 @@ fn desktop_file_actions_pause_resume_with_recheck_and_idempotency() {
 
 #[test]
 fn desktop_pairing_session_exchanges_codes_confirms_and_persists_pending_bindings() {
-    use asend_core::pairing::BindingStore;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpStream;
     use std::process::{Command, Stdio};
@@ -2488,8 +2494,18 @@ fn desktop_pairing_session_exchanges_codes_confirms_and_persists_pending_binding
     let confirm_value_a: serde_json::Value = serde_json::from_str(confirm_body_a).unwrap();
     assert_eq!(confirm_value_a["state"], "confirmed");
     assert_eq!(confirm_value_a["bindings"], 1);
-    let bindings_a = BindingStore::load(&dir_a.join("bindings.json")).unwrap();
-    let bindings_b = BindingStore::load(&dir_b.join("bindings.json")).unwrap();
+    let bindings_a = asend_core::binding_repository::JsonBindingRepository::from_path(
+        &dir_a.join("bindings.json"),
+    )
+    .load()
+    .unwrap()
+    .store;
+    let bindings_b = asend_core::binding_repository::JsonBindingRepository::from_path(
+        &dir_b.join("bindings.json"),
+    )
+    .load()
+    .unwrap()
+    .store;
     assert_eq!(bindings_a.len(), 1);
     assert_eq!(bindings_b.len(), 1);
     assert!(bindings_a.entries(SystemTime::now())[0].endpoint_id == hex_bytes(&endpoint_a));
@@ -2738,17 +2754,23 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
     )
     .await
     .unwrap();
-    let file_echo = send_file_transfer(
-        &mut file_connection,
-        data_addr_b,
-        &sender_identity,
-        receiver_pin,
-        &manifest,
-        &source_dir,
-        &[],
-    )
-    .await
-    .unwrap();
+    let file_context = RuntimeContext::new(std::sync::Arc::new(LoadControl::new(8)));
+    let file_service = FileTransferService::new(file_context);
+    let file_echo = file_service
+        .send(
+            &mut file_connection,
+            [0x11; 16],
+            receiver_subject,
+            data_addr_b,
+            &sender_identity,
+            receiver_pin,
+            &manifest,
+            &source_dir,
+            &[],
+            TransferOptions::default(),
+        )
+        .await
+        .unwrap();
     assert_eq!(file_echo.transfer_id, [0x44; 16]);
     assert_eq!(
         std::fs::read(dir_b.join("files").join("output").join("runtime.txt")).unwrap(),
@@ -2847,6 +2869,7 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
             resource_now + std::time::Duration::from_secs(120),
         )
         .unwrap();
+    let resource_context = RuntimeContext::new(std::sync::Arc::new(LoadControl::new(8)));
     let resource_outcome = send_envelope(
         SendContext {
             addr: addr_b.parse().unwrap(),
@@ -2861,6 +2884,7 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
             target: receiver_subject,
             target_endpoint: receiver_pin,
             now: resource_now,
+            context: &resource_context,
         },
         &resource_envelope,
     )
@@ -2905,17 +2929,22 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
             panic!("resource file connect failed: {error}; runtime_b={runtime_b}");
         }
     };
-    send_file_transfer(
-        &mut resource_connection,
-        data_addr_b,
-        &sender_identity,
-        receiver_pin,
-        &resource_manifest,
-        &resource_source_dir,
-        &[],
-    )
-    .await
-    .unwrap();
+    let resource_file_context = RuntimeContext::new(std::sync::Arc::new(LoadControl::new(8)));
+    FileTransferService::new(resource_file_context)
+        .send(
+            &mut resource_connection,
+            [0x12; 16],
+            receiver_subject,
+            data_addr_b,
+            &sender_identity,
+            receiver_pin,
+            &resource_manifest,
+            &resource_source_dir,
+            &[],
+            TransferOptions::default(),
+        )
+        .await
+        .unwrap();
     let linked_detail = request(
         &host_b,
         &token_b,
@@ -3157,7 +3186,7 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
         .unwrap()
         .iter()
         .any(|delivery| delivery["message"] == message_id && delivery["result"] == 2));
-    assert!(dir_a.join("desktop-send.json").exists());
+    assert!(dir_a.join("desktop-operations.json").exists());
 
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let silent_addr = silent.local_addr().unwrap().to_string();
@@ -3557,7 +3586,9 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
         "too_many={group_too_many_response}"
     );
     assert!(group_too_many_response.contains("INVALID_GROUP"));
-    assert!(!dir_a.join("desktop-group.json").exists());
+    let group_ops_text =
+        std::fs::read_to_string(dir_a.join("desktop-operations.json")).unwrap_or_default();
+    assert!(!group_ops_text.contains("\"group-too-many\""));
     for (operation, body) in [
         (
             "group-zero-members",
@@ -3631,7 +3662,9 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
         );
         assert!(response.contains("INVALID_GROUP"), "{operation}={response}");
     }
-    assert!(!dir_a.join("desktop-group.json").exists());
+    let group_ops_text =
+        std::fs::read_to_string(dir_a.join("desktop-operations.json")).unwrap_or_default();
+    assert!(!group_ops_text.contains("\"group-too-many\""));
     for (operation, body) in [
         (
             "group-missing-key",
@@ -3676,7 +3709,22 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
     let malformed_group = request(&host_a, &token_a, "POST", "/api/v1/group/send", "{");
     assert!(malformed_group.starts_with("HTTP/1.1 400"));
     assert!(malformed_group.contains("INVALID_GROUP"));
-    assert!(!dir_a.join("desktop-group.json").exists());
+    let group_ops_text =
+        std::fs::read_to_string(dir_a.join("desktop-operations.json")).unwrap_or_default();
+    for absent in [
+        "group-zero-members",
+        "group-dup-member",
+        "group-invalid-addr",
+        "group-short-key",
+        "group-extra-field",
+        "group-missing-key",
+        "group-invalid-hex-key",
+    ] {
+        assert!(
+            !group_ops_text.contains(&format!("\"{absent}\"")),
+            "unexpected {absent}"
+        );
+    }
     let snapshot_after_group_negative = request(&host_b, &token_b, "GET", "/api/v1/snapshot", "");
     let (_, snapshot_after_group_negative_body) = snapshot_after_group_negative
         .split_once("\r\n\r\n")
@@ -3725,7 +3773,7 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
         .unwrap()
         .iter()
         .any(|delivery| delivery["message"] == group_message_id));
-    assert!(dir_a.join("desktop-group.json").exists());
+    assert!(dir_a.join("desktop-operations.json").exists());
 
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let silent_addr = silent.local_addr().unwrap().to_string();

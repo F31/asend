@@ -1,39 +1,106 @@
-use std::collections::HashMap;
-use std::io::{self, Write};
-use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use asend_kernel::config::{BuildProfile, RuntimeConfig, RuntimeOverrides};
 
+#[cfg(feature = "transfer")]
 mod file_cli;
 
-use asend_core::business::{BusinessConfig, BusinessConnection, BusinessError, ProviderPolicy};
-use asend_core::group::{
-    dispatch_fixed_group_scheduled, FixedGroup, GroupEndpointKeys, GroupMember,
-};
-use asend_core::identity::{
-    load_or_generate_in_dir, pairing_client_config, pairing_server_config, PAIR_ALPN,
-};
-use asend_core::load::LoadControl;
-use asend_core::node::{
-    handle_message, read_snapshot, send_envelope, NodeSendError, NodeSessionError,
-    NodeSessionEvent, SendContext,
-};
-use asend_core::scheduler::TrafficScheduler;
+#[cfg(feature = "headless")]
+const BUILD_PROFILE: BuildProfile = BuildProfile::Headless;
+#[cfg(all(feature = "transfer", not(feature = "headless")))]
+const BUILD_PROFILE: BuildProfile = BuildProfile::Transfer;
+#[cfg(all(feature = "messaging", not(feature = "transfer")))]
+const BUILD_PROFILE: BuildProfile = BuildProfile::Messaging;
+#[cfg(not(feature = "messaging"))]
+const BUILD_PROFILE: BuildProfile = BuildProfile::Minimal;
 
-use asend_core::pairing::{accept_pairing, connect_pairing, BindingStore, PairingOutcome};
-use asend_core::protocol::Envelope;
-use asend_core::runtime::{NodeRuntime, RuntimeConfig};
+#[cfg(feature = "messaging")]
+use std::io::{self, Write};
+#[cfg(feature = "messaging")]
+use std::net::SocketAddr;
+#[cfg(feature = "messaging")]
+use std::path::{Path, PathBuf};
+#[cfg(feature = "messaging")]
+use std::sync::Arc;
+#[cfg(feature = "messaging")]
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[cfg(feature = "messaging")]
+use asend_core::app::{
+    AppService, CallerKind, GroupMemberRequest, GroupSendRequest, MessageSendRequest, TrustPolicy,
+    OPERATIONS_FILE,
+};
+#[cfg(feature = "messaging")]
+use asend_core::binding_repository::JsonBindingRepository;
+#[cfg(feature = "headless")]
+use asend_core::business::{BusinessConfig, BusinessConnection, BusinessError, ProviderPolicy};
+#[cfg(feature = "messaging")]
+use asend_core::data_dir::DataDir;
+#[cfg(feature = "messaging")]
+use asend_core::identity::{load_or_generate_in_dir, pairing_client_config, pairing_server_config};
+#[cfg(feature = "headless")]
+use asend_core::node::{NodeSessionError, NodeSessionEvent};
+#[cfg(feature = "messaging")]
+use asend_core::operations::OperationRepository;
+#[cfg(feature = "messaging")]
+use asend_core::pairing::{accept_pairing, connect_pairing};
+#[cfg(feature = "messaging")]
+use asend_core::runtime::NodeRuntime;
+#[cfg(feature = "headless")]
 use asend_core::signals::ShutdownSignalWatcher;
-use asend_core::storage::{DeliveryState, MessageStore, Subject};
+#[cfg(feature = "headless")]
+use asend_kernel::config::DEFAULT_CONNECTION_READ_TIMEOUT;
+#[cfg(feature = "headless")]
+use asend_kernel::config::{CAPABILITY_GROUP, DEFAULT_TRUST_TTL};
+#[cfg(feature = "messaging")]
+use asend_kernel::config::{DEFAULT_PAIRING_WINDOW, DEFAULT_SEND_RETRY_DELAY, MESSAGES_DB_FILE};
+#[cfg(feature = "headless")]
+use asend_kernel::MessageStore;
+#[cfg(feature = "messaging")]
+use asend_kernel::SystemClock;
+#[cfg(feature = "messaging")]
+use asend_kernel::{DeliveryState, PairingOutcome, Subject, PAIR_ALPN};
+#[cfg(feature = "messaging")]
+use asend_store_sqlite::SqliteMessageStoreFactory;
+#[cfg(feature = "transfer")]
+use asend_store_sqlite::SqliteTransferFactory;
+
+#[cfg(all(feature = "messaging", not(feature = "transfer")))]
+fn open_app(data_dir: &DataDir) -> AppService {
+    AppService::open_local(
+        data_dir,
+        Arc::new(JsonBindingRepository::from_data_dir(data_dir)),
+        Arc::new(OperationRepository::from_data_dir(
+            data_dir,
+            OPERATIONS_FILE,
+        )),
+        Arc::new(SystemClock),
+        Arc::new(SqliteMessageStoreFactory::new(data_dir.root())),
+    )
+}
+
+#[cfg(feature = "transfer")]
+fn open_app(data_dir: &DataDir) -> AppService {
+    AppService::open(
+        data_dir,
+        Arc::new(JsonBindingRepository::from_data_dir(data_dir)),
+        Arc::new(OperationRepository::from_data_dir(
+            data_dir,
+            OPERATIONS_FILE,
+        )),
+        Arc::new(SystemClock),
+        Arc::new(SqliteMessageStoreFactory::new(data_dir.root())),
+        Arc::new(SqliteTransferFactory::new(data_dir.root())),
+    )
+}
 
 #[derive(Debug, Clone)]
+#[cfg(feature = "messaging")]
 struct TrustedPeer {
     domain: [u8; 16],
     peer: [u8; 16],
     endpoint: [u8; 32],
 }
 
+#[cfg(feature = "headless")]
 struct NodeArgs {
     config: RuntimeConfig,
     data_dir: Option<PathBuf>,
@@ -44,9 +111,69 @@ struct NodeArgs {
     revoked: Vec<[u8; 32]>,
 }
 
+fn run_capabilities() -> i32 {
+    println!("{}", BUILD_PROFILE.summary_line());
+    0
+}
+
+fn run_config_check(args: &[String]) -> i32 {
+    if !args.len().is_multiple_of(2) {
+        eprintln!(
+            "usage: asend-cli config-check [--concurrency N] [--sample-ms N] [--shutdown-ms N]"
+        );
+        return 2;
+    }
+    let mut overrides = RuntimeOverrides::new();
+    let mut index = 0;
+    while index < args.len() {
+        if let Err(error) = overrides.apply_cli_flag(&args[index], &args[index + 1]) {
+            eprintln!("{error}");
+            eprintln!(
+                "usage: asend-cli config-check [--concurrency N] [--sample-ms N] [--shutdown-ms N]"
+            );
+            return 2;
+        }
+        index += 2;
+    }
+    match overrides.resolve(RuntimeConfig::default()) {
+        Ok(config) => {
+            println!(
+                "config ok concurrency={} sample_ms={} shutdown_ms={}",
+                config.concurrency,
+                config.sample_interval.as_millis(),
+                config.shutdown_timeout.as_millis()
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            2
+        }
+    }
+}
+
+#[cfg(not(feature = "messaging"))]
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("capabilities") => std::process::exit(run_capabilities()),
+        Some("config-check") => std::process::exit(run_config_check(&args[1..])),
+        _ => {
+            eprintln!("usage: asend-cli node");
+            std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(feature = "messaging")]
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("capabilities") => std::process::exit(run_capabilities()),
+        Some("config-check") => std::process::exit(run_config_check(&args[1..])),
+        _ => {}
+    }
     if args.first().map(String::as_str) == Some("console") {
         let rest = &args[1..];
         let data_dir = match rest {
@@ -78,6 +205,7 @@ async fn main() {
         let code = run_send_group(group).await;
         std::process::exit(code);
     }
+    #[cfg(feature = "transfer")]
     if matches!(
         args.first().map(String::as_str),
         Some("send-file" | "receive-file" | "discover")
@@ -109,24 +237,33 @@ async fn main() {
         let code = run_send(send).await;
         std::process::exit(code);
     }
-    if args.first().map(String::as_str) != Some("node") {
+    #[cfg(feature = "headless")]
+    {
+        if args.first().map(String::as_str) != Some("node") {
+            eprintln!("usage: asend-cli node");
+            std::process::exit(2);
+        }
+        let args = match parse_node_config(&args[1..]) {
+            Ok(args) => args,
+            Err(error) => {
+                eprintln!("{error}");
+                eprintln!("usage: asend-cli node [--concurrency N] [--sample-ms N] [--shutdown-ms N] [--data-dir DIR] [--listen ADDR] [--domain HEX] [--peer HEX] [--trust DOMAIN:PEER:ENDPOINT] [--revoke ENDPOINT]");
+                std::process::exit(2);
+            }
+        };
+        let code = run_node(args).await;
+        std::process::exit(code);
+    }
+    #[cfg(not(feature = "headless"))]
+    {
         eprintln!("usage: asend-cli node");
         std::process::exit(2);
     }
-    let args = match parse_node_config(&args[1..]) {
-        Ok(args) => args,
-        Err(error) => {
-            eprintln!("{error}");
-            eprintln!("usage: asend-cli node [--concurrency N] [--sample-ms N] [--shutdown-ms N] [--data-dir DIR] [--listen ADDR] [--domain HEX] [--peer HEX] [--trust DOMAIN:PEER:ENDPOINT] [--revoke ENDPOINT]");
-            std::process::exit(2);
-        }
-    };
-    let code = run_node(args).await;
-    std::process::exit(code);
 }
 
+#[cfg(feature = "headless")]
 fn parse_node_config(args: &[String]) -> Result<NodeArgs, String> {
-    let mut config = RuntimeConfig::default();
+    let mut runtime_overrides = RuntimeOverrides::new();
     let mut data_dir = None;
     let mut listen = None;
     let mut domain = None;
@@ -140,30 +277,10 @@ fn parse_node_config(args: &[String]) -> Result<NodeArgs, String> {
             .get(index + 1)
             .ok_or_else(|| format!("missing value for {flag}"))?;
         match flag {
-            "--concurrency" => {
-                config.concurrency = value
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|v| *v > 0 && *v <= 100_000)
-                    .ok_or_else(|| "invalid --concurrency".to_string())?;
-            }
-            "--sample-ms" => {
-                config.sample_interval = Duration::from_millis(
-                    value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|v| *v > 0)
-                        .ok_or_else(|| "invalid --sample-ms".to_string())?,
-                );
-            }
-            "--shutdown-ms" => {
-                config.shutdown_timeout = Duration::from_millis(
-                    value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|v| *v > 0)
-                        .ok_or_else(|| "invalid --shutdown-ms".to_string())?,
-                );
+            "--concurrency" | "--sample-ms" | "--shutdown-ms" => {
+                runtime_overrides
+                    .apply_cli_flag(flag, value)
+                    .map_err(|error| error.to_string())?;
             }
             "--data-dir" => {
                 if value.is_empty() {
@@ -217,6 +334,9 @@ fn parse_node_config(args: &[String]) -> Result<NodeArgs, String> {
     if !revoked.is_empty() && domain.is_none() {
         return Err("--revoke requires --domain and --peer".to_string());
     }
+    let config = runtime_overrides
+        .resolve(RuntimeConfig::default())
+        .map_err(|error| error.to_string())?;
     Ok(NodeArgs {
         config,
         data_dir,
@@ -228,20 +348,22 @@ fn parse_node_config(args: &[String]) -> Result<NodeArgs, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 async fn run_console(data_dir: &Path) -> i32 {
-    let db = data_dir.join("messages.db");
+    let db = data_dir.join(MESSAGES_DB_FILE);
     if !db.exists() {
         eprintln!("asend-console failed: db not found");
         return 1;
     }
-    let store = match MessageStore::open_read_only(&db) {
-        Ok(store) => store,
+    let _data_dir_guard = match DataDir::open_read_only(data_dir) {
+        Ok(guard) => guard,
         Err(error) => {
             eprintln!("asend-console failed: {error}");
             return 1;
         }
     };
-    let snapshot = match read_snapshot(&store) {
+    let app = open_app(&_data_dir_guard);
+    let snapshot = match app.snapshot() {
         Ok(snapshot) => snapshot,
         Err(error) => {
             eprintln!("asend-console failed: {error}");
@@ -269,6 +391,7 @@ async fn run_console(data_dir: &Path) -> i32 {
     0
 }
 
+#[cfg(feature = "messaging")]
 fn parse_group_member_pair(value: &str) -> Result<(Subject, [u8; 32]), String> {
     let parts: Vec<&str> = value.split(':').collect();
     if parts.len() != 3 {
@@ -283,6 +406,7 @@ fn parse_group_member_pair(value: &str) -> Result<(Subject, [u8; 32]), String> {
     ))
 }
 
+#[cfg(feature = "messaging")]
 async fn run_group_command(args: &[String]) -> i32 {
     let command = args[0].as_str();
     let rest = &args[1..];
@@ -343,21 +467,22 @@ async fn run_group_command(args: &[String]) -> i32 {
         usage();
         return 2;
     };
-    let db = data_dir.join("messages.db");
+    let db = data_dir.join(MESSAGES_DB_FILE);
     if command == "group-save" {
         if members.is_empty() {
             eprintln!("missing --member");
             usage();
             return 2;
         }
-        let store = match MessageStore::open(&db) {
-            Ok(store) => store,
+        let _data_dir_guard = match DataDir::open_writable(&data_dir) {
+            Ok(guard) => guard,
             Err(error) => {
                 eprintln!("asend-group save failed: {error}");
                 return 1;
             }
         };
-        match store.save_group(conversation_id, epoch, &members) {
+        let app = open_app(&_data_dir_guard);
+        match app.save_group(conversation_id, epoch, &members) {
             Ok(()) => {
                 println!("group saved epoch={} members={}", epoch, members.len());
                 0
@@ -372,14 +497,15 @@ async fn run_group_command(args: &[String]) -> i32 {
             eprintln!("group not found");
             return 1;
         }
-        let store = match MessageStore::open(&db) {
-            Ok(store) => store,
+        let _data_dir_guard = match DataDir::open_read_only(&data_dir) {
+            Ok(guard) => guard,
             Err(error) => {
                 eprintln!("asend-group show failed: {error}");
                 return 1;
             }
         };
-        match store.load_group(conversation_id) {
+        let app = open_app(&_data_dir_guard);
+        match app.load_group(conversation_id) {
             Ok(Some(group)) => {
                 println!(
                     "group conversation={} epoch={} members={}",
@@ -417,14 +543,15 @@ async fn run_group_command(args: &[String]) -> i32 {
             eprintln!("group revoked=false");
             return 1;
         }
-        let store = match MessageStore::open(&db) {
-            Ok(store) => store,
+        let _data_dir_guard = match DataDir::open_writable(&data_dir) {
+            Ok(guard) => guard,
             Err(error) => {
                 eprintln!("asend-group revoke failed: {error}");
                 return 1;
             }
         };
-        match store.revoke_group_member(conversation_id, Subject::new(domain, peer)) {
+        let app = open_app(&_data_dir_guard);
+        match app.revoke_group_member(conversation_id, Subject::new(domain, peer)) {
             Ok(changed) => {
                 println!("group revoked={changed}");
                 if changed {
@@ -441,6 +568,7 @@ async fn run_group_command(args: &[String]) -> i32 {
     }
 }
 
+#[cfg(feature = "messaging")]
 struct GroupMemberArg {
     domain: [u8; 16],
     peer: [u8; 16],
@@ -449,6 +577,7 @@ struct GroupMemberArg {
     key: [u8; 16],
 }
 
+#[cfg(feature = "messaging")]
 struct GroupSendArgs {
     data_dir: PathBuf,
     domain: [u8; 16],
@@ -458,6 +587,7 @@ struct GroupSendArgs {
     text: String,
 }
 
+#[cfg(feature = "messaging")]
 fn parse_group_member(value: &str) -> Result<GroupMemberArg, String> {
     let mut parts = value.splitn(4, ':');
     let domain = parts.next().ok_or_else(|| "invalid --member".to_string())?;
@@ -478,6 +608,7 @@ fn parse_group_member(value: &str) -> Result<GroupMemberArg, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 fn parse_group_send_args(args: &[String]) -> Result<GroupSendArgs, String> {
     let mut data_dir = None;
     let mut domain = None;
@@ -524,116 +655,67 @@ fn parse_group_send_args(args: &[String]) -> Result<GroupSendArgs, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 async fn run_send_group(args: GroupSendArgs) -> i32 {
-    let identity = match load_or_generate_in_dir(&args.data_dir) {
-        Ok(identity) => identity,
+    let data_dir_guard = match DataDir::open_writable(&args.data_dir) {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("asend-send-group data dir failed: {error}");
+            return 1;
+        }
+    };
+    let app = open_app(&data_dir_guard);
+    let sender = Subject::new(args.domain, args.peer);
+    let caller = match app.caller(CallerKind::Cli, sender) {
+        Ok(caller) => caller,
         Err(error) => {
             eprintln!("asend-send-group identity failed: {error}");
             return 1;
         }
     };
-    let store = match MessageStore::open(&args.data_dir.join("messages.db")) {
-        Ok(store) => store,
+    let members = args
+        .members
+        .iter()
+        .map(|member| GroupMemberRequest {
+            domain: member.domain,
+            peer: member.peer,
+            endpoint: member.endpoint,
+            addr: member.addr,
+            key: member.key,
+        })
+        .collect();
+    let request = GroupSendRequest {
+        operation_id: format!("cli-group-{}", hex(&local_id(8))),
+        caller,
+        conversation_id: args.conversation_id,
+        members,
+        text: args.text,
+        trust_policy: TrustPolicy::RegisterPending,
+        timeout: None,
+        quota: 64,
+        save_bindings: true,
+    };
+    let runtime = match NodeRuntime::start(RuntimeConfig::default()) {
+        Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("asend-send-group store failed: {error}");
+            eprintln!("asend-send-group runtime failed: {error}");
             return 1;
         }
     };
-    let now = SystemTime::now();
-    let deadline = now + Duration::from_secs(120);
-    let mut bindings = BindingStore::new();
-    let sender = Subject::new(args.domain, args.peer);
-    let mut members = vec![GroupMember::new(sender, identity.endpoint_id())];
-    let mut addresses = HashMap::new();
-    let mut keys = GroupEndpointKeys::default();
-    for member in &args.members {
-        let subject = Subject::new(member.domain, member.peer);
-        members.push(GroupMember::new(subject, member.endpoint));
-        addresses.insert(subject, member.addr);
-        if let Err(error) = keys.insert(subject, member.key) {
-            eprintln!("asend-send-group failed: {error}");
-            return 1;
-        }
-        if let Err(error) =
-            bindings.register_pending(member.domain, member.peer, member.endpoint, now, deadline)
-        {
-            eprintln!("asend-send-group bindings failed: {error}");
-            return 1;
-        }
+    let context = runtime.context();
+    let result = app.send_group(&request, &context).await;
+    let shutdown = runtime.shutdown(SystemTime::now()).await;
+    if let Err(error) = shutdown {
+        eprintln!("asend-send-group shutdown failed: {error}");
+        return 1;
     }
-    let group = match FixedGroup::new(args.conversation_id, members) {
-        Ok(group) => group,
-        Err(error) => {
-            eprintln!("asend-send-group failed: {error}");
-            return 1;
-        }
-    };
-    let config = match BusinessConfig::new(
-        args.domain,
-        args.peer,
-        &["durable_receipt", "envelope", "group_v1"],
-        &[],
-        65_536,
-    ) {
-        Ok(config) => config,
-        Err(error) => {
-            eprintln!("asend-send-group failed: {error}");
-            return 1;
-        }
-    };
-    let now_ms = now
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let template = Envelope {
-        message_id: local_id(3).to_vec(),
-        conversation_id: args.conversation_id.to_vec(),
-        target: sender.target_bytes().to_vec(),
-        kind: 1,
-        content_type: "text/plain".into(),
-        content: args.text.into_bytes(),
-        created_ms: now_ms,
-        ttl_seconds: 60,
-        delivery: 3,
-        correlation_id: None,
-        group_epoch: Some(1),
-        required: vec![
-            "durable_receipt".into(),
-            "envelope".into(),
-            "group_v1".into(),
-        ],
-        hops_left: None,
-        operation: None,
-        reply_mode: None,
-    };
-    let load = Arc::new(LoadControl::new(8));
-    let scheduler = TrafficScheduler::new(load);
-    let policy = ProviderPolicy::default();
-    let result = dispatch_fixed_group_scheduled(
-        &policy,
-        &identity,
-        &config,
-        &group,
-        sender,
-        &template,
-        &addresses,
-        &mut bindings,
-        &store,
-        64,
-        now,
-        &scheduler,
-        &keys,
-    )
-    .await;
     match result {
-        Ok(result) => {
+        Ok(outcome) => {
             println!(
                 "sent-group delivered={} offline={} failed={}",
-                result.delivered.len(),
-                result.offline.len(),
-                result.failed.len()
+                outcome.value.delivered, outcome.value.offline, outcome.value.failed
             );
-            if result.failed.is_empty() {
+            if outcome.value.failed == 0 {
                 0
             } else {
                 1
@@ -646,6 +728,7 @@ async fn run_send_group(args: GroupSendArgs) -> i32 {
     }
 }
 
+#[cfg(feature = "messaging")]
 struct PairArgs {
     data_dir: PathBuf,
     domain: [u8; 16],
@@ -654,6 +737,7 @@ struct PairArgs {
     addr: Option<SocketAddr>,
 }
 
+#[cfg(feature = "messaging")]
 fn parse_pair_args(args: &[String]) -> Result<PairArgs, String> {
     let mut data_dir = None;
     let mut domain = None;
@@ -704,7 +788,16 @@ fn parse_pair_args(args: &[String]) -> Result<PairArgs, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 async fn run_pair(args: PairArgs) -> i32 {
+    let data_dir_guard = match DataDir::open_writable(&args.data_dir) {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("asend-pair data dir failed: {error}");
+            return 1;
+        }
+    };
+    let app = open_app(&data_dir_guard);
     let identity = match load_or_generate_in_dir(&args.data_dir) {
         Ok(identity) => identity,
         Err(error) => {
@@ -712,20 +805,8 @@ async fn run_pair(args: PairArgs) -> i32 {
             return 1;
         }
     };
-    let bindings_path = args.data_dir.join("bindings.json");
-    let mut bindings = if bindings_path.exists() {
-        match BindingStore::load(&bindings_path) {
-            Ok(bindings) => bindings,
-            Err(error) => {
-                eprintln!("asend-pair bindings failed: {error}");
-                return 1;
-            }
-        }
-    } else {
-        BindingStore::new()
-    };
     let now = SystemTime::now();
-    let deadline = now + Duration::from_secs(120);
+    let deadline = now + DEFAULT_PAIRING_WINDOW;
     let channel = if let Some(listen_addr) = args.listen {
         let listener = match tokio::net::TcpListener::bind(listen_addr).await {
             Ok(listener) => listener,
@@ -830,31 +911,28 @@ async fn run_pair(args: PairArgs) -> i32 {
         }
     }
     let bind_now = SystemTime::now();
-    let binding_deadline = bind_now + Duration::from_secs(300);
-    if let Err(error) =
-        channel
-            .session()
-            .register_pending_if_confirmed(&mut bindings, bind_now, binding_deadline)
-    {
-        eprintln!("asend-pair bindings failed: {error}");
-        return 1;
-    }
-    let Some(remote) = channel.session().remote_endpoint_id() else {
-        eprintln!("asend-pair bindings failed: missing remote endpoint");
-        return 1;
+    let remote = match app.confirm_pairing(channel.session(), bind_now) {
+        Ok(remote) => remote,
+        Err(error) => {
+            eprintln!("asend-pair bindings failed: {error}");
+            return 1;
+        }
     };
-    if let Err(error) = bindings.save(&bindings_path) {
-        eprintln!("asend-pair bindings save failed: {error}");
-        return 1;
-    }
+    let bindings = match app.binding_counts(bind_now) {
+        Ok(counts) => counts.trusted,
+        Err(error) => {
+            eprintln!("asend-pair bindings failed: {error}");
+            return 1;
+        }
+    };
     println!(
-        "asend-pair confirmed peer={} bindings={}",
-        hex(&remote),
-        bindings.len()
+        "asend-pair confirmed peer={} bindings={bindings}",
+        hex(&remote)
     );
     0
 }
 
+#[cfg(feature = "messaging")]
 struct SendArgs {
     data_dir: PathBuf,
     addr: SocketAddr,
@@ -871,6 +949,7 @@ struct SendArgs {
     delivery: u32,
 }
 
+#[cfg(feature = "messaging")]
 fn parse_trust(value: &str) -> Result<TrustedPeer, String> {
     let parts: Vec<&str> = value.split(':').collect();
     if parts.len() != 3 {
@@ -883,6 +962,7 @@ fn parse_trust(value: &str) -> Result<TrustedPeer, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 fn parse_send_args(args: &[String]) -> Result<SendArgs, String> {
     let mut data_dir = None;
     let mut addr = None;
@@ -895,7 +975,7 @@ fn parse_send_args(args: &[String]) -> Result<SendArgs, String> {
     let mut message_id = None;
     let mut conversation_id = None;
     let mut retries = 0usize;
-    let mut retry_delay = Duration::from_millis(100);
+    let mut retry_delay = DEFAULT_SEND_RETRY_DELAY;
     let mut delivery = 3u32;
     let mut index = 0;
     while index < args.len() {
@@ -985,6 +1065,7 @@ fn parse_send_args(args: &[String]) -> Result<SendArgs, String> {
     })
 }
 
+#[cfg(feature = "messaging")]
 fn local_id(tag: u8) -> [u8; 16] {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -998,120 +1079,65 @@ fn local_id(tag: u8) -> [u8; 16] {
     out
 }
 
+#[cfg(feature = "messaging")]
 async fn run_send(args: SendArgs) -> i32 {
-    let identity = match load_or_generate_in_dir(&args.data_dir) {
-        Ok(identity) => identity,
+    let data_dir_guard = match DataDir::open_writable(&args.data_dir) {
+        Ok(guard) => guard,
+        Err(error) => {
+            eprintln!("asend-send data dir failed: {error}");
+            return 1;
+        }
+    };
+    let app = open_app(&data_dir_guard);
+    let sender = Subject::new(args.domain, args.peer);
+    let caller = match app.caller(CallerKind::Cli, sender) {
+        Ok(caller) => caller,
         Err(error) => {
             eprintln!("asend-send identity failed: {error}");
             return 1;
         }
     };
-    let now = SystemTime::now();
-    let now_ms = now
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+    let target = Subject::new(args.to_domain, args.to_peer);
     let message_id = args.message_id.unwrap_or_else(|| local_id(1));
     let conversation_id = args.conversation_id.unwrap_or_else(|| local_id(2));
-    let sender = Subject::new(args.domain, args.peer);
-    let target = Subject::new(args.to_domain, args.to_peer);
-    let envelope = Envelope {
-        message_id: message_id.to_vec(),
-        conversation_id: conversation_id.to_vec(),
-        target: target.target_bytes().to_vec(),
-        kind: 1,
-        content_type: "text/plain".into(),
-        content: args.text.into_bytes(),
-        created_ms: now_ms,
-        ttl_seconds: 60,
+    let request = MessageSendRequest {
+        operation_id: format!("cli-send-{}", hex(&message_id)),
+        caller,
+        conversation_id,
+        addr: args.addr,
+        target,
+        trust_subject: Subject::new(args.trust.domain, args.trust.peer),
+        target_endpoint: args.trust.endpoint,
+        text: args.text,
         delivery: args.delivery,
-        correlation_id: None,
-        group_epoch: None,
-        required: Vec::new(),
-        hops_left: None,
-        operation: None,
-        reply_mode: None,
+        message_id: Some(message_id),
+        trust_policy: TrustPolicy::RegisterPending,
+        validate_conversation: false,
+        attempts: args.retries + 1,
+        retry_delay: args.retry_delay,
+        retry_connect_only: false,
+        timeout: None,
+        save_binding_on_success: true,
     };
-    let store = match MessageStore::open(&args.data_dir.join("messages.db")) {
-        Ok(store) => store,
+    let runtime = match NodeRuntime::start(RuntimeConfig::default()) {
+        Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("asend-send store failed: {error}");
+            eprintln!("asend-send runtime failed: {error}");
             return 1;
         }
     };
-    if let Err(error) =
-        store.prepare_outbound(sender, target, args.trust.endpoint, &envelope, now_ms)
-    {
-        eprintln!("asend-send store failed: {error}");
+    let context = runtime.context();
+    let result = app.send_message(&request, &context).await;
+    if let Err(error) = runtime.shutdown(SystemTime::now()).await {
+        eprintln!("asend-send shutdown failed: {error}");
         return 1;
     }
-    let deadline = now + Duration::from_secs(120);
-    let mut bindings = BindingStore::new();
-    if let Err(error) = bindings.register_pending(
-        args.trust.domain,
-        args.trust.peer,
-        args.trust.endpoint,
-        now,
-        deadline,
-    ) {
-        eprintln!("asend-send bindings failed: {error}");
-        return 1;
-    }
-    let config = match BusinessConfig::new(
-        args.domain,
-        args.peer,
-        &["envelope", "durable_receipt"],
-        &[],
-        65_536,
-    ) {
-        Ok(config) => config,
+    let outcome = match result {
+        Ok(outcome) => outcome.value,
         Err(error) => {
-            eprintln!("asend-send subject failed: {error}");
+            eprintln!("asend-send {error}");
             return 1;
         }
-    };
-    let attempts = args.retries + 1;
-    let mut outcome: Option<asend_core::node::SendOutcome> = None;
-    for attempt in 1..=attempts {
-        let result = send_envelope(
-            SendContext {
-                addr: args.addr,
-                policy: &ProviderPolicy::default(),
-                identity: &identity,
-                config: &config,
-                peer_pin: args.trust.endpoint,
-                revoked: &[],
-                bindings: &mut bindings,
-                store: &store,
-                sender,
-                target,
-                target_endpoint: args.trust.endpoint,
-                now,
-            },
-            &envelope,
-        )
-        .await;
-        match result {
-            Ok(value) => {
-                outcome = Some(value);
-                break;
-            }
-            Err(error) => {
-                let message = match error {
-                    NodeSendError::Connect(m) => format!("asend-send connect failed: {m}"),
-                    NodeSendError::Send(m) => format!("asend-send envelope failed: {m}"),
-                    NodeSendError::Receipt(m) => format!("asend-send receipt failed: {m}"),
-                    NodeSendError::Store(m) => format!("asend-send store failed: {m}"),
-                };
-                eprintln!("{message} attempt={attempt}/{attempts}");
-                if attempt < attempts {
-                    tokio::time::sleep(args.retry_delay).await;
-                }
-            }
-        }
-    }
-    let Some(outcome) = outcome else {
-        return 1;
     };
     if args.delivery == 1 {
         if outcome.state != DeliveryState::LocalWrite {
@@ -1123,7 +1149,7 @@ async fn run_send(args: SendArgs) -> i32 {
         }
         println!(
             "sent message={} result=none endpoint={} state=local_write",
-            hex(&message_id),
+            hex(&outcome.message_id),
             hex(&outcome.endpoint_id)
         );
         return 0;
@@ -1143,15 +1169,23 @@ async fn run_send(args: SendArgs) -> i32 {
         "delivered"
     };
     println!(
-        "sent message={} result={} endpoint={} state={}",
-        hex(&message_id),
+        "sent message={} result={} endpoint={} state={state}",
+        hex(&outcome.message_id),
         outcome.result.unwrap_or(0),
-        hex(&outcome.endpoint_id),
-        state
+        hex(&outcome.endpoint_id)
     );
     0
 }
 
+#[cfg(feature = "headless")]
+async fn shutdown_node_runtime(runtime: NodeRuntime, code: i32) -> i32 {
+    if let Err(error) = runtime.shutdown(SystemTime::now()).await {
+        eprintln!("asend-node shutdown failed: {error}");
+    }
+    code
+}
+
+#[cfg(feature = "headless")]
 async fn run_node(args: NodeArgs) -> i32 {
     let NodeArgs {
         config,
@@ -1162,6 +1196,17 @@ async fn run_node(args: NodeArgs) -> i32 {
         trusted,
         revoked,
     } = args;
+    let data_dir_guard = match &data_dir {
+        Some(dir) => match DataDir::open_writable(dir) {
+            Ok(guard) => Some(guard),
+            Err(error) => {
+                eprintln!("asend-node data dir failed: {error}");
+                return 1;
+            }
+        },
+        None => None,
+    };
+    let app = data_dir_guard.as_ref().map(open_app);
     let identity = match &data_dir {
         Some(dir) => match load_or_generate_in_dir(dir) {
             Ok(identity) => Some(identity),
@@ -1173,7 +1218,7 @@ async fn run_node(args: NodeArgs) -> i32 {
         None => None,
     };
     let endpoint_id = identity.as_ref().map(|id| hex(&id.endpoint_id()));
-    let mut runtime = match NodeRuntime::start(config.clone()) {
+    let runtime = match NodeRuntime::start(config.clone()) {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("asend-node start failed: {error}");
@@ -1185,67 +1230,45 @@ async fn run_node(args: NodeArgs) -> i32 {
             Ok(addr) => Some(addr),
             Err(error) => {
                 eprintln!("asend-node listen failed: {error}");
-                return 1;
+                return shutdown_node_runtime(runtime, 1).await;
             }
         },
         None => None,
     };
     let accept_state = match (domain, peer) {
         (Some(domain), Some(peer)) => {
-            let config = match BusinessConfig::new(
-                domain,
-                peer,
-                &["envelope", "durable_receipt", "group_v1"],
-                &[],
-                65_536,
-            ) {
+            let config = match BusinessConfig::from_profile(domain, peer, CAPABILITY_GROUP) {
                 Ok(config) => config,
                 Err(error) => {
                     eprintln!("asend-node subject failed: {error}");
-                    return 1;
+                    return shutdown_node_runtime(runtime, 1).await;
                 }
             };
-            let bindings_path = data_dir
-                .as_ref()
-                .expect("accept mode requires data dir")
-                .join("bindings.json");
-            let mut bindings = if bindings_path.exists() {
-                match BindingStore::load(&bindings_path) {
-                    Ok(bindings) => bindings,
-                    Err(error) => {
-                        eprintln!("asend-node bindings failed: {error}");
-                        return 1;
-                    }
-                }
-            } else {
-                BindingStore::new()
-            };
-            let now = SystemTime::now();
-            let deadline = now + Duration::from_secs(3600);
-            for item in trusted {
-                if let Err(error) = bindings
-                    .register_pending(item.domain, item.peer, item.endpoint, now, deadline)
-                    .and_then(|_| bindings.activate_after_agree(item.endpoint, now, true))
-                {
+            let app = app.as_ref().expect("accept mode requires data dir");
+            let trusted_pairs: Vec<([u8; 16], [u8; 16], [u8; 32])> = trusted
+                .iter()
+                .map(|item| (item.domain, item.peer, item.endpoint))
+                .collect();
+            let snapshot = match app.provision_bindings(
+                &trusted_pairs,
+                &revoked,
+                SystemTime::now(),
+                DEFAULT_TRUST_TTL,
+            ) {
+                Ok(snapshot) => snapshot,
+                Err(error) => {
                     eprintln!("asend-node bindings failed: {error}");
-                    return 1;
+                    return shutdown_node_runtime(runtime, 1).await;
                 }
-            }
-            for endpoint in revoked {
-                bindings.revoke(endpoint);
-            }
-            let store_path = data_dir
-                .as_ref()
-                .expect("accept mode requires data dir")
-                .join("messages.db");
-            let store = match MessageStore::open(&store_path) {
-                Ok(store) => Arc::new(store),
+            };
+            let store = match app.message_store() {
+                Ok(store) => store,
                 Err(error) => {
                     eprintln!("asend-node store failed: {error}");
-                    return 1;
+                    return shutdown_node_runtime(runtime, 1).await;
                 }
             };
-            Some((config, bindings, bindings_path, store))
+            Some((config, snapshot, store))
         }
         _ => None,
     };
@@ -1254,7 +1277,7 @@ async fn run_node(args: NodeArgs) -> i32 {
         Ok(watcher) => watcher,
         Err(error) => {
             eprintln!("asend-node signal install failed: {error}");
-            return 1;
+            return shutdown_node_runtime(runtime, 1).await;
         }
     };
     let endpoint_field = endpoint_id
@@ -1266,7 +1289,7 @@ async fn run_node(args: NodeArgs) -> i32 {
         .unwrap_or_default();
     let accept_field = accept_state
         .as_ref()
-        .map(|(_, bindings, _, _)| format!(" accept=on trusted={}", bindings.len()))
+        .map(|(_, snapshot, _)| format!(" accept=on trusted={}", snapshot.store.len()))
         .unwrap_or_default();
     println!(
         "asend-node ready concurrency={} sample_ms={} shutdown_ms={} extensions={} public={} uploads={}{endpoint_field}{listen_field}{accept_field}",
@@ -1278,8 +1301,8 @@ async fn run_node(args: NodeArgs) -> i32 {
         config.contribute_uploads
     );
     let _ = io::stdout().flush();
-    let mut bindings_to_save = None;
-    let cause = if let Some((config, mut bindings, bindings_path, store)) = accept_state {
+    let (cause_result, bindings_to_save) = if let Some((config, mut snapshot, store)) = accept_state
+    {
         let identity = identity.as_ref().expect("identity required in accept mode");
         let local_endpoint = identity.endpoint_id();
         let local_subject = Subject::new(
@@ -1287,7 +1310,7 @@ async fn run_node(args: NodeArgs) -> i32 {
             peer.expect("peer required in accept mode"),
         );
         let policy = ProviderPolicy::default();
-        let revoked = bindings.revoked().to_vec();
+        let revoked = snapshot.store.revoked().to_vec();
         let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
         let signal = watcher.wait_with_exit();
         tokio::pin!(signal);
@@ -1308,7 +1331,7 @@ async fn run_node(args: NodeArgs) -> i32 {
                     &config,
                     None,
                     &revoked,
-                    &mut bindings,
+                    &mut snapshot.store,
                     SystemTime::now(),
                 ) => match result {
                     Ok(connection) => {
@@ -1332,6 +1355,7 @@ async fn run_node(args: NodeArgs) -> i32 {
                             local_subject,
                             local_endpoint,
                             origin,
+                            app.as_ref().expect("app in accept mode").clone(),
                         ));
                     }
                     Err(BusinessError::HandshakeTimeout) => continue,
@@ -1350,49 +1374,55 @@ async fn run_node(args: NodeArgs) -> i32 {
             connections.abort_all();
             while connections.join_next().await.is_some() {}
         }
-        bindings_to_save = Some((bindings, bindings_path));
-        result
+        (result, Some(snapshot))
     } else {
-        watcher.wait_with_exit().await
+        (watcher.wait_with_exit().await, None)
     };
-    let cause = match cause {
+    let mut exit_failed = false;
+    if let Some(mut snapshot) = bindings_to_save {
+        if let Some(app) = app.as_ref() {
+            if let Err(error) = app.save_bindings(&mut snapshot) {
+                eprintln!("asend-node bindings save failed: {error}");
+                exit_failed = true;
+            }
+        }
+    }
+    let report = match runtime.shutdown(SystemTime::now()).await {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("asend-node shutdown failed: {error}");
+            return 1;
+        }
+    };
+    let cause = match cause_result {
         Ok(cause) => cause,
         Err(error) => {
             eprintln!("asend-node signal wait failed: {error}");
             return 1;
         }
     };
-    match runtime.shutdown(SystemTime::now()).await {
-        Ok(report) => {
-            if let Some((bindings, path)) = bindings_to_save {
-                if let Err(error) = bindings.save(&path) {
-                    eprintln!("asend-node bindings save failed: {error}");
-                    return 1;
-                }
-            }
-            println!(
-                "asend-node stopped paused_unfinished={} checkpoint_saved={} timed_out={}",
-                report.paused_unfinished, report.checkpoint_saved, report.timed_out
-            );
-            let _ = io::stdout().flush();
-            cause.code()
-        }
-        Err(error) => {
-            eprintln!("asend-node shutdown failed: {error}");
-            1
-        }
+    if exit_failed {
+        return 1;
     }
+    println!(
+        "asend-node stopped paused_unfinished={} checkpoint_saved={} timed_out={}",
+        report.paused_unfinished, report.checkpoint_saved, report.timed_out
+    );
+    let _ = io::stdout().flush();
+    cause.code()
 }
 
+#[cfg(feature = "headless")]
 async fn serve_connection(
     mut connection: BusinessConnection,
     mut shutdown: tokio::sync::watch::Receiver<bool>,
-    store: Arc<MessageStore>,
+    store: Arc<dyn MessageStore>,
     local_subject: Subject,
     local_endpoint: [u8; 32],
     origin: Subject,
+    app: AppService,
 ) {
-    connection.set_read_timeout(Duration::from_secs(30));
+    connection.set_read_timeout(DEFAULT_CONNECTION_READ_TIMEOUT);
     loop {
         let received = tokio::select! {
             _ = shutdown.changed() => break,
@@ -1410,16 +1440,17 @@ async fn serve_connection(
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        match handle_message(
-            &mut connection,
-            message,
-            &store,
-            local_subject,
-            local_endpoint,
-            origin,
-            now_ms,
-        )
-        .await
+        match app
+            .handle_session_message(
+                &mut connection,
+                message,
+                &store,
+                local_subject,
+                local_endpoint,
+                origin,
+                now_ms,
+            )
+            .await
         {
             Ok(NodeSessionEvent::Ping(nonce)) => {
                 println!("asend-node ping nonce={nonce}");
@@ -1457,6 +1488,7 @@ async fn serve_connection(
     }
 }
 
+#[cfg(feature = "messaging")]
 fn parse_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     if text.len() != N * 2 {
         return None;
@@ -1468,6 +1500,7 @@ fn parse_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
     Some(out)
 }
 
+#[cfg(feature = "messaging")]
 fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {

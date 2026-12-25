@@ -4,21 +4,20 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, watch};
+use tokio::task::JoinSet;
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 
-use crate::files::{FileError, FileManager, TransferKey};
-use crate::identity::{
-    pairing_client_config, pairing_server_config, EndpointIdentity, IdentityError, DATA_ALPN,
-};
-use crate::load::{Direction, Lifecycle, LoadControl, LoadError};
-use crate::protocol::{
+use crate::identity::{pairing_client_config, pairing_server_config, spki_sha256};
+use asend_kernel::config::{DATA_READ_CHUNK, DEFAULT_DATA_HANDSHAKE_LIMIT, DEFAULT_DATA_TIMEOUT};
+use asend_kernel::Subject;
+use asend_kernel::{ConnectionPermit, Direction, Lifecycle, LoadControl, LoadError};
+use asend_kernel::{EndpointIdentity, IdentityError, DATA_ALPN};
+use asend_kernel::{FileError, TransferKey, TransferOperations};
+use asend_protocol::{
     decode_frame_with_limit, decode_message, encode_message_with_limit, Block, DataMark, Message,
     Open, MAX_DATA_FRAME,
 };
-use crate::storage::Subject;
-
-pub const DEFAULT_DATA_TIMEOUT: Duration = Duration::from_secs(30);
-const READ_CHUNK: usize = 8192;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataOutcome {
@@ -45,6 +44,7 @@ pub struct DataReadHalf {
     load: Option<Arc<LoadControl>>,
     load_target: Option<Subject>,
     rx_slot: Option<RxFileSlot>,
+    connection_permit: Option<ConnectionPermit>,
 }
 
 impl DataReadHalf {
@@ -55,6 +55,12 @@ impl DataReadHalf {
 
     pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = timeout;
+    }
+
+    fn prepend_frame(&mut self, frame: Vec<u8>) {
+        let mut combined = frame;
+        combined.extend_from_slice(&self.buffer);
+        self.buffer = combined;
     }
 
     pub async fn receive(&mut self) -> Result<Message, FileError> {
@@ -77,7 +83,7 @@ impl DataReadHalf {
                     };
                 }
             }
-            let mut chunk = [0u8; READ_CHUNK];
+            let mut chunk = [0u8; DATA_READ_CHUNK];
             let n = tokio::time::timeout(self.timeout, self.reader.read(&mut chunk))
                 .await
                 .map_err(|_| FileError::Io("read timeout".into()))?
@@ -91,7 +97,7 @@ impl DataReadHalf {
 
     pub async fn receive_open(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         now_ms: u64,
     ) -> Result<(), FileError> {
@@ -100,7 +106,7 @@ impl DataReadHalf {
 
     pub async fn receive_open_on(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         now_ms: u64,
         control_id: [u8; 32],
@@ -132,7 +138,7 @@ impl DataReadHalf {
 
     pub async fn receive_and_apply(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         epoch: u64,
     ) -> Result<DataOutcome, FileError> {
@@ -141,7 +147,7 @@ impl DataReadHalf {
 
     pub async fn receive_and_apply_deferred_end(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         epoch: u64,
     ) -> Result<DataOutcome, FileError> {
@@ -150,7 +156,7 @@ impl DataReadHalf {
 
     async fn receive_and_apply_inner(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         epoch: u64,
         finish_end: bool,
@@ -304,7 +310,7 @@ impl DataWriteHalf {
             if lifecycle == Lifecycle::Stopped
                 || (block_len.is_some() && lifecycle != Lifecycle::Running)
             {
-                return Err(FileError::Load(crate::load::LoadError::Busy));
+                return Err(FileError::Load(asend_kernel::LoadError::Busy));
             }
             load.check_write(target)?;
             match block_len {
@@ -399,6 +405,7 @@ fn from_stream(stream: DataStream) -> DataChannel {
             load: None,
             load_target: None,
             rx_slot: None,
+            connection_permit: None,
         },
         write: DataWriteHalf {
             writer,
@@ -408,6 +415,192 @@ fn from_stream(stream: DataStream) -> DataChannel {
             pending: None,
             pending_offset: 0,
         },
+    }
+}
+
+#[derive(Clone)]
+pub struct DataRouter {
+    inner: Arc<std::sync::Mutex<RouterInner>>,
+}
+
+struct RouterInner {
+    next_id: u64,
+    routes: Vec<RouteEntry>,
+}
+
+struct RouteEntry {
+    id: u64,
+    transfer_id: [u8; 16],
+    expected_peer: Option<[u8; 32]>,
+    sender: mpsc::Sender<Result<DataChannel, FileError>>,
+}
+
+impl Default for DataRouter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DataRouter {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(std::sync::Mutex::new(RouterInner {
+                next_id: 1,
+                routes: Vec::new(),
+            })),
+        }
+    }
+
+    pub fn register(&self, transfer_id: [u8; 16], expected_peer: Option<[u8; 32]>) -> DataRoute {
+        let (sender, receiver) = mpsc::channel(1);
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let id = inner.next_id;
+        inner.next_id += 1;
+        inner.routes.push(RouteEntry {
+            id,
+            transfer_id,
+            expected_peer,
+            sender,
+        });
+        DataRoute {
+            router: self.clone(),
+            id,
+            receiver,
+        }
+    }
+
+    fn dispatch(&self, transfer_id: [u8; 16], peer_pin: [u8; 32], channel: DataChannel) -> bool {
+        let sender = {
+            let inner = self
+                .inner
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(index) = inner.routes.iter().position(|route| {
+                route.transfer_id == transfer_id
+                    && route
+                        .expected_peer
+                        .is_none_or(|expected| expected == peer_pin)
+            }) else {
+                return false;
+            };
+            inner.routes[index].sender.clone()
+        };
+        sender.try_send(Ok(channel)).is_ok()
+    }
+
+    fn unregister(&self, id: u64) {
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        inner.routes.retain(|route| route.id != id);
+    }
+
+    pub fn pending_routes(&self) -> usize {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .routes
+            .len()
+    }
+}
+
+pub struct DataRoute {
+    router: DataRouter,
+    id: u64,
+    receiver: mpsc::Receiver<Result<DataChannel, FileError>>,
+}
+
+impl DataRoute {
+    pub async fn next(&mut self) -> Option<Result<DataChannel, FileError>> {
+        self.receiver.recv().await
+    }
+}
+
+impl Drop for DataRoute {
+    fn drop(&mut self) {
+        self.router.unregister(self.id);
+    }
+}
+
+pub struct DataAcceptor {
+    stop: watch::Sender<bool>,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl DataAcceptor {
+    pub fn start(
+        listener: TcpListener,
+        identity: Arc<EndpointIdentity>,
+        revoked: Vec<[u8; 32]>,
+        router: DataRouter,
+        load: Arc<LoadControl>,
+    ) -> Self {
+        let (stop, mut stop_rx) = watch::channel(false);
+        let handle = tokio::spawn(async move {
+            let mut tasks: JoinSet<()> = JoinSet::new();
+            loop {
+                while tasks.try_join_next().is_some() {}
+                tokio::select! {
+                    changed = stop_rx.changed() => {
+                        if changed.is_err() || *stop_rx.borrow() {
+                            break;
+                        }
+                    }
+                    result = listener.accept() => {
+                        let (stream, _) = match result {
+                            Ok(value) => value,
+                            Err(_) => continue,
+                        };
+                        if tasks.len() >= DEFAULT_DATA_HANDSHAKE_LIMIT {
+                            drop(stream);
+                            continue;
+                        }
+                        let identity = Arc::clone(&identity);
+                        let revoked = revoked.clone();
+                        let router = router.clone();
+                        let load = load.clone();
+                        tasks.spawn(async move {
+                            let Ok(permit) = load.try_acquire_connection() else {
+                                return;
+                            };
+                            let Ok((mut channel, peer_pin)) =
+                                DataChannel::accept_tcp(stream, identity.as_ref(), &revoked).await
+                            else {
+                                return;
+                            };
+                            channel.attach_connection_permit(permit);
+                            let Ok(Message::Open(open)) = channel.receive().await else {
+                                return;
+                            };
+                            let Ok(transfer_id) = <[u8; 16]>::try_from(open.transfer_id.as_slice())
+                            else {
+                                return;
+                            };
+                            let Ok(frame) = encode_message_with_limit(
+                                &Message::Open(open),
+                                MAX_DATA_FRAME,
+                            ) else {
+                                return;
+                            };
+                            channel.prepend_frame(frame);
+                            let _ = router.dispatch(transfer_id, peer_pin, channel);
+                        });
+                    }
+                }
+            }
+            tasks.abort_all();
+            while tasks.join_next().await.is_some() {}
+        });
+        Self { stop, handle }
+    }
+
+    pub async fn shutdown(self) {
+        let _ = self.stop.send(true);
+        let _ = self.handle.await;
     }
 }
 
@@ -457,6 +650,36 @@ impl DataChannel {
             .map_err(|_| FileError::Io("tls timeout".into()))?
             .map_err(|e| FileError::Tls(e.to_string()))?;
         Ok(from_stream(TlsStream::Server(tls)))
+    }
+
+    fn prepend_frame(&mut self, frame: Vec<u8>) {
+        self.read.prepend_frame(frame);
+    }
+
+    fn attach_connection_permit(&mut self, permit: ConnectionPermit) {
+        self.read.connection_permit = Some(permit);
+    }
+
+    pub async fn accept_tcp(
+        tcp: TcpStream,
+        identity: &EndpointIdentity,
+        revoked: &[[u8; 32]],
+    ) -> Result<(Self, [u8; 32]), FileError> {
+        let cfg =
+            pairing_server_config(identity, None, revoked, DATA_ALPN).map_err(map_identity)?;
+        let acceptor = TlsAcceptor::from(cfg);
+        let tls = tokio::time::timeout(DEFAULT_DATA_TIMEOUT, acceptor.accept(tcp))
+            .await
+            .map_err(|_| FileError::Io("tls timeout".into()))?
+            .map_err(|e| FileError::Tls(e.to_string()))?;
+        let cert = tls
+            .get_ref()
+            .1
+            .peer_certificates()
+            .and_then(|certs| certs.first())
+            .ok_or(FileError::Tls("missing peer certificate".into()))?;
+        let peer_pin = spki_sha256(cert.as_ref()).map_err(|e| FileError::Tls(e.to_string()))?;
+        Ok((from_stream(TlsStream::Server(tls)), peer_pin))
     }
 
     pub fn into_split(self) -> (DataReadHalf, DataWriteHalf) {
@@ -512,7 +735,7 @@ impl DataChannel {
 
     pub async fn receive_open(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         now_ms: u64,
     ) -> Result<(), FileError> {
@@ -521,7 +744,7 @@ impl DataChannel {
 
     pub async fn receive_open_on(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         now_ms: u64,
         control_id: [u8; 32],
@@ -555,7 +778,7 @@ impl DataChannel {
 
     pub async fn receive_and_apply(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         epoch: u64,
     ) -> Result<DataOutcome, FileError> {
@@ -564,7 +787,7 @@ impl DataChannel {
 
     pub async fn receive_and_apply_deferred_end(
         &mut self,
-        mgr: &FileManager,
+        mgr: &dyn TransferOperations,
         key: &TransferKey,
         epoch: u64,
     ) -> Result<DataOutcome, FileError> {

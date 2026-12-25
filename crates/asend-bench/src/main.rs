@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use std::process::exit;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::business::{
     accept_business, bind_business_listener, connect_business, BusinessConfig, ProviderPolicy,
 };
-use asend_core::identity::EndpointIdentity;
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{Envelope, Message};
-use asend_core::storage::{DeliveryState, MessageStore, Subject};
+use asend_core::identity::load_identity_from_dir;
+use asend_kernel::config::CAPABILITY_MESSAGING;
+use asend_kernel::{DeliveryState, Subject};
+use asend_protocol::{Envelope, Message};
+use asend_store_sqlite::MessageStore;
 
 mod m0;
 
@@ -96,28 +98,29 @@ async fn run_server(map: HashMap<String, String>) {
         .parse()
         .expect("listen addr");
 
-    let identity = match EndpointIdentity::load_from_dir(&identity_dir) {
+    let identity = match load_identity_from_dir(&identity_dir) {
         Ok(id) => id,
         Err(e) => {
             println!("SERVER_ERROR stage=identity error={e}");
             exit(4);
         }
     };
-    let cfg = match BusinessConfig::new(domain, peer, &["durable_receipt", "envelope"], &[], 65_536)
-    {
+    let cfg = match BusinessConfig::from_profile(domain, peer, CAPABILITY_MESSAGING) {
         Ok(c) => c,
         Err(e) => {
             println!("SERVER_ERROR stage=config error={e}");
             exit(4);
         }
     };
-    let mut bindings = match BindingStore::load(&binding_path) {
-        Ok(b) => b,
+    let bindings_repo = JsonBindingRepository::from_path(&binding_path);
+    let binding_snapshot = match bindings_repo.load() {
+        Ok(snapshot) => snapshot,
         Err(e) => {
             println!("SERVER_ERROR stage=binding error={e}");
             exit(4);
         }
     };
+    let mut bindings = binding_snapshot.store;
     let store = match MessageStore::open(&db_path) {
         Ok(s) => s,
         Err(e) => {
@@ -156,7 +159,7 @@ async fn run_server(map: HashMap<String, String>) {
             exit(4);
         }
     };
-    if let Err(e) = bindings.save(&binding_path) {
+    if let Err(e) = bindings_repo.save(binding_snapshot.revision, &bindings) {
         println!("SERVER_ERROR stage=binding-save error={e}");
         exit(4);
     }
@@ -246,28 +249,29 @@ async fn run_client(map: HashMap<String, String>) {
     let created_ms: u64 = req(&map, "created-ms").parse().expect("created-ms");
     let ttl_seconds: u32 = req(&map, "ttl").parse().expect("ttl");
 
-    let identity = match EndpointIdentity::load_from_dir(&identity_dir) {
+    let identity = match load_identity_from_dir(&identity_dir) {
         Ok(id) => id,
         Err(e) => {
             println!("CLIENT_ERROR stage=identity error={e}");
             exit(4);
         }
     };
-    let cfg = match BusinessConfig::new(domain, peer, &["durable_receipt", "envelope"], &[], 65_536)
-    {
+    let cfg = match BusinessConfig::from_profile(domain, peer, CAPABILITY_MESSAGING) {
         Ok(c) => c,
         Err(e) => {
             println!("CLIENT_ERROR stage=config error={e}");
             exit(4);
         }
     };
-    let mut bindings = match BindingStore::load(&binding_path) {
-        Ok(b) => b,
+    let bindings_repo = JsonBindingRepository::from_path(&binding_path);
+    let binding_snapshot = match bindings_repo.load() {
+        Ok(snapshot) => snapshot,
         Err(e) => {
             println!("CLIENT_ERROR stage=binding error={e}");
             exit(4);
         }
     };
+    let mut bindings = binding_snapshot.store;
     let store = match MessageStore::open(&db_path) {
         Ok(s) => s,
         Err(e) => {
@@ -327,7 +331,7 @@ async fn run_client(map: HashMap<String, String>) {
             exit(5);
         }
     };
-    if let Err(e) = bindings.save(&binding_path) {
+    if let Err(e) = bindings_repo.save(binding_snapshot.revision, &bindings) {
         println!("CLIENT_ERROR stage=binding-save error={e}");
         exit(4);
     }
@@ -382,7 +386,7 @@ async fn main() {
             }
         }
         _ => {
-            println!("asend-bench (M0.1 scaffold)");
+            println!("asend-bench");
             println!("usage: asend-bench a06-server ... | a06-client ... | m0-accept --file-bytes N --messages M --rounds R --block-bytes K");
         }
     }

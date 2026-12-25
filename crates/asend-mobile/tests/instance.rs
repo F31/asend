@@ -1,8 +1,9 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::protocol::Envelope;
-use asend_core::storage::{MessageStore, Subject};
+use asend_kernel::Subject;
 use asend_mobile::{MobileError, MobileInstance};
+use asend_protocol::Envelope;
+use asend_store_sqlite::MessageStore;
 
 #[test]
 fn mobile_instance_explicit_open_snapshot_close_and_missing_db() {

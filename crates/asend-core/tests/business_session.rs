@@ -4,13 +4,10 @@ use asend_core::business::{
     accept_business, bind_business_listener, connect_business, negotiate_capabilities,
     BusinessConfig, BusinessError, ProviderPolicy, TransportProvider,
 };
-use asend_core::identity::{
-    generate_identity_at, pairing_client_config, pairing_server_config, BUSINESS_ALPN, PAIR_ALPN,
-};
-use asend_core::pairing::BindingStore;
-use asend_core::protocol::{
-    channel_for_frame, encode_message, Envelope, LogicalChannel, Message, Ping,
-};
+use asend_core::identity::{generate_identity_at, pairing_client_config, pairing_server_config};
+use asend_kernel::BindingStore;
+use asend_kernel::{BUSINESS_ALPN, PAIR_ALPN};
+use asend_protocol::{channel_for_frame, encode_message, Envelope, LogicalChannel, Message, Ping};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn now() -> SystemTime {
@@ -526,7 +523,7 @@ async fn handshake_abort_leaves_pending_binding_inactive() {
     assert!(!client_store.is_active(server_pin, t));
     assert_eq!(
         client_store.state(server_pin, t),
-        Some(asend_core::pairing::BindingState::Pending)
+        Some(asend_kernel::BindingState::Pending)
     );
 }
 

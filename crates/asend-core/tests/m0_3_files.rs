@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use asend_core::files::{
-    blake3_32, compute_final_digest, FileError, FileManager, FileManifest, ManifestEntry,
-    TransferKey, TransferState,
+use asend_kernel::Subject;
+use asend_kernel::{
+    blake3_32, compute_final_digest, FileError, FileManifest, ManifestEntry, TransferKey,
+    TransferState,
 };
-use asend_core::storage::Subject;
+use asend_store_sqlite::FileManager;
 
 fn now_ms() -> u64 {
     SystemTime::now()

@@ -1,15 +1,14 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use asend_core::data::{DataChannel, DataOutcome};
-use asend_core::files::{
-    blake3_32, compute_final_digest, FileError, FileManager, FileManifest, ManifestEntry,
-    TransferKey, TransferState,
-};
 use asend_core::identity::generate_identity_at;
-use asend_core::protocol::{
-    decode_frame, decode_message, encode_frame, encode_message, Message, State,
+use asend_kernel::Subject;
+use asend_kernel::{
+    blake3_32, compute_final_digest, FileError, FileManifest, ManifestEntry, TransferKey,
+    TransferState,
 };
-use asend_core::storage::Subject;
+use asend_protocol::{decode_frame, decode_message, encode_frame, encode_message, Message, State};
+use asend_store_sqlite::FileManager;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -64,7 +63,7 @@ fn push_varint_field(field: u32, v: u64, out: &mut Vec<u8>) {
 
 #[test]
 fn file_control_frames_roundtrip_and_nested_entry_strict() {
-    use asend_core::protocol::{
+    use asend_protocol::{
         Accept, Block, Cancel, Commit, DataMark, Entry, Manifest, Offer, Open, Reject, Resume,
         ResumeState, Status,
     };
