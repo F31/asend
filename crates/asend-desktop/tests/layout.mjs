@@ -18,7 +18,7 @@ const root="crates/asend-desktop/";
 const read=file=>readFileSync(root+file,"utf8");
 const test=read("tests/frontend_contract.mjs");
 const fixture=test.slice(test.indexOf("const prefs ="),test.indexOf("\n};",test.indexOf("const responses ="))+3);
-const out=resolve("evidence/UI-01");
+const out=resolve(process.env.ASEND_LAYOUT_OUT || "evidence/UI-GUIDE-FINAL-001");
 mkdirSync(out,{recursive:true});
 const dir=mkdtempSync(resolve("target/ui-"));
 const page=dir+"/fixture.html";
@@ -56,7 +56,7 @@ setTimeout(()=>{
  if(innerWidth<=760) q(".thread").click();
  const rect=s=>q(s).getBoundingClientRect();
  const sizes=[".rail","#list-column",".info-panel"].map(s=>rect(s).width);
- const ok=q("#timeline").children.length===32 && rect("#send-button").bottom<=innerHeight-(innerWidth<=760?66:0)
+ const ok=q("#timeline").querySelectorAll(".event").length===32 && rect("#send-button").bottom<=innerHeight-(innerWidth<=760?66:0)
    && rect("#send-button").width>0 && q("#app").scrollWidth<=innerWidth && document.title!=="error";
  document.title=JSON.stringify([innerWidth,innerHeight,...sizes,ok]);
 },100);

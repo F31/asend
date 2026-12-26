@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::connection_io::ConnectionIo;
-use crate::data::{DataOutcome, DataRouter};
+use crate::data::{DataOutcome, DataRoute, DataRouter};
 use crate::files::disk::staged_final_digest_cancellable;
 use crate::transfer::common::{
     current_ms, receive_control, status_state_message, to16, to32, TransferTimeouts,
@@ -15,7 +15,7 @@ use asend_kernel::{
 };
 use asend_protocol::{
     message_frame_len, Accept, Commit, DataMark, Entry as WireEntry, Message, Offer, Reject,
-    ResumeState, State,
+    Resume, ResumeState, State,
 };
 
 async fn reply_status(
@@ -145,7 +145,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
 ) -> Result<CommitEcho, FileError> {
     let control_id = control.connection_id();
     let transfer_id = to16(&offer.transfer_id)?;
-    let mut data_route = data_router.register(transfer_id, expected_sender_pin);
+    let data_route = data_router.register(transfer_id, expected_sender_pin);
     let offered_manifest_id = to32(&offer.manifest_id)?;
     if offer.block_bytes == 0 {
         return Err(FileError::InvalidManifest("zero block size"));
@@ -288,7 +288,7 @@ pub(super) async fn receive_file_transfer_from_offer_io(
     mgr.create_offer_async(&key, &manifest, now_ms).await?;
     mgr.accept_on_async(&key, now_ms, control_id).await?;
     drop(manifest_guards);
-    let mut epoch = mgr.status_async(&key).await?.epoch;
+    let epoch = mgr.status_async(&key).await?.epoch;
     let ticket = mgr.ticket_async(&key).await?;
     control
         .send(&Message::Accept(Accept {
@@ -299,6 +299,33 @@ pub(super) async fn receive_file_transfer_from_offer_io(
         }))
         .await?;
 
+    receive_after_accept(
+        control,
+        manifest,
+        data_route,
+        mgr,
+        timeouts,
+        load,
+        key,
+        transfer_id,
+        epoch,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn receive_after_accept(
+    control: &mut ConnectionIo<'_>,
+    manifest: FileManifest,
+    mut data_route: DataRoute,
+    mgr: &dyn TransferOperations,
+    timeouts: TransferTimeouts,
+    load: (Arc<LoadControl>, Subject),
+    key: TransferKey,
+    transfer_id: [u8; 16],
+    mut epoch: u64,
+) -> Result<CommitEcho, FileError> {
+    let control_id = control.connection_id();
     let saved: CommitEcho = 'outer: loop {
         let mut data = {
             let accept = data_route.next();
@@ -690,4 +717,68 @@ pub(super) async fn receive_file_transfer_from_offer_io(
             Err(_) => return Ok(saved),
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn resume_file_transfer_from_io(
+    control: &mut ConnectionIo<'_>,
+    resume: Resume,
+    data_router: &DataRouter,
+    receiver_identity: &EndpointIdentity,
+    expected_sender_pin: Option<[u8; 32]>,
+    mgr: &dyn TransferOperations,
+    local: Subject,
+    now_ms: u64,
+    timeouts: TransferTimeouts,
+    load: (Arc<LoadControl>, Subject),
+) -> Result<CommitEcho, FileError> {
+    let control_id = control.connection_id();
+    let transfer_id = to16(&resume.transfer_id)?;
+    let origin = {
+        let hello = control.peer_hello();
+        Subject::new(to16(&hello.domain_id)?, to16(&hello.peer_id)?)
+    };
+    let key = TransferKey::new(local, origin, receiver_identity.endpoint_id(), transfer_id);
+    let manifest = mgr.manifest_async(&key).await?;
+    if manifest.transfer_id != transfer_id
+        || resume.manifest_id.as_slice() != manifest.manifest_id.as_slice()
+    {
+        return Err(FileError::InvalidState);
+    }
+    let resume_id = to16(&resume.resume_id)?;
+    let info = match mgr
+        .resume_at_on_async(&key, resume_id, resume.last_epoch, now_ms, control_id)
+        .await
+    {
+        Ok(info) => info,
+        Err(error) => {
+            let _ = send_state_reason(control, mgr, &key, &error).await;
+            return Err(error);
+        }
+    };
+    send_resume_state(control, &transfer_id, &info).await?;
+    mgr.accept_resume_on_async(&key, now_ms, control_id).await?;
+    let epoch = mgr.status_async(&key).await?.epoch;
+    let ticket = mgr.ticket_async(&key).await?;
+    let data_route = data_router.register(transfer_id, expected_sender_pin);
+    control
+        .send(&Message::Accept(Accept {
+            transfer_id: transfer_id.to_vec(),
+            manifest_id: manifest.manifest_id.to_vec(),
+            route_epoch: epoch,
+            ticket: ticket.to_vec(),
+        }))
+        .await?;
+    receive_after_accept(
+        control,
+        manifest,
+        data_route,
+        mgr,
+        timeouts,
+        load,
+        key,
+        transfer_id,
+        epoch,
+    )
+    .await
 }

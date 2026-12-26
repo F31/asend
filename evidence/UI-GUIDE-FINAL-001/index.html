@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>UI-GUIDE-01 交付门槛复核</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:22px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+ul{margin:8px 0 0 18px;padding:0}
+</style>
+<h1>UI-GUIDE-01 交付门槛复核</h1>
+<small>2026-12-25 · 真实 Chrome（Windows Chrome via WSL）· 输出独立于历史 evidence/UI-01</small>
+<section>
+<h2>layout.mjs 四视口几何</h2>
+<div class="grid">
+<figure><figcaption>1440×900 · 78 / 320 / 278</figcaption><img src="1440.png"></figure>
+<figure><figcaption>1180×800 · 68 / 283 / 248</figcaption><img src="1180.png"></figure>
+<figure><figcaption>1024×768 · 68 / 283 / 248</figcaption><img src="1024.png"></figure>
+<figure><figcaption>760×700 · 移动布局无横向溢出</figcaption><img src="760.png"></figure>
+</div>
+<p>四视口均退出 0；脚本断言 32 条 .event、发送按钮可达、无横向溢出、无脚本错误、PNG 尺寸匹配。原型/当前差异图仅记录，不作整体相似度判定。</p>
+</section>
+<section>
+<h2>live_browser.mjs 真实后端 + 真实文件</h2>
+<div class="grid">
+<figure><figcaption>真实双服务端、101 条历史与真实文件 SAVED（1280×800）</figcaption><img src="live-browser.png"></figure>
+<figure><figcaption>CDP DPR=2 无横向溢出验证</figcaption><img src="live-browser-highdpi.png"></figure>
+</div>
+<ul>
+<li>真实联系人/草稿/未读计数/详情/历史首屏/加载更早/AX 名称全部通过。</li>
+<li>V06 文件任务行方向“接收”与保存证据、展开次要区后 SAVED 事件可见、文件任务弹窗方向/保存证据全部通过。</li>
+<li>红灯：旧 layout 断言按 children 计数误判跨日分隔节点；旧 live_browser 断言仍使用 V06 前文件文案/未展开事件区。见 red/ 日志。</li>
+</ul>
+</section>
+</html>

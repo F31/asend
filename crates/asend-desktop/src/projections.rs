@@ -232,20 +232,42 @@ pub(crate) fn parse_inbox_filter(query: &str) -> Result<InboxQuery, ApiFailure> 
     })
 }
 
+pub(crate) fn show_preview_enabled(app: &AppService) -> Result<bool, ApiFailure> {
+    let document = app.preferences_json().map_err(api_failure)?;
+    Ok(document
+        .get("preferences")
+        .and_then(|value| value.get("alerts"))
+        .and_then(|value| value.get("show_preview"))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true))
+}
+
 pub(crate) fn conversation_summary_json(
     summary: &asend_kernel::ConversationSummary,
     contacts: &Contacts,
+    show_preview: bool,
+    title: Option<&str>,
 ) -> serde_json::Value {
     let participants: Vec<serde_json::Value> = summary
         .participants
         .iter()
         .map(|subject| participant_summary_json(subject, contacts))
         .collect();
+    let preview = if show_preview && summary.last_content_type.as_deref() == Some("text/plain") {
+        summary.last_preview.clone()
+    } else {
+        None
+    };
+    let direction = summary
+        .last_direction
+        .as_deref()
+        .filter(|value| matches!(*value, "incoming" | "outgoing"));
     let last_message = summary.last_message_id.map(|id| {
         serde_json::json!({
             "message_id": hex(&id),
             "content_type": summary.last_content_type,
-            "preview": serde_json::Value::Null,
+            "direction": direction,
+            "preview": preview,
             "delivery": summary.last_delivery,
             "created_ms": summary.last_created_ms,
         })
@@ -253,7 +275,7 @@ pub(crate) fn conversation_summary_json(
     serde_json::json!({
         "conversation_id": hex(&summary.conversation_id),
         "kind": summary.kind,
-        "title": null,
+        "title": title,
         "name_trusted": false,
         "participants": participants,
         "message_count": summary.message_count,
@@ -320,6 +342,34 @@ pub(crate) fn put_conversation_draft(
     }))
 }
 
+pub(crate) fn put_conversation_title(
+    state: &ServerState,
+    token: &str,
+    origin: Option<&str>,
+    path: &str,
+    body: &str,
+) -> Result<serde_json::Value, ApiFailure> {
+    let conversation_hex = path
+        .strip_prefix(ROUTE_CONVERSATIONS_PREFIX)
+        .and_then(|value| value.strip_suffix(ROUTE_CONVERSATION_TITLE_SUFFIX))
+        .ok_or_else(|| (404, "NOT_FOUND", "unknown path".to_string()))?;
+    let conversation_id: [u8; 16] = decode_hex_exact(conversation_hex, 16)
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or_else(|| {
+            (
+                400,
+                "INVALID_CONVERSATION",
+                "invalid conversation_id".to_string(),
+            )
+        })?;
+    let (operation_id, title) = parse_group_title_body(body)?;
+    recheck_write_permission(state, token, origin)?;
+    state
+        .app
+        .set_group_title(&operation_id, conversation_id, &title)
+        .map_err(api_failure)
+}
+
 pub(crate) fn inbox_json(
     app: &AppService,
     query: &InboxQuery,
@@ -328,10 +378,21 @@ pub(crate) fn inbox_json(
         .conversation_page(query.filter, query.cursor, query.limit)
         .map_err(api_failure)?;
     let contacts = app.contacts().map_err(api_failure)?;
+    let group_titles = app.group_titles().map_err(api_failure)?;
+    let show_preview = show_preview_enabled(app)?;
     let conversations: Vec<serde_json::Value> = page
         .conversations
         .iter()
-        .map(|item| conversation_summary_json(item, &contacts))
+        .map(|item| {
+            let title = if item.kind == "group" {
+                group_titles
+                    .get(&hex(&item.conversation_id))
+                    .map(String::as_str)
+            } else {
+                None
+            };
+            conversation_summary_json(item, &contacts, show_preview, title)
+        })
         .collect();
     let drafts: Vec<serde_json::Value> = app
         .conversation_drafts()
@@ -381,8 +442,21 @@ pub(crate) fn conversation_detail_json(
         })?;
     let conversation_hex = hex(&conversation_id);
     let (_snapshot, entries, _counts) = app.binding_view(SystemTime::now()).map_err(api_failure)?;
-    let participants: Vec<serde_json::Value> = summary
-        .participants
+    let group = app.load_group(conversation_id).map_err(api_failure)?;
+    // Group conversations keep membership in the group store rather than the
+    // direct-only conversation_participants table. Project those members as
+    // participants so contact remarks/avatars resolve for group member chips
+    // without claiming trusted remote identity.
+    let group_subjects: Vec<Subject> = group
+        .as_ref()
+        .map(|group| group.members.iter().map(|member| member.subject).collect())
+        .unwrap_or_default();
+    let profile_subjects: &[Subject] = if summary.kind == "group" {
+        &group_subjects
+    } else {
+        &summary.participants
+    };
+    let participants: Vec<serde_json::Value> = profile_subjects
         .iter()
         .map(|subject| {
             let domain_id = hex(&subject.domain_id);
@@ -423,13 +497,12 @@ pub(crate) fn conversation_detail_json(
     let group_rules = rules_db["groups"].get(&conversation_hex);
     let member_rules = group_rules.and_then(|group| group["members"].as_object());
     let now = now_ms();
-    let members: Vec<serde_json::Value> = app
-        .load_group(conversation_id)
-        .map_err(api_failure)?
+    let members: Vec<serde_json::Value> = group
+        .as_ref()
         .map(|group| {
             group
                 .members
-                .into_iter()
+                .iter()
                 .map(|member| {
                     let key = format!(
                         "{}:{}",
@@ -470,7 +543,17 @@ pub(crate) fn conversation_detail_json(
             })
         })
         .collect();
-    let mut conversation = conversation_summary_json(&summary, contacts);
+    let show_preview = show_preview_enabled(app)?;
+    let title = if summary.kind == "group" {
+        app.group_titles()
+            .map_err(api_failure)?
+            .get(&conversation_hex)
+            .cloned()
+    } else {
+        None
+    };
+    let mut conversation =
+        conversation_summary_json(&summary, contacts, show_preview, title.as_deref());
     conversation["participants"] = serde_json::Value::Array(participants.clone());
     Ok(serde_json::json!({
         "api_version": 1,
@@ -487,6 +570,7 @@ pub(crate) fn conversation_detail_json(
         "capabilities": {
             "conversation_history": true,
             "group_members": true,
+            "group_title": summary.kind == "group",
             "conversation_notices": true,
             "conversation_files": true,
             "contact_profiles": true,

@@ -1,0 +1,24 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.59s
+     Running tests/snapshot.rs (target/debug/deps/snapshot-b4f4da640fc3e27a)
+
+running 1 test
+test desktop_inbox_projects_conversations_drafts_and_local_read_state ... FAILED
+
+failures:
+
+---- desktop_inbox_projects_conversations_drafts_and_local_read_state stdout ----
+
+thread 'desktop_inbox_projects_conversations_drafts_and_local_read_state' (2501847) panicked at crates/asend-desktop/tests/snapshot.rs:1417:5:
+assertion `left == right` failed
+  left: Null
+ right: "incoming"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_inbox_projects_conversations_drafts_and_local_read_state
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.38s
+
+error: test failed, to rerun pass `-p asend-desktop --test snapshot`

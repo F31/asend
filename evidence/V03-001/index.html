@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V03 原型 / 修改前 / 修改后</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:26px}.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+.note{background:#fff;border-left:3px solid #5858df;padding:10px 14px;margin:10px 0;max-width:1100px}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style>
+<h1>V03 会话列表分页与筛选</h1>
+<small>真实 Chrome（Windows Chrome via WSL）无头截图 · 原型 / 修改前（V02 状态资源）/ 修改后 · 四视口 · 全部与未读标签 · 合成测试夹具，不是生产数据</small>
+<p class="note">修改前：列表只请求当前 filter 第一页，忽略 has_more/next_cursor，没有加载更多入口，也没有搜索范围提示。修改后：首屏显示“加载更多”按钮，未读数来自接口实际总数（未读 2），加载更多按 filter+before_ms+before_id 拉取下一页并去重；筛选切换保留已选会话、草稿与时间线；搜索仅在已加载范围时明确提示范围。</p>
+<section><h2>1440 × 900</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1440.png"></figure>
+<figure><figcaption>修改前（无加载更多）</figcaption><img src="before-1440.png"></figure>
+<figure><figcaption>修改后（分页入口/未读总数）</figcaption><img src="after-1440.png"></figure>
+</div></section>
+<section><h2>1180 × 800</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1180.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1180.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1180.png"></figure>
+</div></section>
+<section><h2>1024 × 768</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1024.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1024.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1024.png"></figure>
+</div></section>
+<section><h2>760 × 700</h2><div class="pair">
+<figure><figcaption>原型（固定桌面最小宽度）</figcaption><img src="prototype-760.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-760.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-760.png"></figure>
+</div></section>
+</html>

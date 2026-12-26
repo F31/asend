@@ -291,6 +291,54 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     assert!(index.contains("base-uri 'none'"));
     assert!(index.contains("object-src 'none'"));
     assert!(index.contains("id=\"refresh\""));
+    assert!(index.contains("id=\"add-device\""));
+    assert!(index.contains("aria-label=\"新建与连接\""));
+    assert!(index.contains("id=\"app-dialog\""));
+    assert!(index.contains("aria-labelledby=\"app-dialog-title\""));
+    assert!(index.contains("id=\"app-dialog-close\""));
+    assert!(index.contains("aria-label=\"关闭\""));
+    assert!(index.contains("id=\"open-files-tool\""));
+    assert!(index.contains("aria-label=\"文件\""));
+    assert!(index.contains("aria-label=\"更多\""));
+    assert!(index.contains("id=\"inbox-load-more\""));
+    assert!(index.contains("id=\"inbox-load-more-status\""));
+    assert!(index.contains("id=\"inbox-search-scope\""));
+    assert!(index.contains("id=\"notice-strip\""));
+    assert!(index.contains("id=\"info-title\""));
+    assert!(index.contains("id=\"info-close\""));
+    assert!(index.contains("aria-label=\"收起资料栏\""));
+    assert!(index.contains("id=\"participant\""));
+    assert!(index.contains("class=\"directory-inner\""));
+    assert!(index.contains("id=\"directory\""));
+    assert!(index.contains("id=\"dir-devices\""));
+    assert!(index.contains("id=\"dir-nearby\""));
+    assert!(index.contains("id=\"nearby-scan\""));
+    assert!(index.contains("id=\"dir-common\""));
+    assert!(index.contains("class=\"devices-inner\""));
+    assert!(index.contains("id=\"devices-quick-send\""));
+    assert!(index.contains("id=\"devices-add-device\""));
+    assert!(index.contains("id=\"tab-devices\""));
+    assert!(index.contains("id=\"tab-records\""));
+    assert!(index.contains("id=\"tab-files\""));
+    assert!(index.contains("id=\"tab-sync\""));
+    assert!(index.contains("id=\"devices-advanced\""));
+    assert!(index.contains("id=\"adv-tab-runtime\""));
+    assert!(index.contains("id=\"adv-tab-connect\""));
+    assert!(index.contains("id=\"adv-tab-flows\""));
+    assert!(index.contains("class=\"files-inner\""));
+    assert!(
+        index.contains("id=\"files-hero-card\"") || index.contains("class=\"files-hero-card\"")
+    );
+    assert!(index.contains("id=\"share-file-button\""));
+    assert!(index.contains("id=\"files-secondary\""));
+    assert!(index.contains("id=\"file-send-path\""));
+    assert!(index.contains("class=\"notifications-inner\""));
+    assert!(index.contains("id=\"notification-events\""));
+    assert!(index.contains("id=\"notification-legacy\""));
+    assert!(index.contains("id=\"profile-devices\""));
+    assert!(index.contains("id=\"profile-notifications\""));
+    assert!(index.contains("id=\"profile-settings\""));
+    assert!(index.contains("class=\"profile-inner\""));
     assert!(!index.contains("__ASEND_TOKEN__"));
     let marker = "name=\"asend-token\" content=\"";
     let token_start = index.find(marker).unwrap() + marker.len();
@@ -1041,8 +1089,9 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     assert_eq!(files_value["items"][0]["final_digest_present"], false);
     assert_eq!(files_value["items"][0]["saved_evidence"], false);
     assert_eq!(files_value["items"][0]["checkpoint_present"], false);
-    assert_eq!(files_value["capabilities"]["pause"], false);
-    assert_eq!(files_value["capabilities"]["resume"], false);
+    assert_eq!(files_value["capabilities"]["pause"], true);
+    assert_eq!(files_value["capabilities"]["resume"], true);
+    assert_eq!(files_value["capabilities"]["resume_send"], true);
     let snap_files = authed("/api/v1/snapshot");
     let (_, snap_files_body) = snap_files.split_once("\r\n\r\n").unwrap();
     let snap_files_value: serde_json::Value = serde_json::from_str(snap_files_body).unwrap();
@@ -1143,8 +1192,85 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     assert!(app.contains("/api/v1/hosting"));
     assert!(app.contains("/api/v1/recovery"));
     assert!(app.contains("X-Asend-Token"));
+    assert!(app.contains("showModal"));
+    assert!(app.contains("新建与连接"));
+    assert!(app.contains("dialogAction"));
+    assert!(app.contains("未实现"));
+    assert!(app.contains("object-avatar"));
+    assert!(app.contains("message-row"));
+    assert!(app.contains("delivery-requirement"));
+    assert!(app.contains("file-card"));
+    assert!(app.contains("file-diagnostics"));
+    assert!(app.contains("message-actions"));
+    assert!(app.contains("captureTimelineAnchor"));
+    assert!(app.contains("inboxStates"));
+    assert!(app.contains("validInboxCursor"));
+    assert!(app.contains("loadMoreInbox"));
+    assert!(app.contains("before_ms="));
+    assert!(app.contains("搜索范围："));
+    assert!(app.contains("renderInfoPanel"));
+    assert!(app.contains("renderNoticeStrip"));
+    assert!(app.contains("openMembersDialog"));
+    assert!(app.contains("openMemberPermissionDialog"));
+    assert!(app.contains("openGroupManageDialog"));
+    assert!(app.contains("openNoticeDialog"));
+    assert!(app.contains("ackNoticeFromDialog"));
+    assert!(app.contains("openFileTask"));
+    assert!(app.contains("群聊信息"));
+    assert!(app.contains("个人偏好"));
+    assert!(app.contains("待我确认"));
+    assert!(app.contains("已撤销"));
+    assert!(app.contains("联系人资料未开放"));
+    assert!(app.contains("该会话暂无共享文件"));
+    assert!(app.contains("renderDirectoryOverview"));
+    assert!(app.contains("initDirectoryCategories"));
+    assert!(app.contains("scanNearby"));
+    assert!(app.contains("renderNearbyItems"));
+    assert!(app.contains("renderDevicesWorkspace"));
+    assert!(app.contains("openQuickSend"));
+    assert!(app.contains("confirmQuickSend"));
+    assert!(app.contains("openRelayReceiveDialog"));
+    assert!(app.contains("relayReceiveCopy"));
+    assert!(app.contains("relayReceiveIgnore"));
+    assert!(app.contains("完整联系人目录未接入"));
+    assert!(app.contains("不会自动信任"));
+    assert!(app.contains("目标已失效或已撤销"));
+    assert!(app.contains("未标记为已复制"));
+    assert!(app.contains("设备接力"));
+    assert!(app.contains("renderFileTasks"));
+    assert!(app.contains("openShareFileDialog"));
+    assert!(app.contains("renderNotificationEvents"));
+    assert!(app.contains("openPreferencesDialog"));
+    assert!(app.contains("openNoticeEditorDialog"));
+    assert!(app.contains("暂无待处理事项"));
+    assert!(app.contains("文件名待获取：当前接口未提供文件名与字节进度字段"));
+    assert!(app.contains("发布新版会清空已有确认"));
     let style = get("/style.css");
     assert!(style.contains("#5858df"));
+    assert!(style.contains("dialog.app-dialog"));
+    assert!(style.contains("max-height:91%"));
+    assert!(style.contains(".app-dialog .tile"));
+    assert!(style.contains(".object-avatar"));
+    assert!(style.contains(".message-body"));
+    assert!(style.contains(".file-card"));
+    assert!(style.contains("max-width:345px"));
+    assert!(style.contains("max-width:347px"));
+    assert!(style.contains("#inbox-load-more"));
+    assert!(style.contains("#inbox-search-scope"));
+    assert!(style.contains(".notice-strip"));
+    assert!(style.contains(".member-grid"));
+    assert!(style.contains(".member-perm-form"));
+    assert!(style.contains(".file-task.selected"));
+    assert!(style.contains(".directory-inner"));
+    assert!(style.contains(".devices-inner"));
+    assert!(style.contains(".device-launch"));
+    assert!(style.contains(".quick-send-dialog-state"));
+    assert!(style.contains(".nearby-item"));
+    assert!(style.contains(".files-inner"));
+    assert!(style.contains(".files-hero-card"));
+    assert!(style.contains(".notification-event-row"));
+    assert!(style.contains(".profile-inner"));
+    assert!(style.contains(".settings-prefs-grid"));
     assert!(style.contains(":focus-visible"));
     assert!(style.contains("max-width:1100px"));
     assert!(style.contains("prefers-reduced-motion"));
@@ -1377,7 +1503,6 @@ fn desktop_inbox_projects_conversations_drafts_and_local_read_state() {
     let response = get("/api/v1/inbox");
     assert!(response.starts_with("HTTP/1.1 200 OK"), "inbox={response}");
     let (_, body) = response.split_once("\r\n\r\n").unwrap();
-    assert!(!body.contains("inbox-secret"));
     assert!(body.contains("\"display_name\":\"张三\""), "inbox={body}");
     let inbox: serde_json::Value = serde_json::from_str(body).unwrap();
     assert_eq!(inbox["counts"]["conversations"], 1);
@@ -1403,7 +1528,44 @@ fn desktop_inbox_projects_conversations_drafts_and_local_read_state() {
         "81".repeat(16)
     );
     assert_eq!(
+        inbox["conversations"][0]["last_message"]["direction"],
+        "incoming"
+    );
+    assert_eq!(
         inbox["conversations"][0]["last_message"]["preview"],
+        "inbox-secret-in"
+    );
+    let prefs_response = get("/api/v1/preferences");
+    assert!(
+        prefs_response.starts_with("HTTP/1.1 200 OK"),
+        "prefs={prefs_response}"
+    );
+    let (_, prefs_body) = prefs_response.split_once("\r\n\r\n").unwrap();
+    let prefs_value: serde_json::Value = serde_json::from_str(prefs_body).unwrap();
+    let mut private_prefs = prefs_value["preferences"].clone();
+    private_prefs["alerts"]["show_preview"] = serde_json::json!(false);
+    let private_saved = put(
+        "/api/v1/preferences",
+        &serde_json::json!({"base_revision": 0, "preferences": private_prefs}).to_string(),
+    );
+    assert!(
+        private_saved.starts_with("HTTP/1.1 200 OK"),
+        "private_saved={private_saved}"
+    );
+    let private_inbox = get("/api/v1/inbox");
+    assert!(private_inbox.starts_with("HTTP/1.1 200 OK"));
+    let (_, private_body) = private_inbox.split_once("\r\n\r\n").unwrap();
+    assert!(
+        !private_body.contains("inbox-secret"),
+        "private_body={private_body}"
+    );
+    let private_value: serde_json::Value = serde_json::from_str(private_body).unwrap();
+    assert_eq!(
+        private_value["conversations"][0]["last_message"]["direction"],
+        "incoming"
+    );
+    assert_eq!(
+        private_value["conversations"][0]["last_message"]["preview"],
         serde_json::Value::Null
     );
     let detail_response = get(&format!("/api/v1/conversations/{}", "91".repeat(16)));
@@ -3112,6 +3274,38 @@ async fn desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency(
         "conflict={api_send_conflict}"
     );
     assert!(api_send_conflict.contains("OPERATION_CONFLICT"));
+    let unauth_resume = request(&host_a, "", "POST", "/api/v1/files/send/resume", "{}");
+    assert!(unauth_resume.starts_with("HTTP/1.1 401"));
+    let mut resume_body: serde_json::Value = serde_json::from_str(&api_send_body).unwrap();
+    resume_body["operation_id"] = serde_json::json!("send-file-resume-invalid");
+    resume_body["transfer_id"] = serde_json::json!("44".repeat(16));
+    resume_body["last_epoch"] = serde_json::json!(0);
+    let invalid_resume = request(
+        &host_a,
+        &token_a,
+        "POST",
+        "/api/v1/files/send/resume",
+        &resume_body.to_string(),
+    );
+    assert!(
+        invalid_resume.starts_with("HTTP/1.1 400"),
+        "invalid_resume={invalid_resume}"
+    );
+    assert!(invalid_resume.contains("INVALID_FILE_SEND"));
+    resume_body["last_epoch"] = serde_json::json!(1);
+    resume_body["target_endpoint"] = serde_json::json!("cc".repeat(32));
+    let untrusted_resume = request(
+        &host_a,
+        &token_a,
+        "POST",
+        "/api/v1/files/send/resume",
+        &resume_body.to_string(),
+    );
+    assert!(
+        untrusted_resume.starts_with("HTTP/1.1 403"),
+        "untrusted_resume={untrusted_resume}"
+    );
+    assert!(untrusted_resume.contains("NOT_TRUSTED"));
     let send_body = serde_json::json!({
         "operation_id": "send-1",
         "local_domain": domain_a,

@@ -133,8 +133,9 @@ try {
   await apiB("PUT", `/api/v1/contacts/${localDomain}/${localPeer}`, { display_name: "真实浏览器联系人" });
   await apiB("PUT", `/api/v1/conversations/${conversationId}/draft`, { text: "真实浏览器草稿" });
 
-  const shotPath = process.env.ASEND_LIVE_SCREENSHOT || resolve("evidence/UI-01/live-browser.png");
-  mkdirSync(resolve("evidence/UI-01"), { recursive: true });
+  const outDir = resolve(process.env.ASEND_LIVE_OUT || "evidence/UI-GUIDE-FINAL-001");
+  mkdirSync(outDir, { recursive: true });
+  const shotPath = process.env.ASEND_LIVE_SCREENSHOT || resolve(outDir, "live-browser.png");
   const result = spawnSync(chrome, [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-extensions",
     `--user-data-dir=${winPath(join(profileDir, "profile"))}`,
@@ -152,10 +153,10 @@ try {
     historyLatest: dom.includes("history-message-101"),
     historyFirstPageBoundary: !dom.includes("history-message-001"),
     olderButtonVisible: olderButton.length > 0 && !/\bhidden\b/.test(olderButton),
-    fileDirection: dom.includes("接收 · 文件 1 个 · "),
+    fileDirection: /<button[^>]*class="file-task file-row state-SAVED"[^>]*>[\s\S]*?接收[\s\S]*?保存证据 有[\s\S]*?<\/button>/.test(dom),
     fileSaved: dom.includes("SAVED") && dom.includes("保存证据 有"),
     fileEvent: dom.includes("文件事件") && dom.includes("· 接收 · SAVED ·"),
-    sharedFileDetail: dom.includes("共享文件 1"),
+    sharedFileDetail: dom.includes('id="info-files"') && dom.includes('data-transfer-id="' + sentFile.transfer_id + '"'),
     noRawError: !dom.includes("读取失败"),
   };
   console.log(JSON.stringify({ assertions, exit: result.status, screenshot: shotPath }));
@@ -198,13 +199,19 @@ try {
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
     const highDpi = await cdp.evaluate("({ ratio: window.devicePixelRatio, overflow: document.documentElement.scrollWidth > window.innerWidth })");
     const highDpiShot = await cdp.send("Page.captureScreenshot", { format: "png" });
-    writeFileSync(resolve("evidence/UI-01/live-browser-highdpi.png"), Buffer.from(highDpiShot.data, "base64"));
+    writeFileSync(resolve(outDir, "live-browser-highdpi.png"), Buffer.from(highDpiShot.data, "base64"));
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.evaluate("document.getElementById('load-older').click()");
     const olderLoaded = await cdp.waitFor("document.getElementById('timeline').innerText.includes('history-message-001')", 10000);
     const afterOlder = await cdp.evaluate("({ count: document.querySelectorAll('#timeline .event').length, hidden: document.getElementById('load-older').hidden, latest: document.getElementById('timeline').innerText.includes('history-message-101') })");
     await cdp.evaluate("document.getElementById('nav-files').click()");
-    const filesVisible = await cdp.waitFor("document.getElementById('page-files').hidden === false && document.getElementById('files-events').innerText.includes('SAVED')", 5000);
+    const filesVisible = await cdp.waitFor("document.getElementById('page-files').hidden === false && document.querySelectorAll('#files .file-task').length >= 1", 5000);
+    await cdp.evaluate("document.getElementById('files-secondary').open = true;");
+    const fileEventsVisible = await cdp.waitFor("document.getElementById('files-events').innerText.includes('SAVED')", 5000);
+    await cdp.evaluate("document.querySelector('#files .file-task').click()");
+    const fileDialogVisible = await cdp.waitFor("!!document.querySelector('dialog[open]') && document.getElementById('app-dialog-title').textContent === '文件任务' && document.querySelector('dialog[open]').innerText.includes('文件任务')", 3000);
+    const fileDialog = await cdp.evaluate("document.querySelector('dialog[open]') ? document.querySelector('dialog[open]').innerText : ''");
+    await cdp.evaluate("document.getElementById('app-dialog-close').click()");
     await cdp.evaluate("document.getElementById('nav-messages').click()");
     const messagesVisible = await cdp.waitFor("document.getElementById('page-messages').hidden === false", 5000);
     const interactions = {
@@ -216,9 +223,11 @@ try {
       olderClickLoadedFirst: olderLoaded && afterOlder.count === 101 && afterOlder.latest,
       olderButtonHiddenAfter: afterOlder.hidden === true,
       filesNavVisible: filesVisible,
+      fileEventsVisible,
+      fileDialogVisible: fileDialogVisible && fileDialog.includes("保存证据 有") && fileDialog.includes("方向：接收"),
       messagesNavVisible: messagesVisible,
     };
-    console.log(JSON.stringify({ interactions, highDpiScreenshot: resolve("evidence/UI-01/live-browser-highdpi.png") }));
+    console.log(JSON.stringify({ interactions, highDpiScreenshot: resolve(outDir, "live-browser-highdpi.png") }));
     if (!Object.values(interactions).every(Boolean)) process.exitCode = 1;
   } finally {
     try { cdp?.socket.close(); } catch {}

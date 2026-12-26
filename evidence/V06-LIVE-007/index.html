@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>V06 进程重启后发送端 UI 继续发送真实验收</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:18px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+</style>
+<h1>V06 进程重启后发送端 UI 继续发送真实验收</h1>
+<small>真实双 asend-desktop serve + 真实 TLS 数据代理背压 + 发送端进程 SIGINT 退出后同数据目录重启 + 真实 Chrome：失败任务持久化恢复并跳过已确认前缀完成保存</small>
+<div class="grid">
+<figure><figcaption>发送端新进程（新 PID/新令牌）读取同一数据目录后显示真实失败任务与可继续发送提示</figcaption><img src="restart-failed-retry-1440.png"></figure>
+<figure><figcaption>重启后的发送端任务弹窗：真实保留原传输 ID、上次代次 1 与“继续发送”按钮</figcaption><img src="restart-task-dialog-1440.png"></figure>
+<figure><figcaption>跨进程重启点击“继续发送”后真实协议续传完成：已保存、保存证据有、4.0 MB，B 输出逐字节一致</figcaption><img src="restart-saved-1440.png"></figure>
+</div>
+</html>

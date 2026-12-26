@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V04 原型 / 修改前 / 修改后</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:26px}.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+.note{background:#fff;border-left:3px solid #5858df;padding:10px 14px;margin:10px 0;max-width:1100px}
+.extra{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(max-width:900px){.pair,.extra{grid-template-columns:1fr}}
+</style>
+<h1>V04 资料栏与群聊上下文</h1>
+<small>真实 Chrome（Windows Chrome via WSL）无头截图 · 原型 / 修改前（V03 状态）/ 修改后 · 合成群聊夹具，不是生产数据 · 四视口 1440×900 / 1180×800 / 1024×768 / 760×700</small>
+<p class="note">修改前：资料栏只把 participants / members / notices / files 追加为文本行；群聊仍显示“联系人备注 何青”回退到最后一个成员的歧义，没有成员头像栅格、群管理、个人偏好、待确认公告短条；共享文件只显示 transfer_id 文本，不能定位任务。修改后：群聊显示群成员头像栅格与查看全部、服务端成员权限（含已撤销/过期）、待确认公告独立短条与显式确认详情、群管理、共享文件行定位对应任务、个人偏好；单聊仅显示资料/备注/共享文件且身份明确后才开放备注；设备显示状态与真实投送入口；资料栏可收起扩展中栏、窄窗抽屉可关闭并归还焦点。</p>
+<section><h2>1440 × 900</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1440.png"></figure>
+<figure><figcaption>修改前（V03 文本行/回调歧义）</figcaption><img src="before-1440.png"></figure>
+<figure><figcaption>修改后（群聊资料栏/公告短条）</figcaption><img src="after-1440.png"></figure>
+</div></section>
+<section><h2>1180 × 800</h2><div class="pair">
+<figure><figcaption>原型（248px 资料栏）</figcaption><img src="prototype-1180.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1180.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1180.png"></figure>
+</div></section>
+<section><h2>1024 × 768</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1024.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1024.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1024.png"></figure>
+</div></section>
+<section><h2>760 × 700</h2><div class="pair">
+<figure><figcaption>原型（固定桌面最小宽度）</figcaption><img src="prototype-760.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-760.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-760.png"></figure>
+</div></section>
+<section><h2>补充状态（1440 × 900）</h2><div class="extra">
+<figure><figcaption>待确认公告详情（显式确认，不打开即确认）</figcaption><img src="after-notice-detail-1440.png"></figure>
+<figure><figcaption>群成员与权限（服务端生效结果/已撤销禁用）</figcaption><img src="after-members-1440.png"></figure>
+<figure><figcaption>群管理（成员/公告/发布更正/托管未实现）</figcaption><img src="after-manage-1440.png"></figure>
+<figure><figcaption>单聊资料/备注/共享文件（无群模块）</figcaption><img src="after-contact-1440.png"></figure>
+</div></section>
+</html>

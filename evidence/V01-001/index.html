@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V01 原型 / 修改前 / 修改后</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:24px}article{margin-bottom:20px}
+.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+.note{background:#fff;border-left:3px solid #5858df;padding:10px 14px;margin:10px 0;max-width:1000px}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style>
+<h1>V01 新建与连接入口及统一弹窗</h1>
+<small>真实 Chrome（Windows Chrome via WSL）无头截图 · 原型 / 修改前（基线 ffc26a9）/ 修改后 · 1440×900 与 760×700 · 合成测试夹具，不是生产数据</small>
+<p class="note">原型与修改后点击消息页「＋」；修改前会错误跳到「我的设备」配对页。修改后弹窗尺寸/内边距/圆角/图标/行结构/关闭按钮与原型计算样式一致，无实现能力的条目禁用并标注“未实现”。</p>
+<section><h2>1440 × 900</h2><div class="pair">
+<figure><figcaption>原型 open create</figcaption><img src="prototype-1440.png"></figure>
+<figure><figcaption>修改前（跳转到设备页）</figcaption><img src="before-1440.png"></figure>
+<figure><figcaption>修改后（原生 dialog 打开）</figcaption><img src="after-1440.png"></figure>
+</div></section>
+<section><h2>760 × 700</h2><div class="pair">
+<figure><figcaption>原型 open create（固定桌面最小宽度）</figcaption><img src="prototype-760.png"></figure>
+<figure><figcaption>修改前（跳转到设备页）</figcaption><img src="before-760.png"></figure>
+<figure><figcaption>修改后（窄窗留边、内部滚动）</figcaption><img src="after-760.png"></figure>
+</div></section>
+</html>

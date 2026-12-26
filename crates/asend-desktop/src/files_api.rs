@@ -168,6 +168,62 @@ pub(crate) async fn send_file(
     Ok(serde_json::to_value(response).unwrap_or_default())
 }
 
+pub(crate) async fn resume_send_file(
+    state: &ServerState,
+    token: &str,
+    origin: Option<&str>,
+    body: &str,
+) -> Result<serde_json::Value, ApiFailure> {
+    let request = parse_file_resume_body(body)?;
+    recheck_write_permission(state, token, origin)?;
+    let local = Subject::new(request.local_domain, request.local_peer);
+    let caller = state
+        .app
+        .caller(CallerKind::Desktop, local)
+        .map_err(api_failure)?;
+    let app_request = FileResumeSendRequest {
+        operation_id: request.operation_id.clone(),
+        caller,
+        conversation_id: Some(request.conversation_id),
+        addr: request.addr,
+        data_addr: request.data_addr,
+        target_selector: TargetSelector::Explicit {
+            domain: request.target_domain,
+            peer: request.target_peer,
+            endpoint: request.target_endpoint,
+        },
+        transfer_id: request.transfer_id,
+        last_epoch: request.last_epoch,
+        path: PathBuf::from(request.path),
+        trust_policy: TrustPolicy::RequireActive,
+        require_conversation: true,
+        record_local_commit: true,
+        activate_binding_after_success: false,
+    };
+    let context = state.runtime_engine.context();
+    let outcome: FileSendOutcome = state
+        .app
+        .resume_file_send(&app_request, &context)
+        .await
+        .map_err(api_failure)?
+        .value;
+    let response = FileSendResponse {
+        api_version: 1,
+        operation_id: outcome.operation_id,
+        status: "applied",
+        kind: "resume_send",
+        transfer_id: hex(&outcome.transfer_id),
+        conversation_id: outcome
+            .conversation_id
+            .map(|id| hex(&id))
+            .unwrap_or_default(),
+        state: "SAVED",
+        final_digest: hex(&outcome.final_digest),
+        epoch: outcome.route_epoch,
+    };
+    Ok(serde_json::to_value(response).unwrap_or_default())
+}
+
 pub(crate) fn bind_file_conversation(
     state: &ServerState,
     token: &str,
@@ -190,10 +246,28 @@ pub(crate) fn bind_file_conversation(
 
 pub(crate) fn files_json(app: &AppService) -> Result<serde_json::Value, ApiFailure> {
     let transfers = app.sanitized_transfers().map_err(api_failure)?;
+    let recoveries: HashMap<[u8; 16], FileSendRecovery> = app
+        .recoverable_file_sends()
+        .map_err(api_failure)?
+        .into_iter()
+        .map(|recovery| (recovery.transfer_id, recovery))
+        .collect();
     let items: Vec<serde_json::Value> = transfers
         .into_iter()
         .map(|transfer| {
-            serde_json::json!({
+            let recovery = if transfer.direction == "outgoing"
+                && transfer.state.as_str() == "FAILED"
+                && transfer.conversation_id.is_some()
+            {
+                recoveries.get(&transfer.transfer_id).filter(|recovery| {
+                    recovery.local == transfer.local
+                        && recovery.target == transfer.origin
+                        && recovery.endpoint_id == transfer.endpoint_id
+                })
+            } else {
+                None
+            };
+            let mut item = serde_json::json!({
                 "transfer_id": hex(&transfer.transfer_id),
                 "local_domain": hex(&transfer.local.domain_id),
                 "local_peer": hex(&transfer.local.peer_id),
@@ -209,7 +283,17 @@ pub(crate) fn files_json(app: &AppService) -> Result<serde_json::Value, ApiFailu
                 "saved_evidence": transfer.saved_evidence,
                 "checkpoint_present": transfer.checkpoint_present,
                 "conversation_id": transfer.conversation_id.map(|id| hex(&id)),
-            })
+            });
+            if let Some(recovery) = recovery {
+                item["name"] = serde_json::json!(recovery.file_name);
+                item["retry"] = serde_json::json!({
+                    "path": recovery.path,
+                    "addr": recovery.addr,
+                    "data_addr": recovery.data_addr,
+                    "last_epoch": recovery.last_epoch,
+                });
+            }
+            item
         })
         .collect();
     Ok(serde_json::json!({
@@ -218,8 +302,9 @@ pub(crate) fn files_json(app: &AppService) -> Result<serde_json::Value, ApiFailu
         "items": items,
         "capabilities": {
             "read_tasks": true,
-            "pause": false,
-            "resume": false,
+            "pause": true,
+            "resume": true,
+            "resume_send": true,
         },
     }))
 }

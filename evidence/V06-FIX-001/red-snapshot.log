@@ -1,0 +1,24 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.33s
+     Running tests/snapshot.rs (target/debug/deps/snapshot-b4f4da640fc3e27a)
+
+running 1 test
+test desktop_serve_exposes_loopback_snapshot_api_and_static_ui ... FAILED
+
+failures:
+
+---- desktop_serve_exposes_loopback_snapshot_api_and_static_ui stdout ----
+
+thread 'desktop_serve_exposes_loopback_snapshot_api_and_static_ui' (94535) panicked at crates/asend-desktop/tests/snapshot.rs:1092:5:
+assertion `left == right` failed
+  left: Bool(false)
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_serve_exposes_loopback_snapshot_api_and_static_ui
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 2.45s
+
+error: test failed, to rerun pass `-p asend-desktop --test snapshot`

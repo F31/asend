@@ -529,6 +529,35 @@ pub(crate) async fn serve_runtime_connection(
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_millis() as u64)
             .unwrap_or(0);
+        if let Message::Status(status) = &message {
+            let transfer_id: Option<[u8; 16]> = status.transfer_id.as_slice().try_into().ok();
+            let reply = match transfer_id {
+                Some(transfer_id) => match app
+                    .file_status_message(local_subject, local_endpoint, origin, transfer_id)
+                    .await
+                {
+                    Ok(Some(reply)) => reply,
+                    _ => Message::State(asend_protocol::State {
+                        transfer_id: status.transfer_id.clone(),
+                        state: "UNKNOWN".to_string(),
+                        route_epoch: 0,
+                        reason: Some("STATUS_UNAVAILABLE".to_string()),
+                        failed_file_id: None,
+                    }),
+                },
+                None => Message::State(asend_protocol::State {
+                    transfer_id: status.transfer_id.clone(),
+                    state: "UNKNOWN".to_string(),
+                    route_epoch: 0,
+                    reason: Some("INVALID_TRANSFER_ID".to_string()),
+                    failed_file_id: None,
+                }),
+            };
+            if connection.send(&reply).await.is_err() {
+                break;
+            }
+            continue;
+        }
         if let Message::Offer(offer) = message {
             let peer_pin = connection.peer_endpoint_id();
             let endpoint_key: [u8; 16] = peer_pin[..16].try_into().unwrap_or([0u8; 16]);
@@ -559,6 +588,39 @@ pub(crate) async fn serve_runtime_connection(
                 .await
             {
                 eprintln!("asend-desktop file receive failed: {error}");
+            }
+            break;
+        }
+        if let Message::Resume(resume) = message {
+            let peer_pin = connection.peer_endpoint_id();
+            let endpoint_key: [u8; 16] = peer_pin[..16].try_into().unwrap_or([0u8; 16]);
+            let caller =
+                match CallerContext::new(CallerKind::Desktop, local_subject, local_endpoint) {
+                    Ok(caller) => caller,
+                    Err(error) => {
+                        eprintln!("asend-desktop file resume receive failed: {error}");
+                        break;
+                    }
+                };
+            let request = ReceiveFileRequest {
+                caller,
+                local_subject,
+                endpoint_key,
+                target: origin,
+                expected_sender_pin: Some(peer_pin),
+                now_ms: current_ms,
+            };
+            if let Err(error) = app
+                .receive_file_from_resume(
+                    identity.as_ref(),
+                    &mut connection,
+                    resume,
+                    &context,
+                    &request,
+                )
+                .await
+            {
+                eprintln!("asend-desktop file resume receive failed: {error}");
             }
             break;
         }

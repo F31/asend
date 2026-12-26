@@ -97,8 +97,13 @@ pub(crate) async fn create_conversation(
         .create_conversation(&caller, &operation_id, target, target_endpoint)
         .map_err(api_failure)?;
     let app = state.app.clone();
-    let contacts = async_db(move || app.contacts().map_err(api_failure)).await?;
-    let mut value = conversation_summary_json(&summary, &contacts);
+    let (contacts, show_preview) = async_db(move || {
+        let contacts = app.contacts().map_err(api_failure)?;
+        let show_preview = show_preview_enabled(&app)?;
+        Ok((contacts, show_preview))
+    })
+    .await?;
+    let mut value = conversation_summary_json(&summary, &contacts, show_preview, None);
     value["api_version"] = serde_json::json!(1);
     value["status"] = serde_json::json!("created");
     Ok(value)

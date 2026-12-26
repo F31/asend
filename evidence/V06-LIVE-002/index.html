@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>V06 真实 WRITING 大文件暂停/继续补验</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:18px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+</style>
+<h1>V06 真实 WRITING 大文件暂停/继续补验</h1>
+<small>真实双 asend-desktop serve + 背压 TCP 代理制造真实 16 MiB WRITING + 真实 Chrome 1440×900</small>
+<div class="grid">
+<figure><figcaption>真实 WRITING 记录：弹窗显示接收中 16.0 MB，仅提供“暂停”</figcaption><img src="writing-real-1440.png"></figure>
+<figure><figcaption>真实 WRITING 途中点击暂停：API 记录 PAUSED、未伪造保存</figcaption><img src="writing-paused-1440.png"></figure>
+<figure><figcaption>断开不覆盖 PAUSED；reload 后继续：epoch 1→2、真实检查点，仍非 SAVED</figcaption><img src="writing-resumed-1440.png"></figure>
+</div>
+</html>

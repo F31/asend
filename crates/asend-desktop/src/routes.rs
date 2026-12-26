@@ -573,6 +573,11 @@ pub(crate) async fn handle_connection(
             Ok(value) => projection_json(&value),
             Err(failure) => api_error(&failure),
         }
+    } else if method == "POST" && path == ROUTE_FILES_SEND_RESUME {
+        match resume_send_file(&state, token, origin, body).await {
+            Ok(value) => projection_json(&value),
+            Err(failure) => api_error(&failure),
+        }
     } else if method == "POST" && path == ROUTE_FILES_PAUSE {
         match pause_file_transfer(&state, token, origin, body) {
             Ok(value) => respond(
@@ -643,6 +648,14 @@ pub(crate) async fn handle_connection(
                 "application/json; charset=utf-8",
                 &value.to_string(),
             ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "PUT"
+        && path.starts_with(ROUTE_CONVERSATIONS_PREFIX)
+        && path.ends_with(ROUTE_CONVERSATION_TITLE_SUFFIX)
+    {
+        match put_conversation_title(&state, token, origin, path, body) {
+            Ok(value) => projection_json(&value),
             Err(failure) => api_error(&failure),
         }
     } else if method == "PUT"

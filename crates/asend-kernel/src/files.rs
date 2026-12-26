@@ -471,6 +471,14 @@ pub trait TransferStore: Send + Sync {
         now_ms: u64,
         conversation_id: Option<[u8; 16]>,
     ) -> Result<(), FileError>;
+    fn record_outgoing_failed(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        epoch: u64,
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError>;
     fn associate_conversation(
         &self,
         transfer_id: [u8; 16],
@@ -482,6 +490,7 @@ pub trait TransferStore: Send + Sync {
 pub trait TransferOperations: Send + Sync {
     fn root(&self) -> &Path;
     fn status(&self, key: &TransferKey) -> Result<TransferStatus, FileError>;
+    fn manifest(&self, key: &TransferKey) -> Result<FileManifest, FileError>;
     fn pause_on_disconnect(&self, key: &TransferKey) -> Result<TransferStatus, FileError>;
     fn resume_at_on(
         &self,
@@ -520,6 +529,10 @@ pub trait TransferOperations: Send + Sync {
         &'a self,
         key: &'a TransferKey,
     ) -> Pin<Box<dyn Future<Output = Result<TransferStatus, FileError>> + Send + 'a>>;
+    fn manifest_async<'a>(
+        &'a self,
+        key: &'a TransferKey,
+    ) -> Pin<Box<dyn Future<Output = Result<FileManifest, FileError>> + Send + 'a>>;
     fn create_offer_async<'a>(
         &'a self,
         key: &'a TransferKey,

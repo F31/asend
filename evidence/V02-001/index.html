@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V02 原型 / 修改前 / 修改后</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:26px}.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+.note{background:#fff;border-left:3px solid #5858df;padding:10px 14px;margin:10px 0;max-width:1100px}
+@media(max-width:900px){.pair{grid-template-columns:1fr}}
+</style>
+<h1>V02 消息行、时间线与编辑器</h1>
+<small>真实 Chrome（Windows Chrome via WSL）无头截图 · 原型 / 修改前（基线 ffc26a9 资源，V01 不改变消息渲染）/ 修改后 · 四视口 · 合成测试夹具，不是生产数据</small>
+<p class="note">修改前：发送者/时间/正文/投递要求/未读挤入同一气泡，文件引用直接显示 transfer_id，媒体直接显示文本，未知方向兜底为“收到”，工具区为文本按钮。修改后：对象头像/图标底板共用规则，正文与独立状态行分离，文件卡/媒体占位/复制操作，跨日分隔，锚点保持与图标工具栏。</p>
+<section><h2>1440 × 900</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1440.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1440.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1440.png"></figure>
+</div></section>
+<section><h2>1180 × 800</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1180.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1180.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1180.png"></figure>
+</div></section>
+<section><h2>1024 × 768</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-1024.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-1024.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-1024.png"></figure>
+</div></section>
+<section><h2>760 × 700</h2><div class="pair">
+<figure><figcaption>原型（固定桌面最小宽度）</figcaption><img src="prototype-760.png"></figure>
+<figure><figcaption>修改前</figcaption><img src="before-760.png"></figure>
+<figure><figcaption>修改后</figcaption><img src="after-760.png"></figure>
+</div></section>
+</html>

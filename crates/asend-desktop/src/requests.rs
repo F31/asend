@@ -805,6 +805,83 @@ struct FileSendBody {
     path: String,
 }
 
+pub(crate) struct ParsedFileResumeRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) conversation_id: [u8; 16],
+    pub(crate) addr: SocketAddr,
+    pub(crate) data_addr: SocketAddr,
+    pub(crate) target_domain: [u8; 16],
+    pub(crate) target_peer: [u8; 16],
+    pub(crate) target_endpoint: [u8; 32],
+    pub(crate) path: String,
+    pub(crate) transfer_id: [u8; 16],
+    pub(crate) last_epoch: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileResumeBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    conversation_id: Hex16,
+    addr: JsonAddr,
+    data_addr: JsonAddr,
+    target_domain: Hex16,
+    target_peer: Hex16,
+    target_endpoint: Hex32,
+    path: String,
+    transfer_id: Hex16,
+    last_epoch: u64,
+}
+
+pub(crate) fn parse_file_resume_body(body: &str) -> Result<ParsedFileResumeRequest, ApiFailure> {
+    let request = parse_request::<FileResumeBody>(body, "INVALID_FILE_SEND")?;
+    let operation_id = require_operation_id(&request.operation_id, "INVALID_FILE_SEND")?;
+    if request.path.is_empty() || request.path.len() > 4096 || request.path.contains('\0') {
+        return Err((400, "INVALID_FILE_SEND", "invalid path".to_string()));
+    }
+    if [
+        request.local_domain,
+        request.local_peer,
+        request.target_domain,
+        request.target_peer,
+        request.transfer_id,
+    ]
+    .iter()
+    .any(|id| id.is_zero())
+    {
+        return Err((
+            400,
+            "INVALID_FILE_SEND",
+            "subject ids and transfer_id must be non-zero".to_string(),
+        ));
+    }
+    if request.last_epoch == 0 {
+        return Err((
+            400,
+            "INVALID_FILE_SEND",
+            "last_epoch must be >= 1".to_string(),
+        ));
+    }
+    Ok(ParsedFileResumeRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        conversation_id: request.conversation_id.bytes(),
+        addr: request.addr.0,
+        data_addr: request.data_addr.0,
+        target_domain: request.target_domain.bytes(),
+        target_peer: request.target_peer.bytes(),
+        target_endpoint: request.target_endpoint.bytes(),
+        path: request.path,
+        transfer_id: request.transfer_id.bytes(),
+        last_epoch: request.last_epoch,
+    })
+}
+
 pub(crate) fn parse_file_send_body(body: &str) -> Result<ParsedFileSendRequest, ApiFailure> {
     let request = parse_request::<FileSendBody>(body, "INVALID_FILE_SEND")?;
     let operation_id = require_operation_id(&request.operation_id, "INVALID_FILE_SEND")?;
@@ -922,6 +999,28 @@ pub(crate) fn parse_draft_body(body: &str) -> Result<String, ApiFailure> {
         ));
     }
     Ok(request.text)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GroupTitleBody {
+    operation_id: String,
+    title: String,
+}
+
+pub(crate) fn parse_group_title_body(body: &str) -> Result<(String, String), ApiFailure> {
+    let request = parse_request::<GroupTitleBody>(body, "INVALID_GROUP_TITLE")?;
+    let operation_id = require_operation_id(&request.operation_id, "INVALID_GROUP_TITLE")?;
+    let title = request.title.trim();
+    let count = title.chars().count();
+    if count == 0 || count > 64 || title.chars().any(char::is_control) {
+        return Err((
+            400,
+            "INVALID_GROUP_TITLE",
+            "title must be 1..=64 characters without control characters".to_string(),
+        ));
+    }
+    Ok((operation_id, title.to_string()))
 }
 
 #[derive(Deserialize)]

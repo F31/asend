@@ -1,0 +1,55 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>V06 原型 / 修改前 / 修改后</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+section{margin-top:26px}.pair{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+.note{background:#fff;border-left:3px solid #5858df;padding:10px 14px;margin:10px 0;max-width:1100px}
+.extra{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(max-width:900px){.pair,.extra{grid-template-columns:1fr}}
+</style>
+<h1>V06 文件、通知、设置</h1>
+<small>真实 Chrome（Windows Chrome via WSL）无头截图 · 合成夹具，不是生产数据 · 四视口 1440×900 / 1180×800 / 1024×768 / 760×700</small>
+<p class="note">文件中心：修改前为 hero + 任务卡 + 发送表单/事件日志首屏并排；修改后为最大 860px 居中「最近文件」面板：文件中心概览与共享文件主动作、真实任务行（文件名待获取/大小/状态/进度待获取/保存证据），任务详情弹窗承载暂停/继续/绑定/解绑与诊断，路径、地址与事件日志折叠到次要区；「共享文件」弹窗选择与确认并真实调用文件发送，取消/失败保留输入；空数据给出共享文件下一步，不虚构文件。</p>
+<p class="note">通知中心：修改前为公告发布/更正表单 + 公告卡片列表；修改后首屏为待处理事项事件列表，汇总真实待确认公告、未读会话、文件任务、待复制接力并按类别去重，点击回到对应会话/公告版本/文件/接力；公告编辑入口移入群管理弹窗；无聚合接口时不伪造“提到你/模拟文件”等事件；保留通知与声音/设备验证真实快捷入口。</p>
+<p class="note">设置与个人页：修改前为独立设置页长表单和个人页内嵌成员权限/托管恢复/助手表单；修改后设置复用 V01 弹窗分层进入「通知与声音」「设备与接力」，取消/关闭恢复旧值，保存失败不显示已保存，保存成功走真实 preferences PUT；关闭回到原页面并归还焦点。个人页仅保留个人空间信息与真实能力入口（我的设备/通知中心/偏好设置/本机助手草稿折叠区），成员权限与托管投影不再暴露于个人页默认界面。</p>
+<section><h2>文件中心 1440 × 900</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-files-1440.png"></figure>
+<figure><figcaption>修改前（任务卡+表单首屏并排）</figcaption><img src="before-files-1440.png"></figure>
+<figure><figcaption>修改后（最近文件+共享文件）</figcaption><img src="after-files-1440.png"></figure>
+</div></section>
+<section><h2>文件中心 1180 / 1024 / 760</h2><div class="pair">
+<figure><figcaption>修改后 1180</figcaption><img src="after-files-1180.png"></figure>
+<figure><figcaption>修改后 1024</figcaption><img src="after-files-1024.png"></figure>
+<figure><figcaption>修改后 760</figcaption><img src="after-files-760.png"></figure>
+</div></section>
+<section><h2>通知中心 1440 × 900</h2><div class="pair">
+<figure><figcaption>原型</figcaption><img src="prototype-notifications-1440.png"></figure>
+<figure><figcaption>修改前（公告编辑表单+原始列表）</figcaption><img src="before-notifications-1440.png"></figure>
+<figure><figcaption>修改后（待处理事项真实事件）</figcaption><img src="after-notifications-1440.png"></figure>
+</div></section>
+<section><h2>通知中心 1180 / 1024 / 760</h2><div class="pair">
+<figure><figcaption>修改后 1180</figcaption><img src="after-notifications-1180.png"></figure>
+<figure><figcaption>修改后 1024</figcaption><img src="after-notifications-1024.png"></figure>
+<figure><figcaption>修改后 760</figcaption><img src="after-notifications-760.png"></figure>
+</div></section>
+<section><h2>设置 1440 × 900</h2><div class="pair">
+<figure><figcaption>原型（偏好设置弹窗）</figcaption><img src="prototype-settings-1440.png"></figure>
+<figure><figcaption>修改前（独立设置长页面）</figcaption><img src="before-settings-1440.png"></figure>
+<figure><figcaption>修改后（复用 V01 弹窗分层）</figcaption><img src="after-settings-1440.png"></figure>
+</div></section>
+<section><h2>设置 1180 / 1024 / 760</h2><div class="pair">
+<figure><figcaption>修改后 1180</figcaption><img src="after-settings-1180.png"></figure>
+<figure><figcaption>修改后 1024</figcaption><img src="after-settings-1024.png"></figure>
+<figure><figcaption>修改后 760</figcaption><img src="after-settings-760.png"></figure>
+</div></section>
+<section><h2>补充状态（1440 × 900）</h2><div class="extra">
+<figure><figcaption>文件任务详情：暂停/继续/绑定与诊断</figcaption><img src="after-file-task-dialog-1440.png"></figure>
+<figure><figcaption>共享文件：选择与确认弹窗</figcaption><img src="after-share-file-dialog-1440.png"></figure>
+<figure><figcaption>群管理内的发布或更正公告弹窗</figcaption><img src="after-notice-editor-dialog-1440.png"></figure>
+<figure><figcaption>通知与声音分层设置（真实偏好）</figcaption><img src="after-settings-notifications-1440.png"></figure>
+<figure><figcaption>个人空间：仅保留个人信息与真实能力入口</figcaption><img src="after-profile-1440.png"></figure>
+</div></section>
+</html>

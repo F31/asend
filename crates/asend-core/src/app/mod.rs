@@ -12,6 +12,7 @@ mod bindings;
 mod contacts;
 #[cfg(feature = "transfer")]
 mod files;
+mod group_titles;
 #[cfg(feature = "messaging")]
 mod groups;
 mod inbox;
@@ -46,7 +47,11 @@ use asend_kernel::EndpointIdentity;
 pub use bindings::{BindingCounts, ValidatedTarget};
 pub use contacts::{contacts_profile, Contacts};
 #[cfg(feature = "transfer")]
-pub use files::{FileActionOutcome, FileSendOutcome, FileSendRequest, ReceiveFileRequest};
+pub use files::{
+    FileActionOutcome, FileResumeSendRequest, FileSendOutcome, FileSendRecovery, FileSendRequest,
+    ReceiveFileRequest,
+};
+pub use group_titles::GroupTitles;
 #[cfg(feature = "messaging")]
 pub use groups::{GroupMemberRequest, GroupSendOutcome, GroupSendRequest};
 pub use members::{member_effective, MemberPermissionRequest};
@@ -323,6 +328,7 @@ pub struct AppService {
     inbox_lock: Arc<Mutex<()>>,
     preferences_lock: Arc<Mutex<()>>,
     contacts_lock: Arc<Mutex<()>>,
+    group_titles_lock: Arc<Mutex<()>>,
 }
 
 #[cfg(feature = "transfer")]
@@ -434,6 +440,7 @@ impl AppService {
             inbox_lock: Arc::new(Mutex::new(())),
             preferences_lock: Arc::new(Mutex::new(())),
             contacts_lock: Arc::new(Mutex::new(())),
+            group_titles_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -458,6 +465,7 @@ impl AppService {
             inbox_lock: Arc::new(Mutex::new(())),
             preferences_lock: Arc::new(Mutex::new(())),
             contacts_lock: Arc::new(Mutex::new(())),
+            group_titles_lock: Arc::new(Mutex::new(())),
         }
     }
 

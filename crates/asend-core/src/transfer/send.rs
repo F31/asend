@@ -127,6 +127,7 @@ pub(super) async fn send_file_transfer_io(
     source_dir: &Path,
     revoked: &[[u8; 32]],
     timeouts: TransferTimeouts,
+    accepted_epoch: &mut Option<u64>,
 ) -> Result<CommitEcho, FileError> {
     control
         .send(&Message::Offer(Offer {
@@ -158,6 +159,7 @@ pub(super) async fn send_file_transfer_io(
         _ => return Err(FileError::InvalidState),
     };
     let (epoch, ticket) = validate_accept(&accept, manifest)?;
+    *accepted_epoch = Some(epoch);
 
     let mut data = DataChannel::connect(
         data_addr,
@@ -229,6 +231,7 @@ pub(super) async fn resume_file_transfer_io(
     last_epoch: u64,
     revoked: &[[u8; 32]],
     timeouts: TransferTimeouts,
+    accepted_epoch: &mut Option<u64>,
 ) -> Result<CommitEcho, FileError> {
     let mut resume_id = [0u8; 16];
     getrandom::fill(&mut resume_id).map_err(|e| FileError::Io(e.to_string()))?;
@@ -277,6 +280,7 @@ pub(super) async fn resume_file_transfer_io(
             _ => return Err(FileError::InvalidState),
         };
     let (epoch, ticket) = validate_accept(&accept, manifest)?;
+    *accepted_epoch = Some(epoch);
     let final_digest = match source_final_digest(manifest, source_dir) {
         Ok(digest) => digest,
         Err(FileError::SourceChanged) => {

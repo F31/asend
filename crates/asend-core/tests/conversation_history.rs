@@ -85,11 +85,13 @@ fn stable_conversation_history_and_read_state() {
     assert_eq!(conv_a.message_count, 2);
     assert_eq!(conv_a.unread_count, 0);
     assert_eq!(conv_a.last_preview.as_deref(), Some("hello two"));
+    assert_eq!(conv_a.last_direction.as_deref(), Some("outgoing"));
     assert_eq!(conv_a.participants.len(), 2);
 
     let convs_b = b.list_conversations(false).unwrap();
     assert_eq!(convs_b.len(), 1);
     assert_eq!(convs_b[0].unread_count, 2);
+    assert_eq!(convs_b[0].last_direction.as_deref(), Some("incoming"));
     let page = b
         .conversation_messages(conv.conversation_id, None, None, 10)
         .unwrap();

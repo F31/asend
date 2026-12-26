@@ -17,13 +17,19 @@ class Element {
     this.hidden = false;
     this.parentNode = null;
     this.style = {};
+    this.attrs = {};
+    this.open = false;
     this.classList = { add() {}, remove() {} };
   }
   append(...nodes) { this.children.push(...nodes); }
   appendChild(node) { node.parentNode = this; this.children.push(node); return node; }
   removeChild(node) { this.children = this.children.filter((item) => item !== node); node.parentNode = null; }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
-  setAttribute() {}
+  setAttribute(name, value) { this.attrs[name] = String(value); if (name === "class") this.className = String(value); }
+  getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; }
+  removeAttribute(name) { delete this.attrs[name]; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   focus() { document.activeElement = this; }
   blur() { if (document.activeElement === this) document.activeElement = null; }
   select() {}
@@ -44,7 +50,7 @@ const ids = [
   "assistant-generate", "assistant-kind", "assistant-notice-id", "assistant-sources",
   "assistant-status", "counts", "deliveries", "devices", "directory", "files",
   "files-message", "inbox", "inbox-all", "inbox-drafts", "inbox-status",
-  "inbox-unread", "member-status", "members", "notice-body", "notice-id", "notice-conversation",
+  "inbox-unread", "inbox-load-more", "inbox-load-more-status", "inbox-search-scope", "member-status", "members", "notice-body", "notice-id", "notice-conversation",
   "file-send-path", "file-send-addr", "file-send-data-addr", "file-send-button", "file-send-status", "files-events",
   "notice-status", "notice-use-conversation", "notices", "pref-badge", "pref-dnd", "pref-notifications",
   "pref-preview", "pref-sound", "pref-suppress", "pref-taskbar", "pref-volume",
@@ -100,7 +106,7 @@ const responses = {
   "/api/v1/inbox?filter=unread": { api_version: 1, counts: { conversations: 0, total_messages: 0, unread_messages: 0 }, conversations: [], drafts: [] },
   "/api/v1/assistant": { api_version: 1, provider_state: "local", drafts: [], hidden_drafts: 0 },
   "/api/v1/members": { api_version: 1, groups: [] },
-  "/api/v1/files": { api_version: 1, items: [], capabilities: { pause: true, resume: true } },
+  "/api/v1/files": { api_version: 1, items: [], capabilities: { pause: true, resume: true, resume_send: true } },
   "/api/v1/devices": {
     relay: { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["relay_store"] },
     sync: { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["sync_preferences"] },
@@ -228,6 +234,7 @@ const document = {
     return { content: "a".repeat(64) };
   },
   createElement(tag) { return new Element(tag); },
+  createElementNS(namespace, tag) { return new Element(tag); },
 };
 document.body = new Element("body");
 const context = {
@@ -503,14 +510,31 @@ assert.equal(elements.get("page-profile").hidden, false);
 assert.equal(elements.get("page-title").textContent, "我的");
 await elements.get("nav-notifications").click();
 assert.equal(elements.get("page-notifications").hidden, false);
-assert.equal(elements.get("page-title").textContent, "通知");
+assert.equal(elements.get("page-title").textContent, "通知中心");
 await elements.get("nav-settings").click();
-assert.equal(elements.get("page-settings").hidden, false);
-assert.equal(elements.get("page-title").textContent, "设置");
+await new Promise(resolve => setTimeout(resolve, 20));
+assert.equal(elements.get("app-dialog").open, true, "settings opens reusable dialog over original page");
+assert.equal(elements.get("app-dialog-title").textContent, "偏好设置");
+assert.equal(elements.get("page-settings").hidden, true, "legacy settings page stays hidden");
+assert.equal(elements.get("app").getAttribute("data-view"), "notifications");
+assert.equal(elements.get("page-notifications").hidden, false);
+await elements.get("app-dialog-close").click();
 await elements.get("nav-devices").click();
+assert.equal(elements.get("app").getAttribute("data-devices-source"), "nav");
+const mutationsBeforeQuickSend = calls.filter(call => call.method !== "GET").length;
 await elements.get("devices-quick-send").click();
-assert.equal(elements.get("page-messages").hidden, false);
-assert.equal(elements.get("page-title").textContent, "消息");
+await new Promise(resolve => setTimeout(resolve, 40));
+assert.equal(elements.get("page-devices").hidden, false);
+assert.equal(elements.get("page-messages").hidden, true);
+assert.equal(elements.get("app-dialog").open, true, "quick send opens reusable dialog");
+assert.equal(elements.get("app-dialog-title").textContent, "快速投送");
+assert.ok(elements.get("quick-send-text"), "quick send editor renders");
+assert.equal(calls.filter(call => call.method !== "GET").length, mutationsBeforeQuickSend, "opening quick send must not write");
+assert.ok(calls.some(call => call.method === "GET" && call.url === "/api/v1/directory"), "quick send refreshes verified directory");
+await elements.get("app-dialog-close").click();
+await new Promise(resolve => setTimeout(resolve, 20));
+assert.equal(elements.get("app-dialog").open, false);
+assert.equal(elements.get("page-devices").hidden, false);
 await elements.get("nav-messages").click();
 assert.equal(elements.get("list-column").hidden, false);
 
@@ -518,6 +542,22 @@ console.log("frontend contract ok: initial loads, auth header, filters, preferen
 
 const ui = id => document.getElementById(id);
 const settle = () => new Promise(resolve => setTimeout(resolve, 25));
+const textOf = node => {
+  if (!node) return "";
+  let out = typeof node.textContent === "string" ? node.textContent : "";
+  for (const child of node.children || []) out += textOf(child);
+  return out;
+};
+const findByClass = (node, cls) => {
+  if (!node) return null;
+  if ((node.className || "").split(/\s+/).includes(cls)) return node;
+  for (const child of node.children || []) {
+    const found = findByClass(child, cls);
+    if (found) return found;
+  }
+  return null;
+};
+const eventRows = () => (ui("timeline").children || []).filter(node => (node.className || "").split(/\s+/).includes("event"));
 ui("quick-filter").value = "";
 const sampleThreads = ["ab", "cd"].map((id,i) => ({
   conversation_id:id.repeat(16), kind:"direct", unread_count:0, message_count:1,
@@ -541,49 +581,123 @@ responses["/api/v1/conversations/" + sampleThreads[1].conversation_id + "/messag
   deliveries:[{endpoint_id:"ee".repeat(32),state:"DELIVERED",result:2}]
 }];
 sampleThreads[0].participants[0].endpoints = [{endpoint_id:"ef".repeat(32),state:"Active",expired:false}];
+sampleThreads[0].participants[0].display_name = "初始联系人";
+sampleThreads[0].participants[0].avatar = {kind:"generated",initials:"初始",seed:"init"};
 responses["/api/v1/conversations/" + sampleThreads[0].conversation_id] = {
   api_version: 1, conversation_id: sampleThreads[0].conversation_id,
   participants: sampleThreads[0].participants,
   members: [{domain_id:"11".repeat(16),peer_id:"ab".repeat(16),revoked:false,effective:"allow"}],
   notices: [{notice_id:"group-main",version:1,needs_acknowledgement:true}],
-  files: {state:"available",items:[{transfer_id:"aa".repeat(16),state:"LIST",file_count:1,total_bytes:12,saved_evidence:false}]}, capabilities: {conversation_files:true}
+  files: {state:"available",items:[{transfer_id:"aa".repeat(16),state:"LIST",file_count:1,total_bytes:12,saved_evidence:false}]}, capabilities: {conversation_files:true, contact_profiles:true}
 };
+const groupThread = {
+  conversation_id: "aa".repeat(16), kind: "group", title: "山野计划 · 创作组", name_trusted: false, unread_count: 0, message_count: 1,
+  participants: [{domain_id:"21".repeat(16),peer_id:"22".repeat(16),display_name:"顾言",avatar:{kind:"generated",initials:"顾言",seed:"gu"}}],
+  last_created_ms: 1700000000000,
+  last_message: {message_id:"ac".repeat(16),content_type:"text/plain",direction:"incoming",preview:"群消息",delivery:2,created_ms:1700000000000},
+};
+responses["/api/v1/conversations/" + groupThread.conversation_id + "/messages?limit=100"] = {
+  api_version: 1, conversation_id: groupThread.conversation_id, has_more: false, next: null,
+  messages: [{message_id:"ad".repeat(16),direction:"incoming",content_type:"text/plain",text:"群消息",created_ms:1700000000000,delivery:2,unread:false,counterparty:{domain_id:"21".repeat(16),peer_id:"22".repeat(16)},deliveries:[]}]
+};
+responses["/api/v1/conversations/" + groupThread.conversation_id] = {
+  api_version: 1, conversation_id: groupThread.conversation_id, kind: "group",
+  participants: groupThread.participants,
+  members: [
+    {domain_id:"21".repeat(16),peer_id:"22".repeat(16),revoked:false,effective:"allow",reason:"explicit"},
+    {domain_id:"23".repeat(16),peer_id:"24".repeat(16),revoked:true,effective:"deny",reason:"member_revoked"}
+  ],
+  notices: [{notice_id:"group-main",version:1,body:"群公告正文",updated_ms:1700000000000,acknowledged_version:null,conversation_id:groupThread.conversation_id,needs_acknowledgement:true}],
+  files: {state:"available",items:[{transfer_id:"aa".repeat(16),state:"ARMED",epoch:1,file_count:1,total_bytes:2048,saved_evidence:false,checkpoint_present:true}]},
+  capabilities: {conversation_history:true,group_members:true,conversation_notices:true,conversation_files:true,contact_profiles:true}
+};
+sampleThreads.push(groupThread);
 responses["/api/v1/inbox?filter=all"].conversations = sampleThreads;
 await ui("inbox-all").click();
 await settle();
 await ui("inbox").children[0].click();
 await settle();
-assert.equal(ui("timeline").children.length,1,"selected conversation renders history");
-assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("synthetic body"), "history renders real text");
-assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("群成员 1")), "conversation detail shows members");
+assert.equal(eventRows().length,1,"selected conversation renders history");
+assert.ok(textOf(findByClass(eventRows()[0], "message-body")).includes("synthetic body"), "history renders real text");
+assert.ok(!textOf(ui("participant")).includes("群成员") && !textOf(ui("participant")).includes("群管理"), "single chat does not render group modules from detail data");
 await ui("notice-use-conversation").click();
 assert.equal(ui("notice-conversation").value, sampleThreads[0].conversation_id, "notice form should fill current conversation");
-const contactLabel = ui("participant").children.find(node => node.children && node.children.some(child => child.tagName === "INPUT"));
-assert.ok(contactLabel, "contact alias form should render");
-contactLabel.children.find(child => child.tagName === "INPUT").value = "张三";
-const saveContactButton = ui("participant").children.find(node => node.tagName === "BUTTON" && node.textContent === "保存备注");
+const findDeep = (node, predicate) => {
+  if (!node) return null;
+  if (predicate(node)) return node;
+  for (const child of node.children || []) {
+    const found = findDeep(child, predicate);
+    if (found) return found;
+  }
+  return null;
+};
+const directInfoText = textOf(ui("participant"));
+assert.ok(directInfoText.includes("共享文件") && directInfoText.includes("文件名待获取"), "conversation detail shows files");
+assert.ok(!directInfoText.includes("群成员") && !directInfoText.includes("群管理"), "single chat must not show group modules");
+const contactInput = findDeep(ui("participant"), node => node.tagName === "INPUT" && node.type === "text");
+assert.ok(contactInput, "contact alias form should render");
+contactInput.value = "张三";
+const saveContactButton = findDeep(ui("participant"), node => node.tagName === "BUTTON" && node.textContent === "保存备注");
+assert.ok(saveContactButton, "contact alias save button should render");
 await saveContactButton.click();
 await settle();
 const contactCall = calls.find(call => call.method === "PUT" && call.url === "/api/v1/contacts/" + "11".repeat(16) + "/" + sampleThreads[0].conversation_id);
 assert.ok(contactCall, "contact alias save not issued");
 assert.equal(JSON.parse(contactCall.body).display_name, "张三");
 assert.equal(ui("thread-name").textContent, "张三", "contact alias should update conversation title");
+
+// Group context: members, pending notice strip/detail without ack, group management and files.
+const groupRow = ui("inbox").children.find(row => row.getAttribute("data-conversation-id") === groupThread.conversation_id);
+assert.ok(groupRow, "group conversation row should exist");
+await groupRow.click();
+await settle();
+const groupInfoText = textOf(ui("participant"));
+const revokedMemberChip = findDeep(ui("participant"), node => node.getAttribute && node.getAttribute("data-revoked") === "true");
+assert.ok(groupInfoText.includes("群成员") && !!revokedMemberChip, "group conversation detail shows server members and revoked state");
+assert.ok(groupInfoText.includes("群公告") && groupInfoText.includes("第 1 版") && groupInfoText.includes("待我确认"), "group conversation detail shows notices");
+assert.ok(groupInfoText.includes("群管理") && groupInfoText.includes("个人偏好"), "group conversation detail shows management and preferences");
+assert.ok(groupInfoText.includes("共享文件") && groupInfoText.includes("文件名待获取"), "group conversation detail shows files");
+const groupStrip = ui("notice-strip");
+assert.equal(groupStrip.hidden, false, "pending group notice strip visible");
+assert.ok(textOf(groupStrip).includes("群公告") && textOf(groupStrip).includes("群公告正文"), "pending group notice strip shows body");
+const callsBeforeNoticeDetail = calls.length;
+await groupStrip.click();
+await settle();
+assert.equal(ui("app-dialog").open, true, "notice detail dialog opens from strip");
+const noticeDetailText = textOf(ui("app-dialog-body"));
+assert.ok(noticeDetailText.includes("第 1 版") && noticeDetailText.includes("群公告正文") && noticeDetailText.includes("确认已知悉第 1 版"), "notice detail shows version/body/explicit confirm");
+assert.equal(calls.length, callsBeforeNoticeDetail, "opening notice detail must not confirm or write");
+await ui("app-dialog-close").click();
+await settle();
+assert.equal(groupStrip.hidden, false, "closing notice detail keeps pending strip");
+await ui("inbox").children[0].click();
+await settle();
+assert.equal(ui("thread-name").textContent, "张三", "returning to direct conversation keeps saved remark");
 responses["/api/v1/files"].items = [{transfer_id:"aa".repeat(16),direction:"incoming",state:"LIST",epoch:0,file_count:1,total_bytes:12,final_digest_present:false,saved_evidence:false,checkpoint_present:false,conversation_id:null}];
 responses["/api/v1/files/events"] = {api_version:1, source:"files.sqlite", events:[{event_id:1,transfer_id:"aa".repeat(16),conversation_id:null,direction:"incoming",state:"LIST",at_ms:1700000000000}]};
 await ui("refresh").click();
 await settle();
 await ui("nav-files").click();
-const bindFileButton = ui("files").children.find(card => card.children.some(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话"));
-assert.ok(bindFileButton, "unbound file task should offer bind current conversation");
-assert.ok(ui("files").children[0].children.some(child => child.textContent && child.textContent.includes("接收")), "file direction label should render");
+const fileRow = ui("files").children[0];
+assert.ok(fileRow && fileRow.className.split(/\s+/).includes("file-task"), "file task row should render");
+assert.ok(textOf(fileRow).includes("文件名待获取") && textOf(fileRow).includes("待领取"), "file row should show honest filename pending and state label");
+assert.ok(!textOf(fileRow).includes("aa".repeat(16)), "file row main should not expose raw transfer id");
 await settle();
 assert.ok(ui("files-events").children.some(child => child.textContent && child.textContent.includes("LIST") && child.textContent.includes("接收")), "file event projection should render");
-await bindFileButton.children.find(child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话").click();
+await fileRow.click();
 await settle();
+assert.equal(ui("app-dialog").open, true, "file task opens dialog");
+assert.equal(ui("app-dialog-title").textContent, "文件任务");
+const bindFileButton = findDeep(ui("app-dialog-body"), child => child.tagName === "BUTTON" && child.textContent === "绑定当前会话");
+assert.ok(bindFileButton, "unbound file task should offer bind current conversation");
+await bindFileButton.click();
+await new Promise(resolve => setTimeout(resolve, 60));
 const fileBindCall = calls.find(call => call.method === "POST" && call.url === "/api/v1/files/conversation");
 assert.ok(fileBindCall, "file conversation bind not issued");
 assert.equal(JSON.parse(fileBindCall.body).conversation_id, sampleThreads[0].conversation_id);
-assert.ok(ui("files").children[0].children.some(child => child.textContent && child.textContent.includes(sampleThreads[0].conversation_id.slice(0, 10))), "bound conversation id should display");
+assert.ok(textOf(ui("app-dialog-body")).includes(sampleThreads[0].conversation_id.slice(0, 10)), "bound conversation id should display in file task dialog");
+await ui("app-dialog-close").click();
+await settle();
 ui("send-local-domain").value = "11".repeat(16);
 ui("send-local-peer").value = "12".repeat(16);
 ui("file-send-path").value = "/tmp/demo.bin";
@@ -598,49 +712,70 @@ assert.equal(JSON.parse(fileSendCall.body).target_endpoint, "ef".repeat(32));
 assert.ok(ui("file-send-status").textContent.includes("已保存"), "file send status should show saved");
 await ui("nav-messages").click();
 await settle();
-assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("公告 group-main")), "conversation detail shows notices");
-assert.ok(ui("participant").children.some(node => node.textContent && node.textContent.includes("共享文件 1")), "conversation detail shows files");
+const restoredDirectInfo = textOf(ui("participant"));
+assert.ok(restoredDirectInfo.includes("共享文件") && restoredDirectInfo.includes("文件名待获取"), "conversation detail shows files after refresh");
+assert.ok(!restoredDirectInfo.includes("群成员") && !restoredDirectInfo.includes("群管理"), "single chat keeps group modules hidden after refresh");
 ui("send-text").value = "draft A";
 await ui("inbox").children[1].click();
 await settle();
-assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("文件引用 " + "cc".repeat(16).slice(0, 16)), "resource reference should render without raw bytes");
+{
+  const refRow = eventRows()[0];
+  const refMain = textOf(findByClass(refRow, "file-card-body"));
+  assert.ok(refMain.includes("文件信息待获取"), "unresolved file reference should render pending info");
+  assert.ok(!refMain.includes("cc".repeat(16)), "file card main should not expose raw transfer id");
+  assert.ok(textOf(findByClass(refRow, "file-diagnostics")).includes("cc".repeat(16)), "file card should keep accessible diagnostics");
+}
 assert.equal(ui("send-text").value,"");
 await ui("inbox").children[0].click();
 await settle();
 assert.equal(ui("send-text").value,"draft A");
 await ui("inbox-unread").click();
 await settle();
-assert.equal(ui("timeline").children.length,1);
+assert.equal(eventRows().length,1);
 assert.equal(ui("send-text").value,"draft A");
 assert.equal(ui("send-button").disabled,true,"no verified endpoint");
 await ui("back-to-list").click();
 assert.equal(ui("list-column").hidden,false);
 await ui("dir-people").click();
-assert.equal(ui("directory").hidden,true);
+await settle();
+assert.equal(ui("app-dialog").open, true, "contacts category opens dialog");
+assert.equal(ui("app-dialog-title").textContent, "联系人");
+assert.ok(textOf(ui("app-dialog-body")).includes("完整联系人目录未接入"), "contacts dialog explains incomplete directory");
+await ui("app-dialog-close").click();
+await settle();
 await ui("dir-devices").click();
-assert.equal(ui("directory").hidden,false);
+await settle();
+assert.equal(ui("page-devices").hidden, false, "directory devices category enters devices workspace");
+assert.equal(ui("app").getAttribute("data-devices-source"), "directory");
+await ui("nav-directory").click();
+await settle();
+const trustCallsBeforeNearby = calls.filter(call => call.url.includes("/runtime/trust")).length;
 await ui("dir-nearby").click();
 await settle();
-assert.equal(ui("directory").hidden,true);
-assert.equal(ui("nearby-list").hidden,false);
-assert.equal(ui("nearby-list").children.length,1);
-assert.match(ui("nearby-status").textContent,/发现 1 台附近设备/);
+assert.equal(ui("nearby-list").hidden, false);
+assert.equal(ui("nearby-list").children.length, 1);
+assert.match(ui("nearby-status").textContent, /发现 1 台附近设备/);
 const nearbyCard = ui("nearby-list").children[0];
-const fillButton = nearbyCard.children.find((child) => child.tagName === "BUTTON");
+const fillButton = findDeep(nearbyCard, child => typeof child.className === "string" && child.className.split(/\s+/).includes("nearby-fill"));
 assert.ok(fillButton, "nearby fill button missing");
 await fillButton.click();
-assert.equal(ui("file-send-addr").value,"192.168.124.18:49210");
-assert.equal(ui("file-send-data-addr").value,"192.168.124.18:49211");
-assert.match(ui("file-send-status").textContent,/已填入附近设备地址/);
+assert.equal(ui("file-send-addr").value, "192.168.124.18:49210");
+assert.equal(ui("file-send-data-addr").value, "192.168.124.18:49211");
+assert.match(ui("file-send-status").textContent, /已填入附近设备地址/);
+assert.equal(calls.filter(call => call.url.includes("/runtime/trust")).length, trustCallsBeforeNearby, "nearby discovery must not auto trust");
 await ui("dir-devices").click();
-assert.equal(ui("directory").hidden,false);
-assert.equal(ui("nearby-list").hidden,true);
+await settle();
+assert.equal(ui("page-devices").hidden, false);
+assert.equal(ui("app").getAttribute("data-devices-source"), "directory");
 await ui("devices-quick-connect").click();
-assert.equal(ui("device-connect").hidden,false);
-assert.equal(ui("device-runtime").hidden,true);
-await ui("tab-runtime").click();
-assert.equal(ui("device-runtime").hidden,false);
-assert.equal(ui("device-connect").hidden,true);
+await settle();
+assert.equal(ui("device-connect").hidden, false);
+assert.equal(ui("device-runtime").hidden, true);
+assert.equal(document.activeElement, ui("connect-code"), "manual pairing focuses verification code");
+await ui("adv-tab-runtime").click();
+await settle();
+assert.equal(ui("device-runtime").hidden, false);
+assert.equal(ui("device-connect").hidden, true);
 await ui("targets").children[0].click();
 ui("send-addr").value = "127.0.0.1:1234";
 ui("send-text").value = "retained";
@@ -676,12 +811,12 @@ await settle();
 await ui("inbox").children[0].click();
 await settle();
 assert.equal(ui("load-older").hidden, false, "older button visible when has_more");
-assert.equal(ui("timeline").children.length, 1);
+assert.equal(eventRows().length, 1);
 await ui("load-older").click();
 await settle();
-assert.equal(ui("timeline").children.length, 2, "older page prepended");
-assert.ok(ui("timeline").children[0].children[1].children[1].textContent.includes("older page"));
-assert.ok(ui("timeline").children[1].children[1].children[1].textContent.includes("newer page"));
+assert.equal(eventRows().length, 2, "older page prepended");
+assert.ok(textOf(findByClass(eventRows()[0], "message-body")).includes("older page"));
+assert.ok(textOf(findByClass(eventRows()[1], "message-body")).includes("newer page"));
 assert.equal(ui("load-older").hidden, true, "older button hidden when no more");
 
 console.log("conversation, device tabs and binding recovery ok");
@@ -721,3 +856,36 @@ assert.ok(assistantConfirm, "assistant confirm button should render");
 await assistantConfirm.children.find(child => child.textContent === "确认草稿").click();
 await settle();
 assert.ok(ui("assistant-status").textContent.includes("确认草稿失败：SOURCE_CHANGED"), "assistant UI should surface SOURCE_CHANGED");
+
+// V01 modal contract: keyboard/mouse entry, capability matrix, no writes, focus restore.
+await ui("nav-messages").click();
+await settle();
+const callsBeforeModal = calls.length;
+await ui("add-device").click();
+const dialog = ui("app-dialog");
+assert.equal(dialog.open, true, "plus should open the native reusable dialog");
+assert.equal(ui("app-dialog-title").textContent, "新建与连接");
+const rowTitle = (entry) => entry.children[1].children[0].textContent;
+const createEntries = ui("app-dialog-body").children;
+assert.deepEqual(createEntries.map(rowTitle), ["扫一扫","设备接力","添加联系人","添加设备","发起群聊","快速组队","加入群组","面对面传输","添加智能助手"]);
+assert.deepEqual(createEntries.filter(e => !e.disabled).map(rowTitle), ["设备接力","添加设备"]);
+assert.ok(createEntries.filter(e => e.disabled).every(e => e.children.some(c => c.textContent === "未实现")));
+assert.equal(calls.length, callsBeforeModal, "opening create dialog must not fetch or write");
+assert.equal(document.activeElement, ui("create-relay"));
+await createEntries[0].click();
+assert.equal(calls.length, callsBeforeModal, "disabled row must not issue requests");
+assert.equal(dialog.open, true);
+await ui("app-dialog-close").click();
+assert.equal(dialog.open, false);
+assert.equal(document.activeElement, ui("add-device"), "cancel returns focus to plus button");
+await ui("add-device").click();
+await ui("add-device").click();
+assert.equal(dialog.open, true);
+await ui("app-dialog-body").children[3].click();
+assert.equal(ui("app-dialog-title").textContent, "添加设备");
+assert.deepEqual(ui("app-dialog-body").children.map(rowTitle), ["查找附近设备","手动连接与配对"]);
+assert.equal(calls.length, callsBeforeModal, "subdialog open must not fetch");
+await ui("app-dialog-close").click();
+assert.equal(dialog.open, false);
+assert.equal(document.activeElement, ui("add-device"));
+console.log("create dialog capability matrix and focus restoration ok");

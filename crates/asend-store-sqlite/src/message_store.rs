@@ -35,6 +35,7 @@ type ConversationRow = (
     Option<String>,
     Option<i64>,
     Option<String>,
+    Option<String>,
 );
 type GroupDeliveryKey = ([u8; 16], [u8; 16], [u8; 32]);
 type GroupExistingRow = (GroupDeliveryKey, (Vec<u8>, String, Option<i64>));
@@ -1747,9 +1748,14 @@ impl MessageStore {
         self.read(|conn: &Connection| {
             let row = conn
                 .query_row(
-                    "SELECT kind, created_ms, last_created_ms, last_message_id,
-                        last_content_type, last_delivery, last_preview
-                 FROM conversations WHERE conversation_id=?1",
+                    "SELECT c.kind, c.created_ms, c.last_created_ms, c.last_message_id,
+                        c.last_content_type, c.last_delivery, c.last_preview,
+                        (SELECT CASE WHEN d.origin_domain=d.local_domain AND d.origin_peer=d.local_peer
+                                 THEN 'outgoing' ELSE 'incoming' END
+                         FROM deliveries d
+                         WHERE d.conversation_id=c.conversation_id AND d.message_id=c.last_message_id
+                         ORDER BY d.rowid LIMIT 1)
+                 FROM conversations c WHERE c.conversation_id=?1",
                     params![conversation_id.as_slice()],
                     |row| {
                         Ok((
@@ -1760,6 +1766,7 @@ impl MessageStore {
                             row.get::<_, Option<String>>(4)?,
                             row.get::<_, Option<i64>>(5)?,
                             row.get::<_, Option<String>>(6)?,
+                            row.get::<_, Option<String>>(7)?,
                         ))
                     },
                 )
@@ -1818,6 +1825,7 @@ impl MessageStore {
                 last_content_type: row.4,
                 last_delivery: row.5.map(|value| value as u32),
                 last_preview: row.6,
+                last_direction: row.7,
                 participants,
                 message_count: message_count as u64,
                 unread_count: unread_count as u64,
@@ -1874,7 +1882,12 @@ impl MessageStore {
         let limit_sql = if limit.is_some() { " LIMIT ?4" } else { "" };
         let sql = format!(
             "SELECT c.conversation_id, c.kind, c.created_ms, c.last_created_ms,
-                    c.last_message_id, c.last_content_type, c.last_delivery, c.last_preview
+                    c.last_message_id, c.last_content_type, c.last_delivery, c.last_preview,
+                    (SELECT CASE WHEN d.origin_domain=d.local_domain AND d.origin_peer=d.local_peer
+                             THEN 'outgoing' ELSE 'incoming' END
+                     FROM deliveries d
+                     WHERE d.conversation_id=c.conversation_id AND d.message_id=c.last_message_id
+                     ORDER BY d.rowid LIMIT 1)
              FROM conversations c
              WHERE {filter_sql}
                AND (?1 IS NULL OR c.last_created_ms < ?1
@@ -1898,6 +1911,7 @@ impl MessageStore {
                     row.get::<_, Option<String>>(5)?,
                     row.get::<_, Option<i64>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
                 ))
             };
             let mut rows = Vec::new();
@@ -2050,6 +2064,7 @@ impl MessageStore {
                 last_content_type: row.5,
                 last_delivery: row.6.map(|value| value as u32),
                 last_preview: row.7,
+                last_direction: row.8,
                 participants: participants.remove(&conversation_id).unwrap_or_default(),
                 message_count,
                 unread_count,

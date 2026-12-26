@@ -84,6 +84,7 @@ struct MemConversation {
     last_content_type: Option<String>,
     last_delivery: Option<u32>,
     last_preview: Option<String>,
+    last_direction: Option<String>,
     participants: Vec<Subject>,
 }
 
@@ -159,6 +160,7 @@ impl MemMessageStore {
                 last_content_type: None,
                 last_delivery: None,
                 last_preview: None,
+                last_direction: None,
                 participants,
             },
         );
@@ -173,6 +175,7 @@ impl MemMessageStore {
         content_type: &str,
         delivery: u32,
         content: &[u8],
+        direction: &str,
     ) {
         if let Some(conversation) = state.conversations.get_mut(&conversation_id) {
             let preview: String = String::from_utf8_lossy(content).chars().take(120).collect();
@@ -182,6 +185,7 @@ impl MemMessageStore {
                 conversation.last_content_type = Some(content_type.to_string());
                 conversation.last_delivery = Some(delivery);
                 conversation.last_preview = Some(preview);
+                conversation.last_direction = Some(direction.to_string());
             }
         }
     }
@@ -215,6 +219,7 @@ impl MemMessageStore {
             last_content_type: conversation.last_content_type.clone(),
             last_delivery: conversation.last_delivery,
             last_preview: conversation.last_preview.clone(),
+            last_direction: conversation.last_direction.clone(),
             participants: conversation.participants.clone(),
             message_count: message_ids.len() as u64,
             unread_count: unread_ids.len() as u64,
@@ -748,6 +753,7 @@ impl DeliveryCommit for MemMessageStore {
             &envelope.content_type,
             envelope.delivery,
             &envelope.content,
+            "outgoing",
         );
         Ok(DeliverySnapshot {
             local: sender,
@@ -804,6 +810,7 @@ impl DeliveryCommit for MemMessageStore {
                     last_content_type: None,
                     last_delivery: None,
                     last_preview: None,
+                    last_direction: None,
                     participants,
                 }
             });
@@ -844,6 +851,7 @@ impl DeliveryCommit for MemMessageStore {
             &template.content_type,
             template.delivery,
             &template.content,
+            "outgoing",
         );
         Ok(out)
     }
@@ -885,6 +893,7 @@ impl DeliveryCommit for MemMessageStore {
                     last_content_type: None,
                     last_delivery: None,
                     last_preview: None,
+                    last_direction: None,
                     participants: Vec::new(),
                 });
         } else {
@@ -929,6 +938,7 @@ impl DeliveryCommit for MemMessageStore {
             &envelope.content_type,
             envelope.delivery,
             &envelope.content,
+            "incoming",
         );
         let receipt = match envelope.delivery {
             3 => Some(Receipt {
@@ -1520,6 +1530,7 @@ struct MemTransfer {
     confirmed: HashMap<u32, u64>,
     final_digest: Option<[u8; 32]>,
     conversation_id: Option<[u8; 16]>,
+    direction: String,
 }
 
 struct MemFileState {
@@ -1582,6 +1593,7 @@ impl MemFileManager {
             confirmed: HashMap::new(),
             final_digest: None,
             conversation_id,
+            direction: "incoming".into(),
         });
         let next_id = state.events.len() as i64 + 1;
         state.events.push(FileEvent {
@@ -1652,6 +1664,16 @@ impl TransferOperations for MemFileManager {
             final_digest: None,
             reason: None,
         }))
+    }
+
+    fn manifest(&self, key: &TransferKey) -> Result<FileManifest, FileError> {
+        let state = self.state.lock().unwrap();
+        state
+            .transfers
+            .iter()
+            .find(|t| t.key == *key)
+            .map(|t| t.manifest.clone())
+            .ok_or(FileError::InvalidState)
     }
 
     fn pause_on_disconnect(&self, key: &TransferKey) -> Result<TransferStatus, FileError> {
@@ -1830,6 +1852,13 @@ impl TransferOperations for MemFileManager {
         key: &'a TransferKey,
     ) -> Pin<Box<dyn Future<Output = Result<TransferStatus, FileError>> + Send + 'a>> {
         Box::pin(async move { self.status(key) })
+    }
+
+    fn manifest_async<'a>(
+        &'a self,
+        key: &'a TransferKey,
+    ) -> Pin<Box<dyn Future<Output = Result<FileManifest, FileError>> + Send + 'a>> {
+        Box::pin(async move { self.manifest(key) })
     }
 
     fn create_offer_async<'a>(
@@ -2064,7 +2093,7 @@ impl TransferStore for MemFileManager {
                 origin: transfer.key.origin,
                 endpoint_id: transfer.key.endpoint_id,
                 transfer_id: transfer.key.transfer_id,
-                direction: "incoming".into(),
+                direction: transfer.direction.clone(),
                 state: transfer.state,
                 epoch: transfer.epoch,
                 file_count: transfer.manifest.entries.len(),
@@ -2139,6 +2168,7 @@ impl TransferStore for MemFileManager {
             transfer.state = TransferState::Saved;
             transfer.epoch = 1;
             transfer.final_digest = Some(final_digest);
+            transfer.direction = "outgoing".into();
             transfer.conversation_id
         };
         let next_id = state.events.len() as i64 + 1;
@@ -2148,6 +2178,46 @@ impl TransferStore for MemFileManager {
             conversation_id,
             direction: "outgoing".into(),
             state: TransferState::Saved.as_str().into(),
+            at_ms: now_ms,
+        });
+        Ok(())
+    }
+
+    fn record_outgoing_failed(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        epoch: u64,
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        if epoch == 0 {
+            return Err(FileError::InvalidManifest("zero epoch"));
+        }
+        self.create_offer_sync(key, manifest, now_ms)?;
+        if let Some(conversation_id) = conversation_id {
+            self.associate_conversation(key.transfer_id, conversation_id)?;
+        }
+        let mut state = self.state.lock().unwrap();
+        let conversation_id = {
+            let transfer = state
+                .transfers
+                .iter_mut()
+                .find(|t| t.key == *key)
+                .ok_or(FileError::InvalidState)?;
+            transfer.state = TransferState::Failed;
+            transfer.epoch = epoch;
+            transfer.final_digest = None;
+            transfer.direction = "outgoing".into();
+            transfer.conversation_id
+        };
+        let next_id = state.events.len() as i64 + 1;
+        state.events.push(FileEvent {
+            event_id: next_id,
+            transfer_id: key.transfer_id,
+            conversation_id,
+            direction: "outgoing".into(),
+            state: TransferState::Failed.as_str().into(),
             at_ms: now_ms,
         });
         Ok(())
@@ -2251,6 +2321,35 @@ async fn exercise_transfer_ports(operations: &dyn TransferOperations, store: &dy
     assert_eq!(operations.status(&key).unwrap().epoch, 2);
     let cancelled = operations.cancel_async(&key).await.unwrap();
     assert_eq!(cancelled.state, TransferState::Cancelled);
+
+    let failed_id = [0x93u8; 16];
+    let failed_key = TransferKey::new(local, origin, endpoint, failed_id);
+    let failed_manifest = FileManifest::build(
+        failed_id,
+        4096,
+        vec![ManifestEntry::new(1, "failed-upload.bin", 4, 1).unwrap()],
+    )
+    .unwrap();
+    store
+        .record_outgoing_failed(
+            &failed_key,
+            &failed_manifest,
+            2,
+            2_500,
+            Some(conversation_id),
+        )
+        .unwrap();
+    let summaries = store.sanitized_transfers().unwrap();
+    let failed = summaries
+        .iter()
+        .find(|summary| summary.transfer_id == failed_id)
+        .unwrap();
+    assert_eq!(failed.direction, "outgoing");
+    assert_eq!(failed.state, TransferState::Failed);
+    assert_eq!(failed.epoch, 2);
+    assert_eq!(failed.conversation_id, Some(conversation_id));
+    assert!(!failed.final_digest_present);
+    assert!(!failed.saved_evidence);
 
     let saved_id = [0x92u8; 16];
     let saved_key = TransferKey::new(local, origin, endpoint, saved_id);

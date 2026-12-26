@@ -230,6 +230,7 @@ pub struct ConversationSummary {
     pub last_content_type: Option<String>,
     pub last_delivery: Option<u32>,
     pub last_preview: Option<String>,
+    pub last_direction: Option<String>,
     pub participants: Vec<Subject>,
     pub message_count: u64,
     pub unread_count: u64,

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>V06 浏览器继续 + 发送端协议续传串联</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:18px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+</style>
+<h1>V06 浏览器继续 + 发送端真实协议续传串联</h1>
+<small>真实双 asend-desktop serve + 真实 Chrome 点击暂停/继续 + 发送端真实 POST /api/v1/files/send/resume；无产品改动</small>
+<div class="grid">
+<figure><figcaption>真实 WRITING 途中浏览器点击暂停：PAUSED / epoch 1 / 未伪造保存</figcaption><img src="ui-paused-1440.png"></figure>
+<figure><figcaption>断开不覆盖 PAUSED；reload 后浏览器点击继续：真实 ARMED / epoch 2 / checkpoint 有</figcaption><img src="ui-continued-armed-1440.png"></figure>
+<figure><figcaption>发送端真实 RESUME（last_epoch=2）完成：epoch 3 / SAVED / 4.0 MB / 保存证据有，输出逐字节一致</figcaption><img src="ui-final-saved-1440.png"></figure>
+</div>
+</html>

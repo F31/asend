@@ -7,10 +7,10 @@ pub(crate) use std::time::{SystemTime, UNIX_EPOCH};
 pub(crate) use asend_core::app::OPERATIONS_FILE;
 pub(crate) use asend_core::app::{
     contacts_profile, member_effective, valid_notice_id, validate_notice_body, AppError,
-    AppService, CallerContext, CallerKind, Contacts, FileSendOutcome, FileSendRequest,
-    GroupMemberRequest, GroupSendRequest, MemberPermissionRequest, MessageSendOutcome,
-    MessageSendRequest, NoticePublishRequest, ReceiveFileRequest, RelaySendRequest, TargetSelector,
-    TrustPolicy, RELAY_CONTENT_PREFIX,
+    AppService, CallerContext, CallerKind, Contacts, FileResumeSendRequest, FileSendOutcome,
+    FileSendRecovery, FileSendRequest, GroupMemberRequest, GroupSendRequest,
+    MemberPermissionRequest, MessageSendOutcome, MessageSendRequest, NoticePublishRequest,
+    ReceiveFileRequest, RelaySendRequest, TargetSelector, TrustPolicy, RELAY_CONTENT_PREFIX,
 };
 pub(crate) use asend_core::binding_repository::JsonBindingRepository;
 pub(crate) use asend_core::business::{BusinessConfig, BusinessConnection, ProviderPolicy};

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,12 +16,12 @@ use crate::transfer::{FileTransferService, TransferOptions};
 use asend_kernel::config::{CAPABILITY_FILE_SEND, DEFAULT_FILE_BLOCK_BYTES};
 use asend_kernel::EndpointIdentity;
 use asend_kernel::{
-    FileEvent, FileManifest, ManifestEntry, TransferFactory, TransferKey, TransferOperations,
-    TransferSummary,
+    FileError, FileEvent, FileManifest, ManifestEntry, TransferFactory, TransferKey,
+    TransferOperations, TransferState, TransferSummary,
 };
 use asend_kernel::{OperationRecord, OperationState};
 use asend_kernel::{StorageError, Subject};
-use asend_protocol::Offer;
+use asend_protocol::{Commit, Message, Offer, Resume, State};
 
 #[derive(Debug, Clone)]
 pub struct FileSendRequest {
@@ -38,6 +39,23 @@ pub struct FileSendRequest {
     pub activate_binding_after_success: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct FileResumeSendRequest {
+    pub operation_id: String,
+    pub caller: CallerContext,
+    pub conversation_id: Option<[u8; 16]>,
+    pub addr: SocketAddr,
+    pub data_addr: SocketAddr,
+    pub target_selector: TargetSelector,
+    pub transfer_id: [u8; 16],
+    pub last_epoch: u64,
+    pub path: PathBuf,
+    pub trust_policy: TrustPolicy,
+    pub require_conversation: bool,
+    pub record_local_commit: bool,
+    pub activate_binding_after_success: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSendOutcome {
     pub operation_id: String,
@@ -46,6 +64,19 @@ pub struct FileSendOutcome {
     pub final_digest: [u8; 32],
     pub route_epoch: u64,
     pub conversation_id: Option<[u8; 16]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileSendRecovery {
+    pub transfer_id: [u8; 16],
+    pub local: Subject,
+    pub target: Subject,
+    pub endpoint_id: [u8; 32],
+    pub path: String,
+    pub addr: String,
+    pub data_addr: String,
+    pub last_epoch: u64,
+    pub file_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +104,48 @@ impl AppService {
         &self,
         request: &FileSendRequest,
         context: &RuntimeContext,
+    ) -> AppResult<Classified<FileSendOutcome>> {
+        self.send_file_inner(request, context, None).await
+    }
+
+    pub async fn resume_file_send(
+        &self,
+        request: &FileResumeSendRequest,
+        context: &RuntimeContext,
+    ) -> AppResult<Classified<FileSendOutcome>> {
+        if request.transfer_id.iter().all(|byte| *byte == 0) || request.last_epoch == 0 {
+            return Err(AppError::invalid(
+                "INVALID_FILE_SEND",
+                "resume requires transfer_id and last_epoch >= 1",
+            ));
+        }
+        let send_request = FileSendRequest {
+            operation_id: request.operation_id.clone(),
+            caller: request.caller,
+            conversation_id: request.conversation_id,
+            addr: request.addr,
+            data_addr: request.data_addr,
+            target_selector: request.target_selector,
+            transfer_id: Some(request.transfer_id),
+            path: request.path.clone(),
+            trust_policy: request.trust_policy,
+            require_conversation: request.require_conversation,
+            record_local_commit: request.record_local_commit,
+            activate_binding_after_success: request.activate_binding_after_success,
+        };
+        self.send_file_inner(
+            &send_request,
+            context,
+            Some((request.transfer_id, request.last_epoch)),
+        )
+        .await
+    }
+
+    async fn send_file_inner(
+        &self,
+        request: &FileSendRequest,
+        context: &RuntimeContext,
+        resume: Option<([u8; 16], u64)>,
     ) -> AppResult<Classified<FileSendOutcome>> {
         validate_file_send_request(request)?;
         let path_text = request.path.to_string_lossy().to_string();
@@ -103,10 +176,18 @@ impl AppService {
             hex(&request.caller.subject.peer_id),
             conversation_hex,
             selector_material,
-            path_text,
+            &path_text,
+            resume.map(|(transfer_id, last_epoch)| {
+                serde_json::json!([hex(&transfer_id), last_epoch])
+            }),
         ]));
+        let operation_kind = if resume.is_some() {
+            "file_resume_send"
+        } else {
+            "file_send"
+        };
         let existing =
-            self.existing_operation("file_send", &request.operation_id, &request_hash)?;
+            self.existing_operation(operation_kind, &request.operation_id, &request_hash)?;
         if let Some(record) = &existing {
             if record.state == OperationState::Saved {
                 return Ok(Classified::replayed(parse_file_send_result(record)?));
@@ -168,7 +249,7 @@ impl AppService {
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf();
-        let target_description = serde_json::json!({
+        let mut target_description = serde_json::json!({
             "local_domain": hex(&request.caller.subject.domain_id),
             "local_peer": hex(&request.caller.subject.peer_id),
             "conversation_id": conversation_hex,
@@ -178,16 +259,25 @@ impl AppService {
             "file_name": name,
             "file_size": metadata.len(),
             "record_local_commit": request.record_local_commit,
+            "path": path_text,
+            "addr": request.addr.to_string(),
+            "data_addr": request.data_addr.to_string(),
         });
+        if let Some((_, last_epoch)) = resume {
+            target_description["last_epoch"] = serde_json::json!(last_epoch);
+        }
         let record = match existing {
             Some(record) => self.claim_operation(record)?,
             None => {
-                let transfer_id = match request.transfer_id {
-                    Some(id) => id,
-                    None => random_id(9)?,
+                let transfer_id = match resume {
+                    Some((id, _)) => id,
+                    None => match request.transfer_id {
+                        Some(id) => id,
+                        None => random_id(9)?,
+                    },
                 };
                 match self.begin_claim_operation(
-                    "file_send",
+                    operation_kind,
                     &request.operation_id,
                     &request_hash,
                     target_description,
@@ -248,25 +338,132 @@ impl AppService {
         };
         let endpoint_key: [u8; 16] = target.endpoint_id[..16].try_into().unwrap_or([0u8; 16]);
         let service = FileTransferService::new(context.clone());
-        let echo = match service
-            .send(
-                &mut connection,
-                endpoint_key,
-                target.subject,
-                request.data_addr,
-                &identity,
-                target.endpoint_id,
-                &manifest,
-                &source_dir,
-                &revoked,
-                TransferOptions::default(),
-            )
-            .await
-        {
+        let mut accepted_epoch: Option<u64> = None;
+        let mut observed_epoch = resume.map(|(_, last_epoch)| last_epoch);
+        let transfer_result = if let Some((_, requested_epoch)) = resume {
+            let mut resume_epoch = requested_epoch;
+            match service
+                .probe_status(
+                    &mut connection,
+                    endpoint_key,
+                    target.subject,
+                    manifest.transfer_id,
+                    TransferOptions::default().timeouts.manifest_page,
+                )
+                .await
+            {
+                Ok(status) => match status.state.as_str() {
+                    "PAUSED" | "ARMED" | "WRITING" | "CHECK" | "RECOVER" | "READY" => {
+                        if status.epoch == 0 {
+                            Err(FileError::InvalidState)
+                        } else {
+                            resume_epoch = status.epoch;
+                            observed_epoch = Some(status.epoch);
+                            service
+                                .resume_observed(
+                                    &mut connection,
+                                    endpoint_key,
+                                    target.subject,
+                                    request.data_addr,
+                                    &identity,
+                                    target.endpoint_id,
+                                    &manifest,
+                                    &source_dir,
+                                    resume_epoch,
+                                    &revoked,
+                                    TransferOptions::default(),
+                                    &mut accepted_epoch,
+                                )
+                                .await
+                        }
+                    }
+                    "SAVED" => match (status.manifest_id, status.final_digest) {
+                        (Some(manifest_id), Some(final_digest))
+                            if manifest_id == manifest.manifest_id =>
+                        {
+                            match source_manifest_digest(&manifest, &source_dir) {
+                                Ok(expected) if expected == final_digest => {
+                                    Ok(asend_kernel::CommitEcho {
+                                        transfer_id: manifest.transfer_id,
+                                        manifest_id,
+                                        final_digest,
+                                        route_epoch: status.epoch,
+                                    })
+                                }
+                                _ => Err(FileError::FinalDigestMismatch),
+                            }
+                        }
+                        _ => Err(FileError::InvalidState),
+                    },
+                    _ => Err(FileError::InvalidState),
+                },
+                Err(_) => {
+                    service
+                        .resume_observed(
+                            &mut connection,
+                            endpoint_key,
+                            target.subject,
+                            request.data_addr,
+                            &identity,
+                            target.endpoint_id,
+                            &manifest,
+                            &source_dir,
+                            resume_epoch,
+                            &revoked,
+                            TransferOptions::default(),
+                            &mut accepted_epoch,
+                        )
+                        .await
+                }
+            }
+        } else {
+            service
+                .send_observed(
+                    &mut connection,
+                    endpoint_key,
+                    target.subject,
+                    request.data_addr,
+                    &identity,
+                    target.endpoint_id,
+                    &manifest,
+                    &source_dir,
+                    &revoked,
+                    TransferOptions::default(),
+                    &mut accepted_epoch,
+                )
+                .await
+        };
+        let echo = match transfer_result {
             Ok(echo) => echo,
             Err(error) => {
-                self.finish_state(&record, OperationState::Unknown, error.to_string(), None)?;
-                return Err(AppError::unknown("FILE_SEND_FAILED", error.to_string()));
+                let error_text = error.to_string();
+                let failure_epoch = accepted_epoch.or(observed_epoch);
+                let failed_record =
+                    self.mark_file_send_failed(&record, error_text.clone(), failure_epoch)?;
+                if let Some(epoch) = failure_epoch {
+                    let transfers = self.transfers.clone();
+                    let record_for_failure = failed_record.clone();
+                    let manifest_for_failure = manifest.clone();
+                    let persist_result = tokio::task::spawn_blocking(move || {
+                        record_file_send_failure_local(
+                            transfers.as_ref(),
+                            &record_for_failure,
+                            &manifest_for_failure,
+                            epoch,
+                        )
+                    })
+                    .await
+                    .map_err(|error| AppError::internal("IO_ERROR", error.to_string()))?;
+                    if let Err(persist_error) = persist_result {
+                        return Err(AppError::unknown(
+                            "FILE_SEND_FAILED",
+                            format!(
+                                "{error_text}; failed to persist recoverable outgoing task: {persist_error}"
+                            ),
+                        ));
+                    }
+                }
+                return Err(AppError::unknown("FILE_SEND_FAILED", error_text));
             }
         };
         let _ = connection.shutdown().await;
@@ -531,13 +728,53 @@ impl AppService {
         }))
     }
 
+    pub async fn file_status_message(
+        &self,
+        local: Subject,
+        local_endpoint: [u8; 32],
+        peer: Subject,
+        transfer_id: [u8; 16],
+    ) -> AppResult<Option<Message>> {
+        if transfer_id.iter().all(|byte| *byte == 0) {
+            return Ok(None);
+        }
+        let manager = self.transfer_operations()?;
+        let key = TransferKey::new(local, peer, local_endpoint, transfer_id);
+        let status = manager
+            .status_async(&key)
+            .await
+            .map_err(AppError::from_file)?;
+        if status.state == TransferState::Saved {
+            let final_digest = status.final_digest.ok_or_else(|| {
+                AppError::internal("CORRUPT_FILES", "saved transfer missing final digest")
+            })?;
+            let manifest = manager
+                .manifest_async(&key)
+                .await
+                .map_err(AppError::from_file)?;
+            return Ok(Some(Message::Saved(Commit {
+                transfer_id: transfer_id.to_vec(),
+                manifest_id: manifest.manifest_id.to_vec(),
+                final_digest: final_digest.to_vec(),
+                route_epoch: status.epoch,
+            })));
+        }
+        Ok(Some(Message::State(State {
+            transfer_id: transfer_id.to_vec(),
+            state: status.state.as_str().to_string(),
+            route_epoch: status.epoch,
+            reason: None,
+            failed_file_id: None,
+        })))
+    }
+
     pub fn recover_operations(&self) -> AppResult<()> {
         let store = self.operation_load()?;
         for record in store.operations.values().cloned() {
             if record.state == OperationState::Saved {
                 continue;
             }
-            if record.kind == "file_send" {
+            if record.kind == "file_send" || record.kind == "file_resume_send" {
                 self.recover_file_send_operation(record)?;
                 continue;
             }
@@ -568,6 +805,83 @@ impl AppService {
         self.transfer_store()?
             .list_file_events(limit)
             .map_err(|error| AppError::internal("CORRUPT_FILES", error.to_string()))
+    }
+
+    pub fn recoverable_file_sends(&self) -> AppResult<Vec<FileSendRecovery>> {
+        let store = self.operation_load()?;
+        let mut best: BTreeMap<[u8; 16], (u64, u64, FileSendRecovery)> = BTreeMap::new();
+        for record in store.operations.values() {
+            if !matches!(record.kind.as_str(), "file_send" | "file_resume_send")
+                || record.state == OperationState::Saved
+            {
+                continue;
+            }
+            let Some(transfer_id) = decode_hex_16(&record.stable_id) else {
+                continue;
+            };
+            let target = &record.target;
+            let Some(local_domain) = target_hex::<16>(target, "local_domain").ok() else {
+                continue;
+            };
+            let Some(local_peer) = target_hex::<16>(target, "local_peer").ok() else {
+                continue;
+            };
+            let Some(target_domain) = target_hex::<16>(target, "target_domain").ok() else {
+                continue;
+            };
+            let Some(target_peer) = target_hex::<16>(target, "target_peer").ok() else {
+                continue;
+            };
+            let Some(endpoint_id) = target_hex::<32>(target, "target_endpoint").ok() else {
+                continue;
+            };
+            let Some(path) = target.get("path").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(addr) = target.get("addr").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(data_addr) = target.get("data_addr").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(file_name) = target.get("file_name").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(last_epoch) = target
+                .get("last_epoch")
+                .and_then(Value::as_u64)
+                .filter(|epoch| *epoch >= 1)
+            else {
+                continue;
+            };
+            if path.is_empty() || addr.is_empty() || data_addr.is_empty() || file_name.is_empty() {
+                continue;
+            }
+            let candidate = FileSendRecovery {
+                transfer_id,
+                local: Subject::new(local_domain, local_peer),
+                target: Subject::new(target_domain, target_peer),
+                endpoint_id,
+                path: path.to_string(),
+                addr: addr.to_string(),
+                data_addr: data_addr.to_string(),
+                last_epoch,
+                file_name: file_name.to_string(),
+            };
+            let replace = match best.get(&transfer_id) {
+                Some((epoch, updated_ms, _)) => {
+                    (last_epoch, record.updated_ms) > (*epoch, *updated_ms)
+                }
+                None => true,
+            };
+            if replace {
+                best.insert(transfer_id, (last_epoch, record.updated_ms, candidate));
+            }
+        }
+        Ok(best
+            .into_values()
+            .map(|(_, _, recovery)| recovery)
+            .collect())
     }
 
     pub fn bind_file_conversation(
@@ -666,6 +980,35 @@ impl AppService {
             .receive_from_offer(
                 connection,
                 offer,
+                request.endpoint_key,
+                request.target,
+                identity,
+                request.expected_sender_pin,
+                manager.as_ref(),
+                request.local_subject,
+                request.now_ms,
+                TransferOptions::default(),
+            )
+            .await
+            .map_err(|error| AppError::failed("FILE_RECEIVE_FAILED", error.to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn receive_file_from_resume(
+        &self,
+        identity: &EndpointIdentity,
+        connection: &mut BusinessConnection,
+        resume: Resume,
+        context: &RuntimeContext,
+        request: &ReceiveFileRequest,
+    ) -> AppResult<asend_kernel::CommitEcho> {
+        validate_receive_request(identity, request)?;
+        let manager = self.transfer_operations()?;
+        let service = FileTransferService::new(context.clone());
+        service
+            .resume_existing(
+                connection,
+                resume,
                 request.endpoint_key,
                 request.target,
                 identity,
@@ -862,6 +1205,34 @@ impl AppService {
             )?;
         }
         Ok(())
+    }
+
+    fn mark_file_send_failed(
+        &self,
+        record: &OperationRecord,
+        error: String,
+        epoch: Option<u64>,
+    ) -> AppResult<OperationRecord> {
+        let now_ms = self.now_ms();
+        self.operations
+            .update(
+                &record.operation_id,
+                record.version,
+                OperationMutation::new(move |record| {
+                    record.state = OperationState::Unknown;
+                    record.error = Some(error);
+                    if let Some(epoch) = epoch {
+                        if !record.target.is_object() {
+                            record.target = serde_json::json!({});
+                        }
+                        if let Some(target) = record.target.as_object_mut() {
+                            target.insert("last_epoch".to_string(), serde_json::json!(epoch));
+                        }
+                    }
+                    record.updated_ms = now_ms;
+                }),
+            )
+            .map_err(AppError::from_operation)
     }
 
     fn update_record<F>(&self, record: &OperationRecord, mutate: F) -> AppResult<OperationRecord>
@@ -1113,6 +1484,57 @@ fn parse_file_action_result(record: &OperationRecord) -> AppResult<FileActionOut
         epoch,
         ranges,
     })
+}
+
+fn source_manifest_digest(
+    manifest: &FileManifest,
+    source_dir: &Path,
+) -> Result<[u8; 32], FileError> {
+    let mut digests = Vec::new();
+    for entry in manifest.entries.iter().filter(|entry| entry.kind == 1) {
+        let (size, digest) = crate::hashing::blake3_file(&source_dir.join(&entry.path))?;
+        if size != entry.size {
+            return Err(FileError::SourceChanged);
+        }
+        digests.push(digest);
+    }
+    Ok(asend_kernel::compute_final_digest(
+        &manifest.manifest_id,
+        &digests,
+    ))
+}
+
+fn record_file_send_failure_local(
+    transfers: &dyn TransferFactory,
+    record: &OperationRecord,
+    manifest: &FileManifest,
+    epoch: u64,
+) -> Result<(), String> {
+    let transfer_id: [u8; 16] = decode_hex_16(&record.stable_id)
+        .ok_or_else(|| "operation stable_id invalid".to_string())?;
+    if transfer_id != manifest.transfer_id {
+        return Err("operation transfer_id mismatch".to_string());
+    }
+    let local = Subject::new(
+        target_hex::<16>(&record.target, "local_domain")?,
+        target_hex::<16>(&record.target, "local_peer")?,
+    );
+    let target = Subject::new(
+        target_hex::<16>(&record.target, "target_domain")?,
+        target_hex::<16>(&record.target, "target_peer")?,
+    );
+    let endpoint = target_hex::<32>(&record.target, "target_endpoint")?;
+    let conversation_id = match record.target.get("conversation_id").and_then(Value::as_str) {
+        Some(text) if !text.is_empty() => {
+            Some(target_hex::<16>(&record.target, "conversation_id")?)
+        }
+        _ => None,
+    };
+    let store = transfers.open_store().map_err(|error| error.to_string())?;
+    let key = TransferKey::new(local, target, endpoint, transfer_id);
+    store
+        .record_outgoing_failed(&key, manifest, epoch, now_ms(), conversation_id)
+        .map_err(|error| error.to_string())
 }
 
 fn commit_file_send_local(

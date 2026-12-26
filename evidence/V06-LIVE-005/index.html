@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>V06 发送端可恢复失败任务与继续发送 UI 闭环</title>
+<style>
+body{margin:0;padding:24px;background:#f3f5fb;color:#18223b;font:14px/1.6 "Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 6px}small{color:#566582}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:18px}
+figure{margin:0;background:#fff;border:1px solid #e2e5f3;border-radius:10px;overflow:hidden}
+figcaption{padding:9px 12px;font-weight:600;color:#414bc0;background:#f8f9ff;border-bottom:1px solid #e2e5f3}
+img{width:100%;display:block}
+</style>
+<h1>V06 发送端可恢复失败任务与继续发送 UI 闭环</h1>
+<small>真实双 asend-desktop serve + 真实协议中断 + 真实 Chrome 发送端“继续发送” + 接收端已本地推进 epoch 2 后仍按协议续传完成</small>
+<div class="grid">
+<figure><figcaption>发送失败后的真实 outgoing FAILED 任务：保留真实文件名、会话与原 transfer_id，并显示“可继续发送”</figcaption><img src="sender-failed-retry-1440.png"></figure>
+<figure><figcaption>发送端任务弹窗：真实“继续发送”按钮，使用持久化路径/地址/last_epoch，经真实 /api/v1/files/send/resume 发起</figcaption><img src="sender-task-dialog-1440.png"></figure>
+<figure><figcaption>接收端已本地点击继续推进 ARMED/epoch 2 后，发送端 UI 点击“继续发送”完成 SAVED/epoch 3，任务行显示已保存与保存证据有</figcaption><img src="sender-saved-1440.png"></figure>
+</div>
+</html>

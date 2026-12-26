@@ -229,6 +229,65 @@ impl FileManager {
         })
     }
 
+    pub fn record_outgoing_failed(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        epoch: u64,
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        if key.transfer_id != manifest.transfer_id {
+            return Err(FileError::InvalidManifest("transfer_id mismatch"));
+        }
+        if epoch == 0 {
+            return Err(FileError::InvalidManifest("zero epoch"));
+        }
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            self.associate_conversation(key.transfer_id, conversation_id)?;
+        }
+        self.create_offer(key, manifest, now_ms)?;
+        let key = key.clone();
+        self.write(move |conn: &mut Connection| {
+            let key = &key;
+            let tx = conn.unchecked_transaction().map_err(crate::file_db_error)?;
+            let changed = tx
+                .execute(
+                    "UPDATE transfers
+             SET state=?1, epoch=?2, computed_final_digest=NULL, final_digest=NULL,
+                 commit_phase=NULL, direction='outgoing', resume_id=NULL, ticket=NULL,
+                 ticket_expires_ms=0, ticket_consumed=0, ticket_failures=0
+             WHERE local_domain=?3 AND local_peer=?4 AND origin_domain=?5 AND origin_peer=?6
+               AND endpoint_id=?7 AND transfer_id=?8",
+                    params![
+                        TransferState::Failed.as_str(),
+                        epoch as i64,
+                        key.local.domain_id.as_slice(),
+                        key.local.peer_id.as_slice(),
+                        key.origin.domain_id.as_slice(),
+                        key.origin.peer_id.as_slice(),
+                        key.endpoint_id.as_slice(),
+                        key.transfer_id.as_slice(),
+                    ],
+                )
+                .map_err(crate::file_db_error)?;
+            if changed == 0 {
+                return Err(FileError::Storage("transfer not found".into()));
+            }
+            tx.execute(
+                "UPDATE file_events SET direction='outgoing' WHERE transfer_id=?1",
+                params![key.transfer_id.as_slice()],
+            )
+            .map_err(crate::file_db_error)?;
+            repository::record_event(&tx, key, TransferState::Failed, now_ms)?;
+            tx.commit().map_err(crate::file_db_error)?;
+            Ok(())
+        })
+    }
+
     pub fn record_outgoing_saved(
         &self,
         key: &TransferKey,
@@ -1086,6 +1145,14 @@ impl FileManager {
         self.status(key)
     }
 
+    pub fn manifest(&self, key: &TransferKey) -> Result<FileManifest, FileError> {
+        let key = key.clone();
+        self.read(|conn: &Connection| {
+            let row = repository::load_row(conn, &key)?.ok_or(FileError::InvalidState)?;
+            Ok(row.manifest)
+        })
+    }
+
     pub fn status(&self, key: &TransferKey) -> Result<TransferStatus, FileError> {
         let key = key.clone();
 
@@ -1518,6 +1585,17 @@ impl TransferStore for FileManager {
         )
     }
 
+    fn record_outgoing_failed(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        epoch: u64,
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<(), FileError> {
+        FileManager::record_outgoing_failed(self, key, manifest, epoch, now_ms, conversation_id)
+    }
+
     fn associate_conversation(
         &self,
         transfer_id: [u8; 16],
@@ -1538,6 +1616,10 @@ impl TransferOperations for FileManager {
 
     fn status(&self, key: &TransferKey) -> Result<TransferStatus, FileError> {
         FileManager::status(self, key)
+    }
+
+    fn manifest(&self, key: &TransferKey) -> Result<FileManifest, FileError> {
+        FileManager::manifest(self, key)
     }
 
     fn pause_on_disconnect(&self, key: &TransferKey) -> Result<TransferStatus, FileError> {
@@ -1602,6 +1684,19 @@ impl TransferOperations for FileManager {
             let manager = self.clone();
             let key = key.clone();
             tokio::task::spawn_blocking(move || FileManager::status(&manager, &key))
+                .await
+                .map_err(spawn_error)?
+        })
+    }
+
+    fn manifest_async<'a>(
+        &'a self,
+        key: &'a TransferKey,
+    ) -> Pin<Box<dyn Future<Output = Result<FileManifest, FileError>> + Send + 'a>> {
+        Box::pin(async move {
+            let manager = self.clone();
+            let key = key.clone();
+            tokio::task::spawn_blocking(move || FileManager::manifest(&manager, &key))
                 .await
                 .map_err(spawn_error)?
         })
