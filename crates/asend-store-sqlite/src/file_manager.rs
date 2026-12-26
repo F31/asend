@@ -288,6 +288,47 @@ impl FileManager {
         })
     }
 
+    pub fn save_local_object(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        bytes: &[u8],
+        final_digest: [u8; 32],
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<CommitEcho, FileError> {
+        if key.transfer_id != manifest.transfer_id {
+            return Err(FileError::InvalidManifest("transfer_id mismatch"));
+        }
+        let entry = match manifest.entries.as_slice() {
+            [entry] if entry.kind == 1 && entry.size == bytes.len() as u64 => entry,
+            _ => {
+                return Err(FileError::InvalidManifest(
+                    "local save requires one regular top-level file",
+                ))
+            }
+        };
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            self.associate_conversation(key.transfer_id, conversation_id)?;
+        }
+        self.create_offer(key, manifest, now_ms)?;
+        self.accept_on(key, now_ms, [0u8; 32])?;
+        self.open_data(key)?;
+        let block_bytes = manifest.block_bytes as usize;
+        for (index, chunk) in bytes.chunks(block_bytes).enumerate() {
+            let offset = (index * block_bytes) as u64;
+            self.write_block(key, entry.file_id, offset, blake3_32(chunk), chunk.to_vec())?;
+        }
+        let epoch = self.status(key)?.epoch;
+        self.data_end(key, epoch)?;
+        self.commit_prepare_at(key, final_digest, now_ms)?;
+        self.publish_rename_at(key, now_ms, std::time::Duration::from_secs(60))?;
+        self.commit_finish_at(key, now_ms, std::time::Duration::from_secs(60))
+    }
+
     pub fn record_outgoing_saved(
         &self,
         key: &TransferKey,
@@ -1674,6 +1715,26 @@ impl TransferOperations for FileManager {
 
     fn data_end(&self, key: &TransferKey, epoch: u64) -> Result<(), FileError> {
         FileManager::data_end(self, key, epoch)
+    }
+
+    fn save_local_object(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        bytes: &[u8],
+        final_digest: [u8; 32],
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<CommitEcho, FileError> {
+        FileManager::save_local_object(
+            self,
+            key,
+            manifest,
+            bytes,
+            final_digest,
+            now_ms,
+            conversation_id,
+        )
     }
 
     fn status_async<'a>(

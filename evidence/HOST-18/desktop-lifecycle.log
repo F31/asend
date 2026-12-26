@@ -1,0 +1,11 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.64s
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-9dde6cf175ccb5a9)
+
+running 1 test
+test desktop_assignment_revoke_expires_contribution_keeps_bytes_and_rejects_new_upload_or_stop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+

@@ -1,0 +1,205 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_kernel::config::HostingPlatformConfig`, `asend_kernel::config::HostingPlatformKey`, `asend_kernel::config::HostingPlatformOverrides`
+  --> crates/asend-core/tests/hosting_platform.rs:17:32
+   |
+17 |     ConfigError, ConfigSource, HostingPlatformConfig, HostingPlatformKey,
+   |                                ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^ no `HostingPlatformKey` in `config`
+   |                                |
+   |                                no `HostingPlatformConfig` in `config`
+18 |     HostingPlatformOverrides,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformOverrides` in `config`
+
+error[E0599]: no method named `with_hosting_platform_config` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform.rs:117:10
+    |
+105 | /         AppService::open(
+106 | |             &self._guard,
+107 | |             Arc::new(JsonBindingRepository::from_data_dir(&self._guard)),
+108 | |             Arc::new(OperationRepository::from_data_dir(
+...   |
+117 | |         .with_hosting_platform_config(config)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:672:10
+     |
+ 671 |       let health_a = app_a
+     |  ____________________-
+ 672 | |         .hosting_platform_health(&caller_service_a, fx.tenant_a)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:682:10
+     |
+ 681 |       let health_b = app_b
+     |  ____________________-
+ 682 | |         .hosting_platform_health(&caller_service_b, fx.tenant_b)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:689:10
+     |
+ 688 |       let wrong_tenant = app_a
+     |  ________________________-
+ 689 | |         .hosting_platform_health(&caller_service_a, fx.tenant_b)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:693:10
+     |
+ 692 |       let wrong_operator = app_a
+     |  __________________________-
+ 693 | |         .hosting_platform_health(&caller_service_b, fx.tenant_a)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:697:10
+     |
+ 696 |       let other_operator = app_b
+     |  __________________________-
+ 697 | |         .hosting_platform_health(&caller_service_a, fx.tenant_b)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:702:10
+     |
+ 701 |       let events_a = app_a
+     |  ____________________-
+ 702 | |         .hosting_platform_events(&caller_service_a, fx.tenant_a, 200)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:705:10
+     |
+ 704 |       let events_b = app_b
+     |  ____________________-
+ 705 | |         .hosting_platform_events(&caller_service_b, fx.tenant_b, 200)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:719:14
+     |
+ 718 | /         app_a
+ 719 | |             .hosting_platform_events(&caller_service_a, fx.tenant_b, 200)
+     | |_____________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:726:14
+     |
+ 725 | /         app_a
+ 726 | |             .hosting_platform_events(&caller_service_b, fx.tenant_a, 200)
+     | |_____________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_health` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:738:14
+     |
+ 737 | /         disabled_app
+ 738 | |             .hosting_platform_health(&caller_service_a_disabled, fx.tenant_a)
+     | |_____________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_health` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:2588:5
+     |
+2588 |     pub fn hosting_health(&self) -> AppResult<HostingHealthProjection> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:745:14
+     |
+ 744 | /         disabled_app
+ 745 | |             .hosting_platform_events(&caller_service_a_disabled, fx.tenant_a, 200)
+     | |_____________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:854:10
+     |
+ 853 |       let events_a_after = app_a
+     |  __________________________-
+ 854 | |         .hosting_platform_events(&caller_service_a, fx.tenant_a, 200)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `hosting_platform_events` found for struct `AppService` in the current scope
+    --> crates/asend-core/tests/hosting_platform.rs:857:10
+     |
+ 856 |       let events_b_after = app_b
+     |  __________________________-
+ 857 | |         .hosting_platform_events(&caller_service_b, fx.tenant_b, 200)
+     | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `hosting_events` with a similar name, but with different arguments
+    --> crates/asend-core/src/app/hosting.rs:1901:5
+     |
+1901 |     pub fn hosting_events(&self, limit: usize) -> AppResult<Vec<HostingEvent>> {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_platform") due to 15 previous errors

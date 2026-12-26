@@ -1,0 +1,34 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.38s
+     Running tests/hosting_platform.rs (target/debug/deps/hosting_platform-09f6731b22152a17)
+
+running 1 test
+test desktop_platform_mode_is_disabled_by_default_and_requires_explicit_cli_opt_in ... FAILED
+
+failures:
+
+---- desktop_platform_mode_is_disabled_by_default_and_requires_explicit_cli_opt_in stdout ----
+
+thread 'desktop_platform_mode_is_disabled_by_default_and_requires_explicit_cli_opt_in' (19839) panicked at crates/asend-desktop/tests/hosting_platform.rs:147:5:
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+Content-Length: 559
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+Connection: close
+
+{"api_version":1,"capabilities":["storage","retrieve"],"created_ms":1798271573873,"endpoint_id":"9191919191919191919191919191919191919191919191919191919191919191","instance_generation":1,"kind":"node","last_seen_ms":0,"node_id":"31376e701a3c596bd9b278a5c29be6ec","operation_id":"http-platform-disabled","provider_kind":"platform","revision":1,"service_domain":"51515151515151515151515151515151","service_peer":"52525252525252525252525252525252","state":"registered","status":"applied","tenant_id":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1","updated_ms":1798271573873}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_platform_mode_is_disabled_by_default_and_requires_explicit_cli_opt_in
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+error: test failed, to rerun pass `-p asend-desktop --test hosting_platform`

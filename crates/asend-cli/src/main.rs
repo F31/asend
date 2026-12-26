@@ -2,6 +2,8 @@ use asend_kernel::config::{BuildProfile, RuntimeConfig, RuntimeOverrides};
 
 #[cfg(feature = "transfer")]
 mod file_cli;
+#[cfg(feature = "messaging")]
+mod hosting_cli;
 
 #[cfg(feature = "headless")]
 const BUILD_PROFILE: BuildProfile = BuildProfile::Headless;
@@ -48,10 +50,14 @@ use asend_core::runtime::NodeRuntime;
 use asend_core::signals::ShutdownSignalWatcher;
 #[cfg(feature = "headless")]
 use asend_kernel::config::DEFAULT_CONNECTION_READ_TIMEOUT;
+#[cfg(feature = "messaging")]
+use asend_kernel::config::{
+    HostingPlatformConfig, DEFAULT_PAIRING_WINDOW, DEFAULT_SEND_RETRY_DELAY, MESSAGES_DB_FILE,
+};
 #[cfg(feature = "headless")]
 use asend_kernel::config::{CAPABILITY_GROUP, DEFAULT_TRUST_TTL};
 #[cfg(feature = "messaging")]
-use asend_kernel::config::{DEFAULT_PAIRING_WINDOW, DEFAULT_SEND_RETRY_DELAY, MESSAGES_DB_FILE};
+use asend_kernel::HostingFactory;
 #[cfg(feature = "headless")]
 use asend_kernel::MessageStore;
 #[cfg(feature = "messaging")]
@@ -59,13 +65,44 @@ use asend_kernel::SystemClock;
 #[cfg(feature = "messaging")]
 use asend_kernel::{DeliveryState, PairingOutcome, Subject, PAIR_ALPN};
 #[cfg(feature = "messaging")]
+use asend_store_sqlite::SqliteHostingFactory;
+#[cfg(feature = "messaging")]
 use asend_store_sqlite::SqliteMessageStoreFactory;
 #[cfg(feature = "transfer")]
 use asend_store_sqlite::SqliteTransferFactory;
 
+#[cfg(feature = "messaging")]
+fn open_hosting(data_dir: &DataDir) -> Result<Arc<dyn asend_kernel::HostingRepository>, String> {
+    let factory = SqliteHostingFactory::new(data_dir.root());
+    if data_dir.is_writable() {
+        factory
+            .open()
+            .map_err(|error| format!("hosting storage failed: {error}"))
+    } else if data_dir
+        .root()
+        .join(asend_kernel::config::HOSTING_DB_FILE)
+        .exists()
+    {
+        factory
+            .open_read_only()
+            .map_err(|error| format!("hosting storage failed: {error}"))
+    } else {
+        Ok(Arc::new(asend_core::app::UnavailableHostingRepository))
+    }
+}
+
+#[cfg(feature = "messaging")]
+fn open_app(data_dir: &DataDir) -> Result<AppService, String> {
+    open_app_with_platform(data_dir, HostingPlatformConfig::default())
+}
+
 #[cfg(all(feature = "messaging", not(feature = "transfer")))]
-fn open_app(data_dir: &DataDir) -> AppService {
-    AppService::open_local(
+fn open_app_with_platform(
+    data_dir: &DataDir,
+    platform: HostingPlatformConfig,
+) -> Result<AppService, String> {
+    let hosting = open_hosting(data_dir)?;
+    Ok(AppService::open_local(
         data_dir,
         Arc::new(JsonBindingRepository::from_data_dir(data_dir)),
         Arc::new(OperationRepository::from_data_dir(
@@ -74,12 +111,18 @@ fn open_app(data_dir: &DataDir) -> AppService {
         )),
         Arc::new(SystemClock),
         Arc::new(SqliteMessageStoreFactory::new(data_dir.root())),
+        hosting,
     )
+    .with_hosting_platform_config(platform))
 }
 
 #[cfg(feature = "transfer")]
-fn open_app(data_dir: &DataDir) -> AppService {
-    AppService::open(
+fn open_app_with_platform(
+    data_dir: &DataDir,
+    platform: HostingPlatformConfig,
+) -> Result<AppService, String> {
+    let hosting = open_hosting(data_dir)?;
+    Ok(AppService::open(
         data_dir,
         Arc::new(JsonBindingRepository::from_data_dir(data_dir)),
         Arc::new(OperationRepository::from_data_dir(
@@ -89,7 +132,9 @@ fn open_app(data_dir: &DataDir) -> AppService {
         Arc::new(SystemClock),
         Arc::new(SqliteMessageStoreFactory::new(data_dir.root())),
         Arc::new(SqliteTransferFactory::new(data_dir.root())),
+        hosting,
     )
+    .with_hosting_platform_config(platform))
 }
 
 #[derive(Debug, Clone)]
@@ -221,6 +266,26 @@ async fn async_main() {
             }
         };
         let code = run_send_group(group).await;
+        std::process::exit(code);
+    }
+    if matches!(
+        args.first().map(String::as_str),
+        Some(
+            "hosting-setup"
+                | "hosting-status"
+                | "hosting-events"
+                | "hosting-revoke"
+                | "hosting-cleanup"
+                | "hosting-download"
+                | "hosting-contribute-enable"
+                | "hosting-contribute-upload"
+                | "hosting-contribute-stop"
+                | "hosting-platform-status"
+                | "hosting-platform-events"
+                | "hosting-platform-export"
+        )
+    ) {
+        let code = hosting_cli::run(&args).await;
         std::process::exit(code);
     }
     #[cfg(feature = "transfer")]
@@ -380,7 +445,13 @@ async fn run_console(data_dir: &Path) -> i32 {
             return 1;
         }
     };
-    let app = open_app(&_data_dir_guard);
+    let app = match open_app(&_data_dir_guard) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend app failed: {error}");
+            return 1;
+        }
+    };
     let snapshot = match app.snapshot() {
         Ok(snapshot) => snapshot,
         Err(error) => {
@@ -499,7 +570,13 @@ async fn run_group_command(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let app = open_app(&_data_dir_guard);
+        let app = match open_app(&_data_dir_guard) {
+            Ok(app) => app,
+            Err(error) => {
+                eprintln!("asend app failed: {error}");
+                return 1;
+            }
+        };
         match app.save_group(conversation_id, epoch, &members) {
             Ok(()) => {
                 println!("group saved epoch={} members={}", epoch, members.len());
@@ -522,7 +599,13 @@ async fn run_group_command(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let app = open_app(&_data_dir_guard);
+        let app = match open_app(&_data_dir_guard) {
+            Ok(app) => app,
+            Err(error) => {
+                eprintln!("asend app failed: {error}");
+                return 1;
+            }
+        };
         match app.load_group(conversation_id) {
             Ok(Some(group)) => {
                 println!(
@@ -568,7 +651,13 @@ async fn run_group_command(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let app = open_app(&_data_dir_guard);
+        let app = match open_app(&_data_dir_guard) {
+            Ok(app) => app,
+            Err(error) => {
+                eprintln!("asend app failed: {error}");
+                return 1;
+            }
+        };
         match app.revoke_group_member(conversation_id, Subject::new(domain, peer)) {
             Ok(changed) => {
                 println!("group revoked={changed}");
@@ -682,7 +771,13 @@ async fn run_send_group(args: GroupSendArgs) -> i32 {
             return 1;
         }
     };
-    let app = open_app(&data_dir_guard);
+    let app = match open_app(&data_dir_guard) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend app failed: {error}");
+            return 1;
+        }
+    };
     let sender = Subject::new(args.domain, args.peer);
     let caller = match app.caller(CallerKind::Cli, sender) {
         Ok(caller) => caller,
@@ -815,7 +910,13 @@ async fn run_pair(args: PairArgs) -> i32 {
             return 1;
         }
     };
-    let app = open_app(&data_dir_guard);
+    let app = match open_app(&data_dir_guard) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend app failed: {error}");
+            return 1;
+        }
+    };
     let identity = match load_or_generate_in_dir(&args.data_dir) {
         Ok(identity) => identity,
         Err(error) => {
@@ -1106,7 +1207,13 @@ async fn run_send(args: SendArgs) -> i32 {
             return 1;
         }
     };
-    let app = open_app(&data_dir_guard);
+    let app = match open_app(&data_dir_guard) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend app failed: {error}");
+            return 1;
+        }
+    };
     let sender = Subject::new(args.domain, args.peer);
     let caller = match app.caller(CallerKind::Cli, sender) {
         Ok(caller) => caller,
@@ -1224,7 +1331,16 @@ async fn run_node(args: NodeArgs) -> i32 {
         },
         None => None,
     };
-    let app = data_dir_guard.as_ref().map(open_app);
+    let app = match data_dir_guard.as_ref() {
+        Some(guard) => match open_app(guard) {
+            Ok(app) => Some(app),
+            Err(error) => {
+                eprintln!("asend-node app failed: {error}");
+                return 1;
+            }
+        },
+        None => None,
+    };
     let identity = match &data_dir {
         Some(dir) => match load_or_generate_in_dir(dir) {
             Ok(identity) => Some(identity),

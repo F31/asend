@@ -1,0 +1,32 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.45s
+     Running tests/architecture.rs (target/debug/deps/architecture-06fe9f1772d25e96)
+
+running 25 tests
+test binding_store_is_in_memory_and_repository_owns_versioned_persistence ... ok
+test storage_domain_types_do_not_depend_on_sqlite ... ok
+test runtime_owns_context_and_single_data_acceptor ... ok
+test startup_entries_expose_build_capabilities_and_config_validation ... ok
+test ports_are_split_by_consumer_and_implemented_by_the_sqlite_adapter_crate ... ok
+test sqlite_stores_use_bounded_writer_and_read_only_queries ... ok
+test adapters_do_not_contain_legacy_schema_migration_paths ... ok
+test hosting_domain_stays_pure_and_adapter_owns_bounded_storage ... ok
+test hosting_platform_ops_and_remote_control_contract_stay_local_and_unfrozen ... ok
+test business_paths_use_central_configuration_defaults ... ok
+test hosting_application_service_and_desktop_adapter_keep_authorization_centralized ... ok
+test ci_rules_baseline_and_architecture_docs_are_checked_in ... ok
+test desktop_http_tracks_connections_and_orders_shutdown ... ok
+test sqlite_adapter_crate_owns_schema_sql_and_bounded_io ... ok
+test desktop_operations_use_unified_store_without_network_locks ... ok
+test shared_application_service_owns_authorization_and_adapters_are_thin ... ok
+test desktop_is_split_into_modules_with_typed_requests_and_unified_state_persistence ... ok
+test protocol_crate_is_pure_zero_dependency_codec_boundary ... ok
+test dependency_graph_keeps_sqlite_adapter_separate_from_core ... ok
+test workspace_features_define_trimmed_profiles_without_security_opt_out ... ok
+test core_domain_application_and_runtime_have_no_sqlite_or_sql_strings ... ok
+test kernel_crate_owns_domain_ports_errors_without_infrastructure_adapters ... ok
+test tests_use_portable_temp_paths ... ok
+test dead_code_and_legacy_wrappers_are_removed_from_sources ... ok
+test independent_profile_dependency_trees_trim_components ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+

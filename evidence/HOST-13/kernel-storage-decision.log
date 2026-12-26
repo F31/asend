@@ -1,0 +1,10 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.21s
+     Running tests/hosting_storage_decision.rs (target/debug/deps/hosting_storage_decision-c1cfdcaf59bf4a5b)
+
+running 2 tests
+test nd39_strict_revocation_requires_all_declared_hard_conditions ... ok
+test nd39_external_storage_without_strict_revocation_is_rejected_not_selected_or_expanded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

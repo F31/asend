@@ -1,0 +1,30 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.57s
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-9dde6cf175ccb5a9)
+
+running 1 test
+test desktop_assignment_revoke_expires_contribution_keeps_bytes_and_rejects_new_upload_or_stop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-0fbc6b3f6786784f)
+
+running 1 test
+test desktop_files101_local_save_and_contribution_routes_are_strict_and_real ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/hosting_wizard.rs (target/debug/deps/hosting_wizard-6597b26933d2e224)
+
+running 1 test
+test desktop_hosting_wizard_endpoints_manage_real_assignment_lease_import_revoke_and_cleanup ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/hosting_workspace.rs (target/debug/deps/hosting_workspace-f011b4354033e144)
+
+running 1 test
+test desktop_hosting_projection_exposes_public_files101_objects_and_contributions_only ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+

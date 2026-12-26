@@ -1,0 +1,17 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.09s
+     Running tests/snapshot.rs (target/debug/deps/snapshot-b4f4da640fc3e27a)
+
+running 9 tests
+test desktop_serve_ctrl_c_exits_130 ... ok
+test desktop_helper_shows_read_only_snapshot_without_content ... ok
+test desktop_members_enforces_permissions_revocation_expiry_and_versions ... ok
+test desktop_file_actions_pause_resume_with_recheck_and_idempotency ... ok
+test desktop_inbox_projects_conversations_drafts_and_local_read_state ... ok
+test desktop_pairing_session_exchanges_codes_confirms_and_persists_pending_bindings ... ok
+test desktop_runtime_hosts_node_runtime_start_stop_trust_revoke ... ok
+test desktop_serve_exposes_loopback_snapshot_api_and_static_ui ... ok
+test desktop_send_message_over_loopback_runtimes_with_trust_and_idempotency ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.99s
+

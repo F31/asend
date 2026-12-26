@@ -1,0 +1,14 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.43s
+     Running tests/hosting_content.rs (target/debug/deps/hosting_content-cee9a431a84b292d)
+
+running 5 tests
+test source_unreachable_and_oversize_retention_limits_are_explicit ... ok
+test file_import_flow_publishes_real_file_and_retry_after_missing_source_is_idempotent ... ok
+test hosted_object_lifecycle_copies_offline_source_publishes_and_retrieves_without_claiming_saved ... ok
+test digest_mismatch_on_source_and_hosted_bytes_is_rejected_and_marks_replica_degraded ... ok
+test expired_and_revoked_objects_reject_retrieval ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+

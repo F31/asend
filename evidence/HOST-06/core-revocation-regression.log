@@ -1,0 +1,12 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.20s
+     Running tests/hosting_revocation.rs (target/debug/deps/hosting_revocation-765e5aa49c827733)
+
+running 4 tests
+test grant_revocation_stops_new_permits_assignments_and_existing_submissions_without_fallback ... ok
+test assignment_revocation_and_cleanup_are_partial_honest_audited_and_idempotent ... ok
+test expiry_sweep_marks_grants_assignments_and_objects_expired_and_blocks_new_work ... ok
+test group_and_runtime_permit_revocation_cascade_and_write_audit_events ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+

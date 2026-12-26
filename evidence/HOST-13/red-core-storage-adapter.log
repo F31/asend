@@ -1,0 +1,70 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_kernel::HostingStorageAccessControl`, `asend_kernel::HostingStorageCapabilities`, `asend_kernel::HostingStorageDecisionDenial`, `asend_kernel::HostingStoragePlaintextVisibility`, `asend_kernel::HostingStorageRevocationPropagation`
+  --> crates/asend-core/tests/hosting_storage_adapter.rs:17:5
+   |
+17 |     HostingStorageAccessControl, HostingStorageCapabilities, HostingStorageDecisionDenial,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageDecisionDenial` in the root
+   |     |                            |
+   |     |                            no `HostingStorageCapabilities` in the root
+   |     no `HostingStorageAccessControl` in the root
+18 |     HostingStoragePlaintextVisibility, HostingStorageRevocationPropagation, HostingTenantScope,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageRevocationPropagation` in the root
+   |     |
+   |     no `HostingStoragePlaintextVisibility` in the root
+   |
+help: a similar name exists in the module
+   |
+17 -     HostingStorageAccessControl, HostingStorageCapabilities, HostingStorageDecisionDenial,
+17 +     HostingStorageAccessControl, HostingCapabilities, HostingStorageDecisionDenial,
+   |
+
+error[E0407]: method `capabilities` is not a member of trait `HostingContentStore`
+  --> crates/asend-core/tests/hosting_storage_adapter.rs:71:5
+   |
+71 | /     fn capabilities(&self) -> HostingStorageCapabilities {
+72 | |         HostingStorageCapabilities {
+73 | |             external_object_storage: true,
+74 | |             access_control: HostingStorageAccessControl::PerRequestAuthorization,
+...  |
+80 | |     }
+   | |_____^ not a member of trait `HostingContentStore`
+
+error[E0599]: no method named `hosting_storage_adapter_decision` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_storage_adapter.rs:247:16
+    |
+247 |         fx.app.hosting_storage_adapter_decision(),
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `list_objects` found for struct `Arc<HostingManager>` in the current scope
+    --> crates/asend-core/tests/hosting_storage_adapter.rs:269:10
+     |
+ 267 |       assert!(fx
+     |  _____________-
+ 268 | |         .hosting
+ 269 | |         .list_objects(HostingTenantScope::SelfHosted, None, None)
+     | |_________-^^^^^^^^^^^^
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: there is a method `list_events` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1272:5
+     |
+1272 | /     fn list_events(
+1273 | |         &self,
+1274 | |         tenant: HostingTenantScope,
+1275 | |         limit: usize,
+1276 | |     ) -> Result<Vec<HostingEvent>, HostingError>;
+     | |_________________________________________________^
+help: trait `HostingRepository` which provides `list_objects` is implemented but not in scope; perhaps you want to import it
+     |
+   1 + use asend_kernel::HostingRepository;
+     |
+
+error[E0599]: no method named `hosting_storage_adapter_decision` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_storage_adapter.rs:275:26
+    |
+275 |     assert_eq!(local_app.hosting_storage_adapter_decision(), Ok(()));
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+Some errors have detailed explanations: E0407, E0432, E0599.
+For more information about an error, try `rustc --explain E0407`.
+error: could not compile `asend-core` (test "hosting_storage_adapter") due to 5 previous errors

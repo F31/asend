@@ -14,7 +14,13 @@ pub(crate) fn run(data_dir: &Path) -> i32 {
             return 1;
         }
     };
-    let app = open_app(&_data_dir_guard);
+    let app = match open_app(&_data_dir_guard) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend-desktop failed: {error}");
+            return 1;
+        }
+    };
     let snapshot = match app.snapshot() {
         Ok(snapshot) => snapshot,
         Err(error) => {
@@ -55,11 +61,14 @@ pub(crate) async fn run_cli() {
     if args.first().map(String::as_str) == Some("serve") {
         let mut data_dir: Option<PathBuf> = None;
         let mut bind: SocketAddr = "127.0.0.1:0".parse().expect("default bind");
+        let mut platform_overrides = HostingPlatformOverrides::new();
         let mut index = 1;
         while index < args.len() {
             let flag = args[index].as_str();
             let Some(value) = args.get(index + 1) else {
-                eprintln!("usage: asend-desktop serve --data-dir DIR [--bind ADDR]");
+                eprintln!(
+                    "usage: asend-desktop serve --data-dir DIR [--bind ADDR] [--platform-enable true --platform-tenant HEX --platform-service-domain HEX --platform-service-peer HEX --platform-data-location LABEL]"
+                );
                 std::process::exit(2);
             };
             let parsed = match flag {
@@ -71,11 +80,16 @@ pub(crate) async fn run_cli() {
                     .parse::<SocketAddr>()
                     .map(|addr| bind = addr)
                     .map_err(|_| "invalid --bind".to_string()),
+                _ if HostingPlatformKey::from_cli_flag(flag).is_some() => platform_overrides
+                    .apply_cli_flag(flag, value)
+                    .map_err(|e| e.to_string()),
                 _ => Err(format!("invalid serve flag: {flag}")),
             };
             if let Err(error) = parsed {
                 eprintln!("{error}");
-                eprintln!("usage: asend-desktop serve --data-dir DIR [--bind ADDR]");
+                eprintln!(
+                    "usage: asend-desktop serve --data-dir DIR [--bind ADDR] [--platform-enable true --platform-tenant HEX --platform-service-domain HEX --platform-service-peer HEX --platform-data-location LABEL]"
+                );
                 std::process::exit(2);
             }
             index += 2;
@@ -84,7 +98,14 @@ pub(crate) async fn run_cli() {
             eprintln!("usage: asend-desktop serve --data-dir DIR [--bind ADDR]");
             std::process::exit(2);
         };
-        let code = serve(&data_dir, bind).await;
+        let platform = match platform_overrides.resolve() {
+            Ok(config) => config,
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(2);
+            }
+        };
+        let code = serve(&data_dir, bind, platform).await;
         std::process::exit(code);
     }
     let data_dir = match args.as_slice() {

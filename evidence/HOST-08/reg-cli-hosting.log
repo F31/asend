@@ -1,0 +1,9 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.87s
+     Running tests/hosting_cli.rs (target/debug/deps/hosting_cli-089e3275b9d3257a)
+
+running 1 test
+test hosting_cli_setup_status_events_revoke_cleanup_and_retry ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.82s
+

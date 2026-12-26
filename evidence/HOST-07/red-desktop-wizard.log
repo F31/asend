@@ -1,0 +1,36 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.77s
+     Running tests/hosting_wizard.rs (target/debug/deps/hosting_wizard-6597b26933d2e224)
+
+running 1 test
+test desktop_hosting_wizard_endpoints_manage_real_assignment_lease_import_revoke_and_cleanup ... FAILED
+
+failures:
+
+---- desktop_hosting_wizard_endpoints_manage_real_assignment_lease_import_revoke_and_cleanup stdout ----
+
+thread 'desktop_hosting_wizard_endpoints_manage_real_assignment_lease_import_revoke_and_cleanup' (196257) panicked at crates/asend-desktop/tests/hosting_wizard.rs:185:5:
+HTTP/1.1 405 Method Not Allowed
+Content-Type: application/json; charset=utf-8
+Content-Length: 70
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+Connection: close
+
+{"error":{"code":"METHOD_NOT_ALLOWED","message":"method not allowed"}}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_hosting_wizard_endpoints_manage_real_assignment_lease_import_revoke_and_cleanup
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+error: test failed, to rerun pass `-p asend-desktop --test hosting_wizard`

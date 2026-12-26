@@ -1,0 +1,126 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_core::app::HostingPlatformAccessAction`
+ --> crates/asend-core/tests/hosting_platform_ops.rs:8:55
+  |
+8 |     HostingNodeRegisterRequest, HostingPermitRequest, HostingPlatformAccessAction,
+  |                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformAccessAction` in `app`
+
+error[E0599]: no method named `hosting_platform_ops_snapshot` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:212:10
+    |
+211 |       let snapshot = app
+    |  ____________________-
+212 | |         .hosting_platform_ops_snapshot(&service_caller, fx.tenant, 100)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `hosting_platform_events` with a similar name
+    |
+212 -         .hosting_platform_ops_snapshot(&service_caller, fx.tenant, 100)
+212 +         .hosting_platform_events(&service_caller, fx.tenant, 100)
+    |
+
+error[E0599]: no method named `record_platform_operator_access` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:244:9
+    |
+244 |     app.record_platform_operator_access(
+    |     ----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no variant, associated function, or constant named `PlatformAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:255:45
+    |
+255 |     assert_eq!(last.kind, HostingEventKind::PlatformAccess);
+    |                                             ^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+error[E0599]: no variant, associated function, or constant named `Platform` found for enum `HostingTargetKind` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:256:53
+    |
+256 |     assert_eq!(last.target_kind, HostingTargetKind::Platform);
+    |                                                     ^^^^^^^^ variant, associated function, or constant not found in `HostingTargetKind`
+
+error[E0599]: no method named `record_platform_operator_access` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:263:9
+    |
+263 |     app.record_platform_operator_access(
+    |     ----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no variant, associated function, or constant named `PlatformAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:274:45
+    |
+274 |     assert_eq!(last.kind, HostingEventKind::PlatformAccess);
+    |                                             ^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+error[E0599]: no method named `hosting_platform_ops_snapshot` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:278:13
+    |
+278 |         app.hosting_platform_ops_snapshot(&service_caller, fx.other_tenant, 100)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `hosting_platform_events` with a similar name
+    |
+278 -         app.hosting_platform_ops_snapshot(&service_caller, fx.other_tenant, 100)
+278 +         app.hosting_platform_events(&service_caller, fx.other_tenant, 100)
+    |
+
+error[E0599]: no method named `hosting_platform_ops_snapshot` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:284:13
+    |
+284 |         app.hosting_platform_ops_snapshot(&operator_caller, fx.tenant, 100)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `hosting_platform_events` with a similar name
+    |
+284 -         app.hosting_platform_ops_snapshot(&operator_caller, fx.tenant, 100)
+284 +         app.hosting_platform_events(&operator_caller, fx.tenant, 100)
+    |
+
+error[E0599]: no method named `record_platform_operator_access` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:290:13
+    |
+290 |         app.record_platform_operator_access(
+    |         ----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `record_platform_operator_access` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:300:13
+    |
+300 |         app.record_platform_operator_access(
+    |         ----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `hosting_platform_ops_snapshot` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:326:14
+    |
+325 | /         disabled
+326 | |             .hosting_platform_ops_snapshot(&disabled_caller, fx.tenant, 100)
+    | |_____________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `hosting_platform_events` with a similar name
+    |
+326 -             .hosting_platform_ops_snapshot(&disabled_caller, fx.tenant, 100)
+326 +             .hosting_platform_events(&disabled_caller, fx.tenant, 100)
+    |
+
+error[E0599]: no method named `record_platform_operator_access` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:333:14
+    |
+332 | /         disabled
+333 | |             .record_platform_operator_access(
+    | |             -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_____________|
+    |
+
+error[E0599]: no method named `hosting_platform_ops_snapshot` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:354:10
+    |
+353 |       let snapshot = app
+    |  ____________________-
+354 | |         .hosting_platform_ops_snapshot(&service_caller, fx.tenant, 100)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `hosting_platform_events` with a similar name
+    |
+354 -         .hosting_platform_ops_snapshot(&service_caller, fx.tenant, 100)
+354 +         .hosting_platform_events(&service_caller, fx.tenant, 100)
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_platform_ops") due to 14 previous errors

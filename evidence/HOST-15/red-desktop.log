@@ -1,0 +1,36 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.58s
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-0fbc6b3f6786784f)
+
+running 1 test
+test desktop_files101_local_save_and_contribution_routes_are_strict_and_real ... FAILED
+
+failures:
+
+---- desktop_files101_local_save_and_contribution_routes_are_strict_and_real stdout ----
+
+thread 'desktop_files101_local_save_and_contribution_routes_are_strict_and_real' (258207) panicked at crates/asend-desktop/tests/hosting_files101.rs:227:5:
+HTTP/1.1 405 Method Not Allowed
+Content-Type: application/json; charset=utf-8
+Content-Length: 70
+Cache-Control: no-store
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+Connection: close
+
+{"error":{"code":"METHOD_NOT_ALLOWED","message":"method not allowed"}}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_files101_local_save_and_contribution_routes_are_strict_and_real
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+error: test failed, to rerun pass `-p asend-desktop --test hosting_files101`

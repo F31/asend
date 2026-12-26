@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use asend_core::app::OPERATIONS_FILE;
 use asend_core::app::{
     AppErrorKind, AppService, CallerContext, CallerKind, MessageSendRequest, OperationStart,
-    ResultClass, TargetSelector, TrustPolicy,
+    ResultClass, TargetSelector, TrustPolicy, UnavailableHostingRepository,
 };
 use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::data_dir::DataDir;
@@ -23,7 +23,9 @@ use asend_kernel::{
 };
 use asend_kernel::{BindingRepository, Clock, OperationMutation, OperationPort};
 use asend_kernel::{FileManifest, ManifestEntry, TransferKey};
-use asend_store_sqlite::{FileManager, SqliteMessageStoreFactory, SqliteTransferFactory};
+use asend_store_sqlite::{
+    FileManager, HostingManager, SqliteMessageStoreFactory, SqliteTransferFactory,
+};
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -198,6 +200,7 @@ fn fake_app(bindings: FakeBindings, operations: FakeOperations, now: SystemTime)
         Arc::new(FakeClock::new(now)),
         Arc::new(SqliteMessageStoreFactory::new(&data_dir)),
         Arc::new(SqliteTransferFactory::new(&data_dir)),
+        Arc::new(UnavailableHostingRepository),
     )
 }
 
@@ -209,6 +212,7 @@ fn open_app(guard: &DataDir) -> AppService {
         Arc::new(SystemClock),
         Arc::new(SqliteMessageStoreFactory::new(guard.root())),
         Arc::new(SqliteTransferFactory::new(guard.root())),
+        Arc::new(HostingManager::open(&guard.root().join("hosting.sqlite")).unwrap()),
     )
 }
 

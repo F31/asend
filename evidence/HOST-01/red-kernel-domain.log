@@ -1,0 +1,50 @@
+   Compiling libc v0.2.192
+   Compiling serde v1.0.230
+   Compiling getrandom v0.3.4
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::config::HOSTING_DB_FILE`, `asend_kernel::config::HOSTING_SCHEMA_VERSION`
+ --> crates/asend-kernel/tests/hosting_domain.rs:1:28
+  |
+1 | use asend_kernel::config::{HOSTING_DB_FILE, HOSTING_SCHEMA_VERSION};
+  |                            ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^ no `HOSTING_SCHEMA_VERSION` in `config`
+  |                            |
+  |                            no `HOSTING_DB_FILE` in `config`
+  |
+help: a similar name exists in the module
+  |
+1 - use asend_kernel::config::{HOSTING_DB_FILE, HOSTING_SCHEMA_VERSION};
+1 + use asend_kernel::config::{HOSTING_DB_FILE, MESSAGES_SCHEMA_VERSION};
+  |
+
+error[E0432]: unresolved imports `asend_kernel::HostNode`, `asend_kernel::HostedObject`, `asend_kernel::HostedReplica`, `asend_kernel::HostingAssignment`, `asend_kernel::HostingAssignmentState`, `asend_kernel::HostingCapabilities`, `asend_kernel::HostingError`, `asend_kernel::HostingEvent`, `asend_kernel::HostingEventKind`, `asend_kernel::HostingGrant`, `asend_kernel::HostingGrantKind`, `asend_kernel::HostingGrantState`, `asend_kernel::HostingLease`, `asend_kernel::HostingLeaseState`, `asend_kernel::HostingNodeState`, `asend_kernel::HostingObjectState`, `asend_kernel::HostingProviderKind`, `asend_kernel::HostingReplicaState`, `asend_kernel::HostingTargetKind`, `asend_kernel::HostingTenantScope`
+ --> crates/asend-kernel/tests/hosting_domain.rs:3:5
+  |
+3 |     HostNode, HostedObject, HostedReplica, HostingAssignment, HostingAssignmentState,
+  |     ^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^ no `HostingAssignmentState` in the root
+  |     |         |             |              |
+  |     |         |             |              no `HostingAssignment` in the root
+  |     |         |             no `HostedReplica` in the root
+  |     |         no `HostedObject` in the root
+  |     no `HostNode` in the root
+4 |     HostingCapabilities, HostingError, HostingEvent, HostingEventKind, HostingGrant,
+  |     ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^ no `HostingGrant` in the root
+  |     |                    |             |             |
+  |     |                    |             |             no `HostingEventKind` in the root
+  |     |                    |             no `HostingEvent` in the root
+  |     |                    no `HostingError` in the root
+  |     no `HostingCapabilities` in the root
+5 |     HostingGrantKind, HostingGrantState, HostingLease, HostingLeaseState, HostingNodeState,
+  |     ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+6 |     HostingObjectState, HostingProviderKind, HostingReplicaState, HostingTargetKind,
+  |     ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+7 |     HostingTenantScope, Subject,
+  |     ^^^^^^^^^^^^^^^^^^
+  |
+help: a similar name exists in the module
+  |
+4 -     HostingCapabilities, HostingError, HostingEvent, HostingEventKind, HostingGrant,
+4 +     HostingCapabilities, PairingError, HostingEvent, HostingEventKind, HostingGrant,
+  |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_domain") due to 2 previous errors

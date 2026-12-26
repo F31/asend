@@ -1,0 +1,12 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.33s
+     Running tests/hosting_contract.rs (target/debug/deps/hosting_contract-d2bb39a50fa5d4a9)
+
+running 3 tests
+test sqlite_hosting_read_only_reads_existing_and_rejects_writes ... ok
+test sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption ... ok
+test memory_and_sqlite_hosting_repositories_share_contract ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+

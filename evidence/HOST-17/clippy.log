@@ -1,0 +1,8 @@
+    Checking asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-mobile v0.1.0 (/mnt/e/projects/asend/crates/asend-mobile)
+    Checking asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Checking asend-bench v0.1.0 (/mnt/e/projects/asend/crates/asend-bench)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.04s

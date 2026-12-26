@@ -1,0 +1,298 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0432]: unresolved imports `asend_core::app::HostingDeviceGrantRequest`, `asend_core::app::HostingGroupGrantRequest`, `asend_core::app::HostingNodeRegisterRequest`, `asend_core::app::HostingPermitRequest`
+ --> crates/asend-core/tests/hosting_grants.rs:6:29
+  |
+6 |     AppService, CallerKind, HostingDeviceGrantRequest, HostingGroupGrantRequest,
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingGroupGrantRequest` in `app`
+  |                             |
+  |                             no `HostingDeviceGrantRequest` in `app`
+7 |     HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^ no `HostingPermitRequest` in `app`
+  |     |
+  |     no `HostingNodeRegisterRequest` in `app`
+
+error[E0061]: this function takes 6 arguments but 7 arguments were supplied
+   --> crates/asend-core/tests/hosting_grants.rs:78:15
+    |
+ 78 |     let app = AppService::open(
+    |               ^^^^^^^^^^^^^^^^
+...
+ 85 |         hosting.clone(),
+    |         --------------- unexpected argument #7 of type `Arc<HostingManager>`
+    |
+note: associated function defined here
+   --> crates/asend-core/src/app/mod.rs:350:12
+    |
+350 |     pub fn open(
+    |            ^^^^
+help: remove the extra argument
+    |
+ 84 -         Arc::new(SqliteTransferFactory::new(guard.root())),
+ 85 -         hosting.clone(),
+ 84 +         Arc::new(SqliteTransferFactory::new(guard.root())),
+    |
+
+error[E0599]: no method named `register_hosting_node` found for reference `&AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:107:9
+    |
+107 |     app.register_hosting_node(&HostingNodeRegisterRequest {
+    |     ----^^^^^^^^^^^^^^^^^^^^^ method not found in `&AppService`
+
+error[E0599]: no method named `register_hosting_node` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:191:23
+    |
+191 |     let node = fx.app.register_hosting_node(&node_request).unwrap();
+    |                       ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `register_hosting_node` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:195:16
+    |
+195 |         fx.app.register_hosting_node(&node_request).unwrap().node_id,
+    |                ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `register_hosting_node` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:200:24
+    |
+200 |     let error = fx.app.register_hosting_node(&changed_node).unwrap_err();
+    |                        ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `create_hosting_device_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:206:10
+    |
+204 |       let expired = fx
+    |  ___________________-
+205 | |         .app
+206 | |         .create_hosting_device_grant(&device_grant_request(
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `register_hosting_node` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:217:10
+    |
+215 |       let zero_capability = fx
+    |  ___________________________-
+216 | |         .app
+217 | |         .register_hosting_node(&HostingNodeRegisterRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_device_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:238:25
+    |
+238 |     let device = fx.app.create_hosting_device_grant(&device_request).unwrap();
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `create_hosting_device_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:249:14
+    |
+248 | /         fx.app
+249 | |             .create_hosting_device_grant(&device_request)
+    | |             -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_____________|
+    |
+
+error[E0599]: no method named `create_hosting_device_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:258:10
+    |
+256 |       let changed_error = fx
+    |  _________________________-
+257 | |         .app
+258 | |         .create_hosting_device_grant(&changed_device)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:265:10
+    |
+263 |       let nonmember_error = fx
+    |  ___________________________-
+264 | |         .app
+265 | |         .create_hosting_group_grant(&group_grant_request(
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:278:10
+    |
+276 |       let unknown_group_error = fx
+    |  _______________________________-
+277 | |         .app
+278 | |         .create_hosting_group_grant(&group_grant_request(
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:292:10
+    |
+290 |       let revoked_member_error = fx
+    |  ________________________________-
+291 | |         .app
+292 | |         .create_hosting_group_grant(&group_grant_request(
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:313:24
+    |
+313 |     let group = fx.app.create_hosting_group_grant(&group_request).unwrap();
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:322:14
+    |
+321 | /         fx.app
+322 | |             .create_hosting_group_grant(&group_request)
+    | |             -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_____________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:340:10
+    |
+338 |       let disjoint_group = fx
+    |  __________________________-
+339 | |         .app
+340 | |         .create_hosting_group_grant(&disjoint_group_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `issue_hosting_permit` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:353:16
+    |
+353 |         fx.app.issue_hosting_permit(&HostingPermitRequest {
+    |         -------^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:489:10
+    |
+487 |       let platform_group = fx
+    |  __________________________-
+488 | |         .app
+489 | |         .create_hosting_group_grant(&platform_group_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `issue_hosting_permit` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:493:10
+    |
+491 |       let tenant_mismatch = fx
+    |  ___________________________-
+492 | |         .app
+493 | |         .issue_hosting_permit(&HostingPermitRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `issue_hosting_permit` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:523:25
+    |
+523 |     let permit = fx.app.issue_hosting_permit(&permit_request).unwrap();
+    |                         ^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `issue_hosting_permit` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:534:16
+    |
+534 |         fx.app.issue_hosting_permit(&permit_request).unwrap().grant_id,
+    |                ^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `authorize_hosting_action` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:539:10
+    |
+537 |       let authorized = fx
+    |  ______________________-
+538 | |         .app
+539 | |         .authorize_hosting_action(permit.grant_id, "storage")
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_action` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:544:10
+    |
+542 |       let action_denied = fx
+    |  _________________________-
+543 | |         .app
+544 | |         .authorize_hosting_action(permit.grant_id, "governance")
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_device_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:551:10
+    |
+549 |       let short_device = fx
+    |  ________________________-
+550 | |         .app
+551 | |         .create_hosting_device_grant(&device_grant_request(
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_group_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:570:10
+    |
+568 |       let short_group = fx
+    |  _______________________-
+569 | |         .app
+570 | |         .create_hosting_group_grant(&short_group_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `issue_hosting_permit` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:574:10
+    |
+572 |       let short_permit = fx
+    |  ________________________-
+573 | |         .app
+574 | |         .issue_hosting_permit(&HostingPermitRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_action` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:592:10
+    |
+590 |       let expired_permit = fx
+    |  __________________________-
+591 | |         .app
+592 | |         .authorize_hosting_action(short_permit.grant_id, "storage")
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_action` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:597:10
+    |
+595 |       assert!(fx
+    |  _____________-
+596 | |         .app
+597 | |         .authorize_hosting_action(permit.grant_id, "storage")
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_action` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_grants.rs:611:10
+    |
+609 |       let revoked_permit = fx
+    |  __________________________-
+610 | |         .app
+611 | |         .authorize_hosting_action(permit.grant_id, "storage")
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+Some errors have detailed explanations: E0061, E0432, E0599.
+For more information about an error, try `rustc --explain E0061`.
+error: could not compile `asend-core` (test "hosting_grants") due to 30 previous errors

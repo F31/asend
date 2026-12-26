@@ -1,0 +1,143 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_core::app::HostingLeaseUnfreezeRequest`
+ --> crates/asend-core/tests/hosting_handover_faults.rs:9:5
+  |
+9 |     HostingLeaseUnfreezeRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingLeaseUnfreezeRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingLeaseUnfreezeRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+9 +     HostingLeaseFreezeRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+  |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:239:10
+    |
+237 |       let unauthorized = fx
+    |  ________________________-
+238 | |         .app
+239 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+239 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+239 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:248:14
+    |
+247 | /         fx.app
+248 | |             .unfreeze_hosting_lease(&request)
+    | |_____________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+248 -             .unfreeze_hosting_lease(&request)
+248 +             .freeze_hosting_lease(&request)
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:254:27
+    |
+254 |     let unfrozen = fx.app.unfreeze_hosting_lease(&request).unwrap();
+    |                           ^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+254 -     let unfrozen = fx.app.unfreeze_hosting_lease(&request).unwrap();
+254 +     let unfrozen = fx.app.freeze_hosting_lease(&request).unwrap();
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:264:25
+    |
+264 |     let replay = fx.app.unfreeze_hosting_lease(&request).unwrap();
+    |                         ^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+264 -     let replay = fx.app.unfreeze_hosting_lease(&request).unwrap();
+264 +     let replay = fx.app.freeze_hosting_lease(&request).unwrap();
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:279:10
+    |
+277 |       let unfrozen_with_target = fx
+    |  ________________________________-
+278 | |         .app
+279 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+279 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+279 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:322:10
+    |
+320 |       let expired = fx
+    |  ___________________-
+321 | |         .app
+322 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+322 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+322 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:360:10
+    |
+358 |       let denied = fx
+    |  __________________-
+359 | |         .app
+360 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+360 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+360 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:409:10
+    |
+407 |       let unfreeze = fx
+    |  ____________________-
+408 | |         .app
+409 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+409 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+409 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+error[E0599]: no method named `unfreeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_handover_faults.rs:437:10
+    |
+435 |       let retry_unfreeze = fx
+    |  __________________________-
+436 | |         .app
+437 | |         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `freeze_hosting_lease` with a similar name
+    |
+437 -         .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+437 +         .freeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_handover_faults") due to 10 previous errors

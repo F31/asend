@@ -1,0 +1,65 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_kernel::hosting_resource_ledger_id`, `asend_kernel::HostingResourceLedger`, `asend_kernel::HostingResourceScope`
+  --> crates/asend-core/tests/hosting_resource_ledger.rs:16:5
+   |
+16 |     hosting_resource_ledger_id, Clock, HostingAssignmentState, HostingProviderKind,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no `hosting_resource_ledger_id` in the root
+17 |     HostingResourceLedger, HostingResourceScope, Subject,
+   |     ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^ no `HostingResourceScope` in the root
+   |     |
+   |     no `HostingResourceLedger` in the root
+
+error[E0599]: no method named `load_resource_ledger` found for struct `Arc<HostingManager>` in the current scope
+   --> crates/asend-core/tests/hosting_resource_ledger.rs:118:14
+    |
+117 | /         self.hosting
+118 | |             .load_resource_ledger(hosting_resource_ledger_id(scope, scope_id))
+    | |             -^^^^^^^^^^^^^^^^^^^^ method not found in `Arc<HostingManager>`
+    | |_____________|
+    |
+
+error[E0599]: no method named `save_resource_ledger` found for struct `Arc<HostingManager>` in the current scope
+   --> crates/asend-core/tests/hosting_resource_ledger.rs:289:16
+    |
+289 |     fx.hosting.save_resource_ledger(&stale).unwrap();
+    |                ^^^^^^^^^^^^^^^^^^^^ method not found in `Arc<HostingManager>`
+
+error[E0599]: no method named `load_resource_ledger` found for struct `Arc<HostingManager>` in the current scope
+   --> crates/asend-core/tests/hosting_resource_ledger.rs:293:10
+    |
+291 |       let repaired = fx
+    |  ____________________-
+292 | |         .hosting
+293 | |         .load_resource_ledger(ledger_id)
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `Arc<HostingManager>`
+    | |_________|
+    |
+
+error[E0599]: no method named `load_assignment` found for struct `Arc<HostingManager>` in the current scope
+    --> crates/asend-core/tests/hosting_resource_ledger.rs:301:10
+     |
+ 299 |       let assignment = fx
+     |  ______________________-
+ 300 | |         .hosting
+ 301 | |         .load_assignment(fx.assignment_id)
+     | |_________-^^^^^^^^^^^^^^^
+     |
+     = help: items from traits can only be used if the trait is in scope
+help: there is a method `list_assignments` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1135:5
+     |
+1135 | /     fn list_assignments(
+1136 | |         &self,
+1137 | |         tenant: HostingTenantScope,
+1138 | |         group_id: Option<[u8; 16]>,
+1139 | |         node_id: Option<[u8; 16]>,
+1140 | |     ) -> Result<Vec<HostingAssignment>, HostingError>;
+     | |______________________________________________________^
+help: trait `HostingRepository` which provides `load_assignment` is implemented but not in scope; perhaps you want to import it
+     |
+   1 + use asend_kernel::HostingRepository;
+     |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_resource_ledger") due to 5 previous errors

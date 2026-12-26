@@ -1,0 +1,5 @@
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.75s

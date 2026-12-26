@@ -524,6 +524,19 @@ pub trait TransferOperations: Send + Sync {
         data: Vec<u8>,
     ) -> Result<(), FileError>;
     fn data_end(&self, key: &TransferKey, epoch: u64) -> Result<(), FileError>;
+    /// Saves one already verified hosted object through the real file staging,
+    /// digest, atomic rename and SAVED-record barrier without opening a network
+    /// transfer session.
+    #[allow(clippy::too_many_arguments)]
+    fn save_local_object(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        bytes: &[u8],
+        final_digest: [u8; 32],
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<CommitEcho, FileError>;
 
     fn status_async<'a>(
         &'a self,

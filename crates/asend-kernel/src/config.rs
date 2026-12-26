@@ -1,11 +1,20 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::domain::Subject;
+
 pub const MESSAGES_SCHEMA_VERSION: u32 = 1;
 pub const FILES_SCHEMA_VERSION: u32 = 1;
+pub const HOSTING_SCHEMA_VERSION: u32 = 1;
 
 pub const MESSAGES_DB_FILE: &str = "messages.db";
 pub const FILES_DB_FILE: &str = "files.sqlite";
+pub const HOSTING_DB_FILE: &str = "hosting.sqlite";
+pub const HOSTING_NODE_FRESH_MS: u64 = 60_000;
+pub const HOSTING_MAX_OBJECT_BYTES: u64 = 67_108_864;
+pub const HOSTING_BANDWIDTH_WINDOW_MS: u64 = 1_000;
+pub const HOSTING_CONTENT_DIR: &str = "hosting-objects";
+pub const HOSTING_REMOTE_CONTROL_STATE: &str = "NOT_FROZEN";
 pub const FILES_ROOT_DIR: &str = "files";
 pub const BINDINGS_FILE: &str = "bindings.json";
 pub const DATA_DIR_LOCK_FILE: &str = ".asend-data.lock";
@@ -173,6 +182,306 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+pub const HOSTING_PLATFORM_LOCATION_MAX_LEN: usize = 128;
+
+/// Explicit platform hosting opt-in. Platform mode is disabled by default and
+/// can only be configured from typed defaults/CLI values; environment and file
+/// sources are rejected. When enabled it binds one configured tenant to one
+/// independent platform service subject and records a public data location.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostingPlatformConfig {
+    enabled: bool,
+    tenant_id: Option<[u8; 16]>,
+    service_subject: Option<Subject>,
+    data_location: Option<String>,
+}
+
+impl Default for HostingPlatformConfig {
+    fn default() -> Self {
+        Self::disabled()
+    }
+}
+
+impl HostingPlatformConfig {
+    pub const fn disabled() -> Self {
+        Self {
+            enabled: false,
+            tenant_id: None,
+            service_subject: None,
+            data_location: None,
+        }
+    }
+
+    pub fn explicit(
+        tenant_id: [u8; 16],
+        service_subject: Subject,
+        data_location: impl Into<String>,
+    ) -> Result<Self, ConfigError> {
+        let config = Self {
+            enabled: true,
+            tenant_id: Some(tenant_id),
+            service_subject: Some(service_subject),
+            data_location: Some(data_location.into()),
+        };
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub const fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub const fn tenant_id(&self) -> Option<[u8; 16]> {
+        self.tenant_id
+    }
+
+    pub const fn service_subject(&self) -> Option<Subject> {
+        self.service_subject
+    }
+
+    pub fn data_location(&self) -> Option<&str> {
+        self.data_location.as_deref()
+    }
+
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if !self.enabled {
+            if self.tenant_id.is_some()
+                || self.service_subject.is_some()
+                || self.data_location.is_some()
+            {
+                return Err(ConfigError::InvalidValue {
+                    key: "hosting_platform",
+                    reason: "disabled platform mode cannot carry platform settings",
+                });
+            }
+            return Ok(());
+        }
+        let Some(tenant_id) = self.tenant_id else {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_tenant",
+                reason: "required when platform mode is enabled",
+            });
+        };
+        if tenant_id.iter().all(|byte| *byte == 0) {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_tenant",
+                reason: "must be a non-zero 16-byte hex identifier",
+            });
+        }
+        let Some(service_subject) = self.service_subject else {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_service_subject",
+                reason: "required when platform mode is enabled",
+            });
+        };
+        if !service_subject.valid() {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_service_subject",
+                reason: "domain and peer must be non-zero 16-byte hex identifiers",
+            });
+        }
+        let Some(location) = self.data_location.as_deref() else {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_data_location",
+                reason: "required when platform mode is enabled",
+            });
+        };
+        if location.is_empty()
+            || location.len() > HOSTING_PLATFORM_LOCATION_MAX_LEN
+            || !location.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b':')
+            })
+        {
+            return Err(ConfigError::InvalidValue {
+                key: "platform_data_location",
+                reason: "must be a 1..=128 character public identifier",
+            });
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HostingPlatformKey {
+    Enabled,
+    TenantId,
+    ServiceDomain,
+    ServicePeer,
+    DataLocation,
+}
+
+impl HostingPlatformKey {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Enabled => "platform_enable",
+            Self::TenantId => "platform_tenant",
+            Self::ServiceDomain => "platform_service_domain",
+            Self::ServicePeer => "platform_service_peer",
+            Self::DataLocation => "platform_data_location",
+        }
+    }
+
+    pub const fn cli_flag(self) -> &'static str {
+        match self {
+            Self::Enabled => "--platform-enable",
+            Self::TenantId => "--platform-tenant",
+            Self::ServiceDomain => "--platform-service-domain",
+            Self::ServicePeer => "--platform-service-peer",
+            Self::DataLocation => "--platform-data-location",
+        }
+    }
+
+    pub fn from_cli_flag(flag: &str) -> Option<Self> {
+        match flag {
+            "--platform-enable" => Some(Self::Enabled),
+            "--platform-tenant" => Some(Self::TenantId),
+            "--platform-service-domain" => Some(Self::ServiceDomain),
+            "--platform-service-peer" => Some(Self::ServicePeer),
+            "--platform-data-location" => Some(Self::DataLocation),
+            _ => None,
+        }
+    }
+}
+
+/// Typed platform configuration overrides. Only explicit CLI values are
+/// accepted; environment/file sources fail closed and duplicate keys reject.
+#[derive(Debug, Clone, Default)]
+pub struct HostingPlatformOverrides {
+    entries: Vec<(HostingPlatformKey, String)>,
+}
+
+impl HostingPlatformOverrides {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(
+        &mut self,
+        key: HostingPlatformKey,
+        raw: &str,
+        source: ConfigSource,
+    ) -> Result<(), ConfigError> {
+        if !source.is_supported() {
+            return Err(ConfigError::UnsupportedSource(source));
+        }
+        if self.entries.iter().any(|(existing, _)| *existing == key) {
+            return Err(ConfigError::DuplicateKey(key.name()));
+        }
+        if raw.is_empty() {
+            return Err(ConfigError::InvalidValue {
+                key: key.name(),
+                reason: "empty value",
+            });
+        }
+        self.entries.push((key, raw.to_string()));
+        Ok(())
+    }
+
+    pub fn apply_cli_flag(&mut self, flag: &str, raw: &str) -> Result<(), ConfigError> {
+        let key = HostingPlatformKey::from_cli_flag(flag)
+            .ok_or_else(|| ConfigError::UnknownKey(flag.to_string()))?;
+        self.set(key, raw, ConfigSource::Cli)
+    }
+
+    pub fn resolve(self) -> Result<HostingPlatformConfig, ConfigError> {
+        let mut enabled = false;
+        let mut tenant_id = None;
+        let mut service_domain = None;
+        let mut service_peer = None;
+        let mut data_location = None;
+        let mut saw_other = false;
+        for (key, raw) in self.entries {
+            match key {
+                HostingPlatformKey::Enabled => {
+                    enabled = match raw.as_str() {
+                        "true" => true,
+                        "false" => false,
+                        _ => {
+                            return Err(ConfigError::InvalidValue {
+                                key: key.name(),
+                                reason: "must be true or false",
+                            });
+                        }
+                    };
+                }
+                HostingPlatformKey::TenantId => {
+                    saw_other = true;
+                    tenant_id = Some(parse_config_hex16(key, &raw)?);
+                }
+                HostingPlatformKey::ServiceDomain => {
+                    saw_other = true;
+                    service_domain = Some(parse_config_hex16(key, &raw)?);
+                }
+                HostingPlatformKey::ServicePeer => {
+                    saw_other = true;
+                    service_peer = Some(parse_config_hex16(key, &raw)?);
+                }
+                HostingPlatformKey::DataLocation => {
+                    saw_other = true;
+                    data_location = Some(raw);
+                }
+            }
+        }
+        if !enabled {
+            if saw_other {
+                return Err(ConfigError::InvalidValue {
+                    key: "platform_enable",
+                    reason: "platform settings require explicit platform_enable=true",
+                });
+            }
+            return Ok(HostingPlatformConfig::disabled());
+        }
+        let tenant_id = tenant_id.ok_or(ConfigError::InvalidValue {
+            key: "platform_tenant",
+            reason: "required when platform mode is enabled",
+        })?;
+        let domain = service_domain.ok_or(ConfigError::InvalidValue {
+            key: "platform_service_domain",
+            reason: "required when platform mode is enabled",
+        })?;
+        let peer = service_peer.ok_or(ConfigError::InvalidValue {
+            key: "platform_service_peer",
+            reason: "required when platform mode is enabled",
+        })?;
+        let location = data_location.ok_or(ConfigError::InvalidValue {
+            key: "platform_data_location",
+            reason: "required when platform mode is enabled",
+        })?;
+        HostingPlatformConfig::explicit(tenant_id, Subject::new(domain, peer), location)
+    }
+}
+
+fn parse_config_hex16(key: HostingPlatformKey, raw: &str) -> Result<[u8; 16], ConfigError> {
+    if raw.len() != 32 {
+        return Err(ConfigError::InvalidValue {
+            key: key.name(),
+            reason: "must be exactly 32 hex characters",
+        });
+    }
+    let mut out = [0u8; 16];
+    for (index, pair) in raw.as_bytes().chunks_exact(2).enumerate() {
+        let high = hex_nibble(pair[0]).ok_or(ConfigError::InvalidValue {
+            key: key.name(),
+            reason: "must contain only hex characters",
+        })?;
+        let low = hex_nibble(pair[1]).ok_or(ConfigError::InvalidValue {
+            key: key.name(),
+            reason: "must contain only hex characters",
+        })?;
+        out[index] = (high << 4) | low;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RuntimeKey {

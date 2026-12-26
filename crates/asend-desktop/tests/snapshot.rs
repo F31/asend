@@ -968,30 +968,67 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
     let (_, snap_notice_body) = snap_notice.split_once("\r\n\r\n").unwrap();
     let snap_notice_value: serde_json::Value = serde_json::from_str(snap_notice_body).unwrap();
     assert_eq!(snap_notice_value["counts"], value["counts"]);
-    for (endpoint, missing_key) in [
-        ("/api/v1/hosting", "grant_model"),
-        ("/api/v1/recovery", "governance_replica"),
+    let hosting_unauth = get("/api/v1/hosting");
+    assert!(
+        hosting_unauth.starts_with("HTTP/1.1 401"),
+        "unauth={hosting_unauth}"
+    );
+    let hosting_response = authed("/api/v1/hosting");
+    assert!(
+        hosting_response.starts_with("HTTP/1.1 200 OK"),
+        "response={hosting_response}"
+    );
+    let (_, hosting_body) = hosting_response.split_once("\r\n\r\n").unwrap();
+    let hosting: serde_json::Value = serde_json::from_str(hosting_body).unwrap();
+    assert_eq!(hosting["api_version"], 1);
+    assert_eq!(hosting["available"], false);
+    assert_eq!(hosting["state"], "unavailable");
+    assert_eq!(hosting["reason_code"], "HOSTING_NOT_CONFIGURED");
+    assert_eq!(hosting["promised_auto_takeover"], false);
+    assert_eq!(hosting["items"].as_array().unwrap().len(), 0);
+    assert!(hosting["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item == "HOSTING_NOT_CONFIGURED"));
+    for check in [
+        "discovery",
+        "reachability",
+        "trust",
+        "device_allow",
+        "group_delegation",
+        "capacity",
+        "replica_verification",
+        "retrieval_path",
     ] {
-        let unauth = get(endpoint);
-        assert!(unauth.starts_with("HTTP/1.1 401"), "unauth={unauth}");
-        let response = authed(endpoint);
-        assert!(
-            response.starts_with("HTTP/1.1 200 OK"),
-            "response={response}"
+        assert_eq!(hosting["checks"][check]["state"], "unavailable");
+        assert_eq!(
+            hosting["checks"][check]["reason_code"],
+            "HOSTING_NOT_CONFIGURED"
         );
-        let (_, body) = response.split_once("\r\n\r\n").unwrap();
-        let value: serde_json::Value = serde_json::from_str(body).unwrap();
-        assert_eq!(value["available"], false);
-        assert_eq!(value["state"], "unavailable");
-        assert_eq!(value["reason_code"], "NOT_IMPLEMENTED");
-        assert_eq!(value["promised_auto_takeover"], false);
-        assert_eq!(value["items"].as_array().unwrap().len(), 0);
-        assert!(value["missing"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item == missing_key));
     }
+    let recovery_unauth = get("/api/v1/recovery");
+    assert!(
+        recovery_unauth.starts_with("HTTP/1.1 401"),
+        "unauth={recovery_unauth}"
+    );
+    let recovery_response = authed("/api/v1/recovery");
+    assert!(
+        recovery_response.starts_with("HTTP/1.1 200 OK"),
+        "response={recovery_response}"
+    );
+    let (_, recovery_body) = recovery_response.split_once("\r\n\r\n").unwrap();
+    let recovery: serde_json::Value = serde_json::from_str(recovery_body).unwrap();
+    assert_eq!(recovery["available"], false);
+    assert_eq!(recovery["state"], "unavailable");
+    assert_eq!(recovery["reason_code"], "NOT_IMPLEMENTED");
+    assert_eq!(recovery["promised_auto_takeover"], false);
+    assert_eq!(recovery["items"].as_array().unwrap().len(), 0);
+    assert!(recovery["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item == "governance_replica"));
     let directory_unauth = get("/api/v1/directory");
     assert!(directory_unauth.starts_with("HTTP/1.1 401"));
     let directory_response = authed("/api/v1/directory");
@@ -1151,7 +1188,7 @@ fn desktop_serve_exposes_loopback_snapshot_api_and_static_ui() {
         .as_array()
         .unwrap()
         .iter()
-        .any(|item| item == "grant_model"));
+        .any(|item| item == "hosting_content_flow"));
     assert_eq!(flows["flows"]["platform"]["local_verified"], true);
     let devices_unauth = get("/api/v1/devices");
     assert!(devices_unauth.starts_with("HTTP/1.1 401"));

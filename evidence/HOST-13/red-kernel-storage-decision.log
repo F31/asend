@@ -1,0 +1,35 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::evaluate_hosting_storage_candidate`, `asend_kernel::select_hosting_storage_candidate`, `asend_kernel::HostingStorageAccessControl`, `asend_kernel::HostingStorageCandidate`, `asend_kernel::HostingStorageCapabilities`, `asend_kernel::HostingStorageDecisionDenial`, `asend_kernel::HostingStoragePlaintextVisibility`, `asend_kernel::HostingStorageRequirement`, `asend_kernel::HostingStorageRevocationPropagation`
+ --> crates/asend-kernel/tests/hosting_storage_decision.rs:2:5
+  |
+2 |     evaluate_hosting_storage_candidate, select_hosting_storage_candidate,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `select_hosting_storage_candidate` in the root
+  |     |
+  |     no `evaluate_hosting_storage_candidate` in the root
+3 |     HostingStorageAccessControl, HostingStorageCandidate, HostingStorageCapabilities,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageCapabilities` in the root
+  |     |                            |
+  |     |                            no `HostingStorageCandidate` in the root
+  |     no `HostingStorageAccessControl` in the root
+4 |     HostingStorageDecisionDenial, HostingStoragePlaintextVisibility,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStoragePlaintextVisibility` in the root
+  |     |
+  |     no `HostingStorageDecisionDenial` in the root
+5 |     HostingStorageRequirement, HostingStorageRevocationPropagation,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageRevocationPropagation` in the root
+  |     |
+  |     no `HostingStorageRequirement` in the root
+  |
+help: a similar name exists in the module
+  |
+3 -     HostingStorageAccessControl, HostingStorageCandidate, HostingStorageCapabilities,
+3 +     HostingStorageAccessControl, HostingStorageSnapshot, HostingStorageCapabilities,
+  |
+help: a similar name exists in the module
+  |
+3 -     HostingStorageAccessControl, HostingStorageCandidate, HostingStorageCapabilities,
+3 +     HostingStorageAccessControl, HostingStorageCandidate, HostingCapabilities,
+  |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_storage_decision") due to 1 previous error

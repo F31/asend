@@ -1,0 +1,50 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
+     Running unittests src/lib.rs (target/debug/deps/asend_kernel-678b049182ed6fe5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/build_config.rs (target/debug/deps/build_config-92e7fe89f7e86418)
+
+running 3 tests
+test business_capability_profiles_are_typed_and_bounded ... ok
+test build_capability_matrix_declares_all_profiles_and_retains_security ... ok
+test configuration_sources_validate_defaults_bounds_duplicates_and_security_immutability ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/domain_kernel.rs (target/debug/deps/domain_kernel-1967f2725b46c806)
+
+running 3 tests
+test authorization_and_lifecycle_models_need_no_transport ... ok
+test subject_and_manifest_validation_stay_pure ... ok
+test operation_evidence_record_is_serde_strict_and_round_trips ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hosting_domain.rs (target/debug/deps/hosting_domain-2642ae0d2d933ffe)
+
+running 4 tests
+test hosting_domain_enums_and_config_constants_are_strict ... ok
+test hosting_domain_rejects_invalid_identity_tenant_grants_and_timestamps ... ok
+test hosting_domain_rejects_invalid_state_invariants ... ok
+test hosting_domain_valid_models_validate_and_tenant_scope_is_strict ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hosting_storage_decision.rs (target/debug/deps/hosting_storage_decision-c1cfdcaf59bf4a5b)
+
+running 2 tests
+test nd39_strict_revocation_requires_all_declared_hard_conditions ... ok
+test nd39_external_storage_without_strict_revocation_is_rejected_not_selected_or_expanded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests asend_kernel
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

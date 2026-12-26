@@ -1,0 +1,11 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 13s
+     Running tests/hosting_resource_ledger.rs (target/debug/deps/hosting_resource_ledger-eb54d08f6133812b)
+
+running 2 tests
+test nd42_bandwidth_resource_ledger_limits_retrieval_persists_across_restart_and_resets_by_window ... ok
+test nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+

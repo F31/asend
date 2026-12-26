@@ -1,0 +1,13 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.51s
+     Running tests/hosting_capacity_health.rs (target/debug/deps/hosting_capacity_health-1df5347197c912f4)
+
+running 4 tests
+test capacity_formula_requires_free_bytes_to_cover_reserve_worst_case_and_floor ... ok
+test system_storage_probe_reports_real_free_bytes_and_read_only_directory ... ok
+test capacity_admission_rejects_enospc_read_only_quota_overflow_and_revocation ... ok
+test hosting_health_is_dynamic_honest_and_never_claims_unverified_or_unreachable_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+

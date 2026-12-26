@@ -1,0 +1,25 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.34s
+     Running tests/hosting_acceptance.rs (target/debug/deps/hosting_acceptance-242ab22d87ea87b4)
+
+running 4 tests
+test nd06_device_allow_without_group_delegation_scope_is_rejected ... ok
+test nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated ... FAILED
+test nd13_after_switch_old_writer_restart_and_old_generation_are_rejected ... ok
+test nd07_device_revocation_after_group_delegation_stops_new_permits_and_writes_without_fallback ... ok
+
+failures:
+
+---- nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated stdout ----
+
+thread 'nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated' (82730) panicked at crates/asend-core/tests/hosting_acceptance.rs:360:14:
+called `Result::unwrap_err()` on an `Ok` value: HostingWriterAuthorization { assignment: HostingAssignment { assignment_id: [178, 238, 76, 138, 226, 154, 185, 113, 191, 53, 50, 226, 23, 123, 177, 167], group_id: [193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193], node_id: [67, 25, 238, 225, 78, 62, 95, 67, 232, 245, 95, 130, 30, 188, 201, 175], provider_kind: SelfHosted, tenant_id: None, actions: ["storage"], state: Active, lease_id: Some([189, 245, 141, 217, 204, 65, 17, 49, 72, 127, 38, 142, 63, 204, 8, 100]), lease_until_ms: 1500000, writer_generation: 1, revision: 2, quota_bytes: 4000, used_bytes: 0, retention_until_ms: 2000000, operation_id: "op-beb82e16c6cc66236178f8d022aaa6a17c1d6ccf9a30d5b06fd8aac86c20b28a", created_ms: 1000000, updated_ms: 1000000 }, lease: HostingLease { lease_id: [189, 245, 141, 217, 204, 65, 17, 49, 72, 127, 38, 142, 63, 204, 8, 100], assignment_id: [178, 238, 76, 138, 226, 154, 185, 113, 191, 53, 50, 226, 23, 123, 177, 167], owner_node_id: [67, 25, 238, 225, 78, 62, 95, 67, 232, 245, 95, 130, 30, 188, 201, 175], writer_generation: 1, state: Held, acquired_ms: 1000000, renewed_ms: 1000000, expires_ms: 1500000, revision: 1, tenant_id: None, blocked_reason: None, operation_id: "op-856556544845ceb89451f18ed0e70d2525008f34f5d47cf03b2fbf969a08ecbb", created_ms: 1000000, updated_ms: 1000000 } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_acceptance`

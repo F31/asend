@@ -1,0 +1,8 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error: couldn't read `crates/asend-core/tests/../../../docs/contracts/hosting-platform-remote-control-contract.md`: No such file or directory (os error 2)
+   --> crates/asend-core/tests/architecture.rs:294:20
+    |
+294 |     let contract = include_str!("../../../docs/contracts/hosting-platform-remote-control-contract.md");
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `asend-core` (test "architecture") due to 1 previous error

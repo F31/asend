@@ -238,7 +238,10 @@ try {
   await cdp.waitFor("!!document.querySelector('dialog[open]') && document.getElementById('app-dialog-title').textContent === '群管理'", 3000);
   const manage = await cdp.evaluate(`Array.from(document.querySelectorAll('dialog[open] .entry')).map(e => ({ id:e.id, text:e.innerText, disabled:e.disabled }))`);
   const hosting = manage.find(e => e.id === "manage-hosting");
-  check("ui_real_group_manage_entries", manage.some(e => e.id === "manage-members" && !e.disabled) && manage.some(e => e.id === "manage-notices" && !e.disabled) && manage.some(e => e.id === "manage-publish" && !e.disabled) && hosting && hosting.disabled && hosting.text.includes("未实现"), manage);
+  check("ui_real_group_manage_entries", manage.some(e => e.id === "manage-members" && !e.disabled) && manage.some(e => e.id === "manage-notices" && !e.disabled) && manage.some(e => e.id === "manage-publish" && !e.disabled) && hosting && !hosting.disabled && hosting.text.includes("群组托管"), manage);
+  await cdp.evaluate("document.getElementById('manage-hosting').click()");
+  await cdp.waitFor("document.getElementById('app-dialog-title').textContent === '群组托管' && !!document.getElementById('hosting-wizard')", 5000);
+  await cdp.waitFor("!!document.getElementById('hosting-status') && document.getElementById('hosting-status').textContent.includes('真实托管状态')", 5000);
   await cdp.evaluate("document.getElementById('app-dialog-close').click()");
   await sleep(100);
 

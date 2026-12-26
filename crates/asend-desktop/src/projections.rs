@@ -107,7 +107,7 @@ pub(crate) fn flows_json() -> serde_json::Value {
             "files": flow(true, false, &["file_data_transfer_runtime", "dual_machine_platform"]),
             "group": flow(true, true, &["dual_machine_platform"]),
             "assistant": flow(true, false, &["real_model_provider", "cross_device_draft_sync"]),
-            "hosting": flow(false, false, &["grant_model", "hosting_storage", "double_authorization"]),
+            "hosting": flow(false, false, &["hosting_content_flow", "desktop_hosting_ui", "revocation_cleanup", "dual_machine_platform"]),
             "recovery": flow(false, false, &["governance_replica", "file_source_health", "operator_views"]),
             "platform": flow(true, false, &["taskbar", "system_clipboard", "screen_reader_high_dpi"]),
         },
@@ -147,18 +147,6 @@ pub(crate) fn devices_json() -> serde_json::Value {
             "sync_preferences": false,
         },
     })
-}
-
-pub(crate) fn hosting_json() -> serde_json::Value {
-    unavailable_projection(
-        &[
-            "grant_model",
-            "hosting_storage",
-            "double_authorization",
-            "revocation_health_evidence",
-        ],
-        false,
-    )
 }
 
 pub(crate) fn recovery_json() -> serde_json::Value {

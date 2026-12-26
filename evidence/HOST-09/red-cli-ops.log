@@ -1,0 +1,23 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.07s
+     Running tests/hosting_platform_ops_cli.rs (target/debug/deps/hosting_platform_ops_cli-d523fcbad16e3bb7)
+
+running 1 test
+test platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_export ... FAILED
+
+failures:
+
+---- platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_export stdout ----
+
+thread 'platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_export' (51137) panicked at crates/asend-cli/tests/hosting_platform_ops_cli.rs:116:5:
+status stderr=usage: asend-cli node
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_export
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_platform_ops_cli`

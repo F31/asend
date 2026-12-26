@@ -1,0 +1,42 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0432]: unresolved imports `asend_kernel::HostNode`, `asend_kernel::HostedObject`, `asend_kernel::HostedReplica`, `asend_kernel::HostingAssignment`, `asend_kernel::HostingAssignmentState`, `asend_kernel::HostingError`, `asend_kernel::HostingEvent`, `asend_kernel::HostingEventKind`, `asend_kernel::HostingGrant`, `asend_kernel::HostingGrantKind`, `asend_kernel::HostingGrantState`, `asend_kernel::HostingLease`, `asend_kernel::HostingLeaseState`, `asend_kernel::HostingNodeState`, `asend_kernel::HostingObjectState`, `asend_kernel::HostingProviderKind`, `asend_kernel::HostingRepository`, `asend_kernel::HostingReplicaState`, `asend_kernel::HostingTargetKind`, `asend_kernel::HostingTenantScope`
+  --> crates/asend-store-sqlite/tests/hosting_contract.rs:7:16
+   |
+ 7 |     blake3_32, HostNode, HostedObject, HostedReplica, HostingAssignment, HostingAssignmentState,
+   |                ^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^ no `HostingAssignmentState` in the root
+   |                |         |             |              |
+   |                |         |             |              no `HostingAssignment` in the root
+   |                |         |             no `HostedReplica` in the root
+   |                |         no `HostedObject` in the root
+   |                no `HostNode` in the root
+ 8 |     HostingError, HostingEvent, HostingEventKind, HostingGrant, HostingGrantKind,
+   |     ^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^ no `HostingGrantKind` in the root
+   |     |             |             |                 |
+   |     |             |             |                 no `HostingGrant` in the root
+   |     |             |             no `HostingEventKind` in the root
+   |     |             no `HostingEvent` in the root
+   |     no `HostingError` in the root
+ 9 |     HostingGrantState, HostingLease, HostingLeaseState, HostingNodeState, HostingObjectState,
+   |     ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^
+10 |     HostingProviderKind, HostingRepository, HostingReplicaState, HostingTargetKind,
+   |     ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^
+11 |     HostingTenantScope, Subject,
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+help: a similar name exists in the module
+   |
+ 8 -     HostingError, HostingEvent, HostingEventKind, HostingGrant, HostingGrantKind,
+ 8 +     PairingError, HostingEvent, HostingEventKind, HostingGrant, HostingGrantKind,
+   |
+
+error[E0432]: unresolved imports `asend_store_sqlite::HostingManager`, `asend_store_sqlite::SqliteHostingFactory`
+  --> crates/asend-store-sqlite/tests/hosting_contract.rs:13:26
+   |
+13 | use asend_store_sqlite::{HostingManager, SqliteHostingFactory};
+   |                          ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^ no `SqliteHostingFactory` in the root
+   |                          |
+   |                          no `HostingManager` in the root
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-store-sqlite` (test "hosting_contract") due to 2 previous errors

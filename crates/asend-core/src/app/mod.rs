@@ -15,6 +15,7 @@ mod files;
 mod group_titles;
 #[cfg(feature = "messaging")]
 mod groups;
+mod hosting;
 mod inbox;
 mod members;
 #[cfg(feature = "messaging")]
@@ -31,14 +32,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use asend_kernel::config::HostingPlatformConfig;
 use asend_kernel::{
-    BindingRepository, Clock, FileError, MessageStore, MessageStoreFactory, OperationError,
-    OperationMutation, OperationPort, OperationStore, PersistError, StorageError, Subject,
+    BindingRepository, Clock, FileError, HostingContentStore, HostingRepository,
+    HostingStorageProbe, MessageStore, MessageStoreFactory, OperationError, OperationMutation,
+    OperationPort, OperationStore, PersistError, StorageError, Subject,
 };
 #[cfg(feature = "transfer")]
 use asend_kernel::{TransferFactory, TransferOperations, TransferStore};
 
 use crate::data_dir::DataDir;
+use crate::hosting_content::FileHostingContentStore;
+use crate::hosting_storage::SystemHostingStorageProbe;
 #[cfg(feature = "network")]
 use crate::identity::load_or_generate_in_dir;
 use crate::persist::PersistentJson;
@@ -54,6 +59,23 @@ pub use files::{
 pub use group_titles::GroupTitles;
 #[cfg(feature = "messaging")]
 pub use groups::{GroupMemberRequest, GroupSendOutcome, GroupSendRequest};
+pub use hosting::{
+    HostingAssignmentCreateRequest, HostingAssignmentHealth, HostingAssignmentRevokeRequest,
+    HostingCapacityAdmission, HostingCapacityAdmissionRequest, HostingCleanupOutcome,
+    HostingCleanupRequest, HostingContributionEnableRequest, HostingContributionStopRequest,
+    HostingContributionSummary, HostingContributionUploadRequest, HostingDeviceGrantRequest,
+    HostingExpiryOutcome, HostingFileImportRequest, HostingGrantRevokeRequest, HostingGrantSummary,
+    HostingGroupGrantRequest, HostingHealthCheck, HostingHealthProjection,
+    HostingLeaseAcquireRequest, HostingLeaseActivateRequest, HostingLeaseFreezeRequest,
+    HostingLeaseOutcome, HostingLeaseReconcileRequest, HostingLeaseRenewRequest,
+    HostingLeaseStageRequest, HostingLeaseUnfreezeRequest, HostingLocalSaveOutcome,
+    HostingLocalSaveRequest, HostingNodeRegisterRequest, HostingObjectCopyOutcome,
+    HostingObjectCopyRequest, HostingObjectPrepareRequest, HostingObjectPublishRequest,
+    HostingObjectRetrieveRequest, HostingObjectSummary, HostingPermitRequest,
+    HostingPlatformAccessAction, HostingPlatformAuditSummary, HostingPlatformLeaseSummary,
+    HostingPlatformOpsSnapshot, HostingRetrieveOutcome, HostingWorkspaceProjection,
+    HostingWriterAuthorization, UnavailableHostingRepository,
+};
 pub use members::{member_effective, MemberPermissionRequest};
 #[cfg(feature = "messaging")]
 pub use messages::{MessageSendOutcome, MessageSendRequest};
@@ -321,6 +343,10 @@ pub struct AppService {
     messages: Arc<dyn MessageStoreFactory>,
     #[cfg(feature = "transfer")]
     transfers: Arc<dyn TransferFactory>,
+    hosting: Arc<dyn HostingRepository>,
+    hosting_storage: Arc<dyn HostingStorageProbe>,
+    hosting_content: Arc<dyn HostingContentStore>,
+    hosting_platform: HostingPlatformConfig,
     #[cfg(feature = "messaging")]
     relay_lock: Arc<tokio::sync::Mutex<()>>,
     notices_lock: Arc<Mutex<()>>,
@@ -354,6 +380,7 @@ impl AppService {
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
         transfers: Arc<dyn TransferFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
         Self::assemble(
             data_dir.root().to_path_buf(),
@@ -362,6 +389,7 @@ impl AppService {
             clock,
             messages,
             transfers,
+            hosting,
         )
     }
 
@@ -373,8 +401,11 @@ impl AppService {
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
         transfers: Arc<dyn TransferFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
-        Self::assemble(data_dir, bindings, operations, clock, messages, transfers)
+        Self::assemble(
+            data_dir, bindings, operations, clock, messages, transfers, hosting,
+        )
     }
 
     /// Local/read-only application composition without file-transfer wiring.
@@ -384,6 +415,7 @@ impl AppService {
         operations: Arc<dyn OperationPort>,
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
         Self::with_local_ports(
             data_dir.root().to_path_buf(),
@@ -391,6 +423,7 @@ impl AppService {
             operations,
             clock,
             messages,
+            hosting,
         )
     }
 
@@ -400,6 +433,7 @@ impl AppService {
         operations: Arc<dyn OperationPort>,
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
         #[cfg(feature = "transfer")]
         {
@@ -410,12 +444,28 @@ impl AppService {
                 clock,
                 messages,
                 Arc::new(UnavailableTransfers),
+                hosting,
             )
         }
         #[cfg(not(feature = "transfer"))]
         {
-            Self::assemble_local(data_dir, bindings, operations, clock, messages)
+            Self::assemble_local(data_dir, bindings, operations, clock, messages, hosting)
         }
+    }
+
+    pub fn with_hosting_storage_probe(mut self, probe: Arc<dyn HostingStorageProbe>) -> Self {
+        self.hosting_storage = probe;
+        self
+    }
+
+    pub fn with_hosting_content_store(mut self, store: Arc<dyn HostingContentStore>) -> Self {
+        self.hosting_content = store;
+        self
+    }
+
+    pub fn with_hosting_platform_config(mut self, config: HostingPlatformConfig) -> Self {
+        self.hosting_platform = config;
+        self
     }
 
     #[cfg(feature = "transfer")]
@@ -426,6 +476,7 @@ impl AppService {
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
         transfers: Arc<dyn TransferFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
         Self {
             data_dir,
@@ -434,6 +485,10 @@ impl AppService {
             clock,
             messages,
             transfers,
+            hosting,
+            hosting_storage: Arc::new(SystemHostingStorageProbe),
+            hosting_content: Arc::new(FileHostingContentStore),
+            hosting_platform: HostingPlatformConfig::default(),
             relay_lock: Arc::new(tokio::sync::Mutex::new(())),
             notices_lock: Arc::new(Mutex::new(())),
             members_lock: Arc::new(Mutex::new(())),
@@ -451,6 +506,7 @@ impl AppService {
         operations: Arc<dyn OperationPort>,
         clock: Arc<dyn Clock>,
         messages: Arc<dyn MessageStoreFactory>,
+        hosting: Arc<dyn HostingRepository>,
     ) -> Self {
         Self {
             data_dir,
@@ -458,6 +514,10 @@ impl AppService {
             operations,
             clock,
             messages,
+            hosting,
+            hosting_storage: Arc::new(SystemHostingStorageProbe),
+            hosting_content: Arc::new(FileHostingContentStore),
+            hosting_platform: HostingPlatformConfig::default(),
             #[cfg(feature = "messaging")]
             relay_lock: Arc::new(tokio::sync::Mutex::new(())),
             notices_lock: Arc::new(Mutex::new(())),

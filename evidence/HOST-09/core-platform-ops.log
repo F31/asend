@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.47s
+     Running tests/hosting_platform_ops.rs (target/debug/deps/hosting_platform_ops-27fc1fd25ce03143)
+
+running 2 tests
+test platform_ops_cannot_bypass_group_owner_credentials_or_force_takeover ... ok
+test platform_ops_snapshot_is_public_tenant_scoped_and_access_is_audited ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+

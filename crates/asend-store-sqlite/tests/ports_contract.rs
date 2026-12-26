@@ -1847,6 +1847,75 @@ impl TransferOperations for MemFileManager {
         Ok(())
     }
 
+    fn save_local_object(
+        &self,
+        key: &TransferKey,
+        manifest: &FileManifest,
+        bytes: &[u8],
+        final_digest: [u8; 32],
+        now_ms: u64,
+        conversation_id: Option<[u8; 16]>,
+    ) -> Result<CommitEcho, FileError> {
+        if key.transfer_id != manifest.transfer_id {
+            return Err(FileError::InvalidManifest("transfer_id mismatch"));
+        }
+        let entry = match manifest.entries.as_slice() {
+            [entry] if entry.kind == 1 && entry.size == bytes.len() as u64 => entry,
+            _ => {
+                return Err(FileError::InvalidManifest(
+                    "local save requires one regular top-level file",
+                ))
+            }
+        };
+        let computed = asend_kernel::compute_final_digest(
+            &manifest.manifest_id,
+            &[asend_kernel::blake3_32(bytes)],
+        );
+        if computed != final_digest {
+            return Err(FileError::FinalDigestMismatch);
+        }
+        if conversation_id.is_some_and(|id| id.iter().all(|byte| *byte == 0)) {
+            return Err(FileError::InvalidManifest("zero conversation_id"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            self.associate_conversation(key.transfer_id, conversation_id)?;
+        }
+        self.create_offer_sync(key, manifest, now_ms)?;
+        self.accept_on_sync(key, now_ms, [0u8; 32])?;
+        let mut state = self.state.lock().unwrap();
+        let transfer = state
+            .transfers
+            .iter_mut()
+            .find(|t| t.key == *key)
+            .ok_or(FileError::InvalidState)?;
+        if transfer.manifest.entries.len() != 1
+            || transfer.manifest.entries[0].file_id != entry.file_id
+        {
+            return Err(FileError::InvalidState);
+        }
+        transfer.confirmed.insert(entry.file_id, entry.size);
+        transfer.state = TransferState::Saved;
+        transfer.final_digest = Some(final_digest);
+        transfer.direction = "incoming".into();
+        let conversation_id = transfer.conversation_id;
+        let epoch = transfer.epoch;
+        let next_id = state.events.len() as i64 + 1;
+        state.events.push(FileEvent {
+            event_id: next_id,
+            transfer_id: key.transfer_id,
+            conversation_id,
+            direction: "incoming".into(),
+            state: TransferState::Saved.as_str().into(),
+            at_ms: now_ms,
+        });
+        Ok(CommitEcho {
+            transfer_id: key.transfer_id,
+            manifest_id: manifest.manifest_id,
+            final_digest,
+            route_epoch: epoch,
+        })
+    }
+
     fn status_async<'a>(
         &'a self,
         key: &'a TransferKey,
@@ -2383,6 +2452,49 @@ async fn exercise_transfer_ports(operations: &dyn TransferOperations, store: &dy
     assert_eq!(events[0].transfer_id, saved_id);
     assert_eq!(events[0].state, "SAVED");
     assert_eq!(events[0].conversation_id, Some(conversation_id));
+
+    let local_id = [0x94u8; 16];
+    let local_key = TransferKey::new(local, origin, endpoint, local_id);
+    let local_manifest = FileManifest::build(
+        local_id,
+        4096,
+        vec![ManifestEntry::new(1, "local-save.bin", 4, 1).unwrap()],
+    )
+    .unwrap();
+    let local_bytes = b"data";
+    let local_digest = asend_kernel::compute_final_digest(
+        &local_manifest.manifest_id,
+        &[asend_kernel::blake3_32(local_bytes)],
+    );
+    let echo = operations
+        .save_local_object(
+            &local_key,
+            &local_manifest,
+            local_bytes,
+            local_digest,
+            3_500,
+            Some(conversation_id),
+        )
+        .unwrap();
+    assert_eq!(echo.final_digest, local_digest);
+    let summaries = store.sanitized_transfers().unwrap();
+    let local_saved = summaries
+        .iter()
+        .find(|summary| summary.transfer_id == local_id)
+        .unwrap();
+    assert_eq!(local_saved.state, TransferState::Saved);
+    assert_eq!(local_saved.direction, "incoming");
+    assert!(local_saved.saved_evidence);
+    assert_eq!(local_saved.final_digest, Some(local_digest));
+    assert_eq!(local_saved.conversation_id, Some(conversation_id));
+    if operations.root().join("staging").exists() {
+        // SQLite adapter stages and publishes under its configured root;
+        // the in-memory contract double only tracks state.
+        let local = operations.root().join("output").join("local-save.bin");
+        if local.exists() {
+            assert_eq!(std::fs::read(local).unwrap(), local_bytes);
+        }
+    }
     assert!(operations.root().is_dir());
 }
 

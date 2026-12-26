@@ -1,0 +1,538 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6m 29s
+     Running unittests src/lib.rs (target/debug/deps/asend_core-aef22b04cbaa1315)
+
+running 2 tests
+test transfer::common::tests::manifest_pages_respect_byte_budget_and_flatten ... ok
+test persist::tests::interrupted_write_keeps_previous_state_and_removes_temp_file ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/app_service.rs (target/debug/deps/app_service-d5b488618b87f371)
+
+running 3 tests
+test caller_context_target_trust_and_operations_match_across_adapters ... ok
+test message_send_authorization_is_identical_for_desktop_and_cli_callers ... ok
+test real_sqlite_contract_for_conversations_groups_and_file_operations ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/arc06_runtime.rs (target/debug/deps/arc06_runtime-a6cd3d142b052de3)
+
+running 3 tests
+test small_message_is_scheduled_alongside_large_file_work ... ok
+test runtime_budget_caps_connections_disk_jobs_and_releases_on_cancel_exit ... ok
+test single_data_acceptor_routes_two_authorized_senders_interleaved ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+     Running tests/architecture.rs (target/debug/deps/architecture-06fe9f1772d25e96)
+
+running 25 tests
+test storage_domain_types_do_not_depend_on_sqlite ... ok
+test binding_store_is_in_memory_and_repository_owns_versioned_persistence ... ok
+test runtime_owns_context_and_single_data_acceptor ... ok
+test startup_entries_expose_build_capabilities_and_config_validation ... ok
+test ports_are_split_by_consumer_and_implemented_by_the_sqlite_adapter_crate ... ok
+test hosting_domain_stays_pure_and_adapter_owns_bounded_storage ... ok
+test sqlite_stores_use_bounded_writer_and_read_only_queries ... ok
+test adapters_do_not_contain_legacy_schema_migration_paths ... ok
+test hosting_platform_ops_and_remote_control_contract_stay_local_and_unfrozen ... ok
+test business_paths_use_central_configuration_defaults ... ok
+test hosting_application_service_and_desktop_adapter_keep_authorization_centralized ... ok
+test ci_rules_baseline_and_architecture_docs_are_checked_in ... ok
+test desktop_http_tracks_connections_and_orders_shutdown ... ok
+test sqlite_adapter_crate_owns_schema_sql_and_bounded_io ... ok
+test desktop_operations_use_unified_store_without_network_locks ... ok
+test desktop_is_split_into_modules_with_typed_requests_and_unified_state_persistence ... ok
+test shared_application_service_owns_authorization_and_adapters_are_thin ... ok
+test dependency_graph_keeps_sqlite_adapter_separate_from_core ... ok
+test protocol_crate_is_pure_zero_dependency_codec_boundary ... ok
+test workspace_features_define_trimmed_profiles_without_security_opt_out ... ok
+test core_domain_application_and_runtime_have_no_sqlite_or_sql_strings ... ok
+test kernel_crate_owns_domain_ports_errors_without_infrastructure_adapters ... ok
+test tests_use_portable_temp_paths ... ok
+test dead_code_and_legacy_wrappers_are_removed_from_sources ... ok
+test independent_profile_dependency_trees_trim_components ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.49s
+
+     Running tests/binding_repository.rs (target/debug/deps/binding_repository-7d6322f9807fd07d)
+
+running 3 tests
+test binding_repository_checks_revision_and_corrupt_documents ... ok
+test binding_repository_read_only_write_failure_cleanup_and_restart_after_revoke ... ok
+test stale_runtime_snapshot_cannot_overwrite_newer_revoke_and_revokes_serialize ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/business_session.rs (target/debug/deps/business_session-81ef45cddde70874)
+
+running 8 tests
+test capability_rules_and_channel_mapping ... ok
+test disabled_provider_rejects_without_listening_or_fallback ... ok
+test handshake_abort_leaves_pending_binding_inactive ... ok
+test graceful_shutdown_sends_tls_close_notify ... ok
+test missing_required_capability_fails_and_does_not_activate_binding ... ok
+test same_name_different_endpoint_rejected ... ok
+test loopback_business_handshake_negotiates_and_shares_t_for_c_and_m ... ok
+test wrong_entry_alpn_and_business_ping_before_hello_rejected ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/conversation_history.rs (target/debug/deps/conversation_history-9432bdc9468ef3ea)
+
+running 2 tests
+test conversation_drafts_are_isolated_persisted_and_cleared ... ok
+test stable_conversation_history_and_read_state ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/data_dir_persistence.rs (target/debug/deps/data_dir_persistence-bf81a88835e2da7a)
+
+running 7 tests
+test data_dir_rejects_second_writer_and_allows_read_only_access ... ok
+test writable_data_dir_cleans_only_stale_state_temp_files_after_lock ... ok
+test persistent_json_rejects_corrupt_missing_and_unknown_versions_without_overwrite ... ok
+test binding_store_uses_versioned_atomic_persistence ... ok
+test persistent_json_concurrent_writers_use_unique_temp_files_and_leave_valid_state ... ok
+test persistent_json_rejects_revision_conflict_and_readonly_target ... ok
+test persistent_json_writes_versioned_revisioned_file_and_strips_metadata ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/delivery.rs (target/debug/deps/delivery-669b35978637607f)
+
+running 3 tests
+test envelope_time_and_target_validation_rejects_without_rows_or_receipt ... ok
+test two_independent_directories_dedup_conflict_and_receipt_binding ... ok
+test loopback_business_send_deliver_receipt_and_lost_receipt_retry ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests/files_summary.rs (target/debug/deps/files_summary-c160b472edaf472f)
+
+running 2 tests
+test resource_reference_preassociates_conversation_before_offer ... ok
+test outgoing_saved_record_marks_saved_evidence_and_conversation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/hosting_acceptance.rs (target/debug/deps/hosting_acceptance-242ab22d87ea87b4)
+
+running 4 tests
+test nd06_device_allow_without_group_delegation_scope_is_rejected ... ok
+test nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated ... ok
+test nd13_after_switch_old_writer_restart_and_old_generation_are_rejected ... ok
+test nd07_device_revocation_after_group_delegation_stops_new_permits_and_writes_without_fallback ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests/hosting_capacity_health.rs (target/debug/deps/hosting_capacity_health-1df5347197c912f4)
+
+running 4 tests
+test capacity_formula_requires_free_bytes_to_cover_reserve_worst_case_and_floor ... ok
+test system_storage_probe_reports_real_free_bytes_and_read_only_directory ... ok
+test capacity_admission_rejects_enospc_read_only_quota_overflow_and_revocation ... ok
+test hosting_health_is_dynamic_honest_and_never_claims_unverified_or_unreachable_state ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/hosting_content.rs (target/debug/deps/hosting_content-cee9a431a84b292d)
+
+running 5 tests
+test source_unreachable_and_oversize_retention_limits_are_explicit ... ok
+test file_import_flow_publishes_real_file_and_retry_after_missing_source_is_idempotent ... ok
+test hosted_object_lifecycle_copies_offline_source_publishes_and_retrieves_without_claiming_saved ... ok
+test digest_mismatch_on_source_and_hosted_bytes_is_rejected_and_marks_replica_degraded ... ok
+test expired_and_revoked_objects_reject_retrieval ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/hosting_grants.rs (target/debug/deps/hosting_grants-8a76968415a9170c)
+
+running 1 test
+test device_and_group_grants_require_double_authorization_and_reject_expiry_revocation_revisions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/hosting_handover_faults.rs (target/debug/deps/hosting_handover_faults-a920b2f0c5a2cdb8)
+
+running 3 tests
+test nd12_unfreeze_rejected_after_activation_registration ... ok
+test nd14_response_lost_partial_activation_blocks_dual_unfreeze_and_recovers_authoritatively ... ok
+test nd12_explicit_unfreeze_allowed_only_before_registration_without_active_target ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/hosting_migration.rs (target/debug/deps/hosting_migration-60f64997ccb71f88)
+
+running 2 tests
+test hosting_restart_recovery_adopts_orphan_lease_and_repairs_partial_activation ... ok
+test assignment_lease_single_writer_and_migration_require_isolated_old_writer ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/hosting_platform.rs (target/debug/deps/hosting_platform-493d9ec763af9946)
+
+running 3 tests
+test platform_mode_defaults_disabled_and_requires_explicit_typed_cli_opt_in ... ok
+test platform_service_subject_cannot_use_group_owner_credentials_or_permits ... ok
+test tenant_isolation_scopes_health_events_cleanup_and_rejects_cross_tenant_access ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/hosting_platform_ops.rs (target/debug/deps/hosting_platform_ops-27fc1fd25ce03143)
+
+running 2 tests
+test platform_ops_cannot_bypass_group_owner_credentials_or_force_takeover ... ok
+test platform_ops_snapshot_is_public_tenant_scoped_and_access_is_audited ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/hosting_resource_ledger.rs (target/debug/deps/hosting_resource_ledger-eb54d08f6133812b)
+
+running 2 tests
+test nd42_bandwidth_resource_ledger_limits_retrieval_persists_across_restart_and_resets_by_window ... ok
+test nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests/hosting_revocation.rs (target/debug/deps/hosting_revocation-765e5aa49c827733)
+
+running 4 tests
+test grant_revocation_stops_new_permits_assignments_and_existing_submissions_without_fallback ... ok
+test assignment_revocation_and_cleanup_are_partial_honest_audited_and_idempotent ... ok
+test expiry_sweep_marks_grants_assignments_and_objects_expired_and_blocks_new_work ... ok
+test group_and_runtime_permit_revocation_cascade_and_write_audit_events ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/m0_2_discovery_group.rs (target/debug/deps/m0_2_discovery_group-60b83000aedabe39)
+
+running 15 tests
+test discovery_response_delay_bounds ... ok
+test discovery_active_probe_budget_per_interface ... ok
+test discovery_cadence_interval_jitter_and_pause ... ok
+test discovery_random_jitter_bounds_and_random_cadence ... ok
+test group_endpoint_keys_config_validates_entries_and_members ... ok
+test discovery_responder_rate_limit_and_dedup ... ok
+test discovery_packet_codec_strict_and_cache_expiry ... ok
+test scheduled_group_missing_endpoint_key_rejects_without_deliveries ... ok
+test group_members_persist_sorted_and_revoke ... ok
+test udp_probe_once_respond_once_and_probe_id_matching ... ok
+test fixed_group_validation_quota_single_transaction_and_incoming_stranger_rejected ... ok
+test fixed_group_dispatch_online_per_endpoint_receipts_and_offline_listed_separately ... ok
+test discovery_same_alias_only_pinned_binding_receives ... ok
+test discovery_responder_responds_once_with_bounded_delay ... ok
+test fixed_group_dispatch_runs_target_handshakes_concurrently ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+     Running tests/m0_3_files.rs (target/debug/deps/m0_3_files-03b6f2b54e1d7948)
+
+running 10 tests
+test manifest_validation_and_digests ... ok
+test cancellable_file_hash_stops_on_flag ... ok
+test concurrent_resume_busy_and_same_id_replay ... ok
+test committing_local_phase_guards_skip_and_idempotent_finish ... ok
+test resume_replay_and_ticket_bind_original_control_identity ... ok
+test interruption_resume_new_epoch_and_checkpoint ... ok
+test check_stage_timeout_pauses_and_valid_check_computes_digest ... ok
+test committing_timeout_fails_intent_and_keeps_published_recoverable ... ok
+test crash_before_and_after_rename_and_lost_saved_reconcile ... ok
+test block_order_duplicate_conflict_hash_and_completion_barrier ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests/m0_3_files_wire.rs (target/debug/deps/m0_3_files_wire-22d90be4e47e48d7)
+
+running 2 tests
+test file_control_frames_roundtrip_and_nested_entry_strict ... ok
+test data_channel_open_blocks_data_end_ticket_consumption_and_large_block ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/m0_3_transfer_control.rs (target/debug/deps/m0_3_transfer_control-7f4b22241ac3a159)
+
+running 4 tests
+test cancel_reject_and_pause_terminal_guards ... ok
+test control_offer_manifest_accept_data_ready_commit_saved_end_to_end ... ok
+test resume_control_after_data_disconnect_status_paused_and_stale_epoch ... ok
+test same_resume_id_replays_ranges_and_accept_while_waiting_d ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s
+
+     Running tests/m0_4_business_duplex.rs (target/debug/deps/m0_4_business_duplex-0b0eb622d3b797f5)
+
+running 1 test
+test business_duplex_concurrent_read_write_timer_pump_and_shutdown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/m0_4_business_timeout.rs (target/debug/deps/m0_4_business_timeout-718316ccdaf5f1c7)
+
+running 1 test
+test business_read_timeout_is_configurable_and_recovers_for_ping_pong ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests/m0_4_credit.rs (target/debug/deps/m0_4_credit-bf7a81b3c899771b)
+
+running 3 tests
+test credit_window_rejects_overflow_in_grant_and_consume ... ok
+test credit_window_consumes_bytes_and_ignores_regressions ... ok
+test credit_window_matches_contract_vectors ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/m0_4_data_driver.rs (target/debug/deps/m0_4_data_driver-2864414cea66c4f6)
+
+running 3 tests
+test periodic_sampler_respects_interval_and_escalates_after_three_windows ... ok
+test message_classification_frame_length_and_file_slot_accounting ... ok
+test data_driver_sends_ordered_frames_on_real_tls_and_releases_slots ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/m0_4_data_duplex.rs (target/debug/deps/m0_4_data_duplex-9b8abad23bbac85a)
+
+running 6 tests
+test data_duplex_pumps_external_and_command_blocks_concurrently ... ok
+test data_split_halves_read_write_concurrently ... ok
+test data_read_timeout_is_configurable_and_recovers ... ok
+test data_read_timeout_retains_partial_frame ... ok
+test slow_consumer_backpressure_preserves_all_blocks ... ok
+test data_write_timeout_retries_same_frame_without_duplicate ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/m0_4_discovery_loop.rs (target/debug/deps/m0_4_discovery_loop-ce22026f077ebeab)
+
+running 3 tests
+test discovery_service_caches_active_probe_response ... ok
+test discovery_service_probe_round_sends_bounded_probe ... ok
+test discovery_service_ignores_malformed_packets_and_stops_on_signal ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/m0_4_driver.rs (target/debug/deps/m0_4_driver-b365d39cb45b4f44)
+
+running 1 test
+test scheduler_driver_pumps_real_business_connection_with_revocation_and_shutdown ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/m0_4_endpoint_isolation.rs (target/debug/deps/m0_4_endpoint_isolation-afece56a7ed5aa04)
+
+running 2 tests
+test global_data_batch_rotates_endpoints_round_robin ... ok
+test scheduler_drains_only_requested_endpoint_and_keeps_other_work ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m0_4_file_errors.rs (target/debug/deps/m0_4_file_errors-cfc9f2f2238c6b14)
+
+running 1 test
+test block_hash_mismatch_reports_paused_state_reason ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/m0_4_file_ticket.rs (target/debug/deps/m0_4_file_ticket-586b96ca4ad52056)
+
+running 1 test
+test bad_ticket_closes_d_keeps_control_and_good_ticket_opens_writing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+     Running tests/m0_4_file_timeouts.rs (target/debug/deps/m0_4_file_timeouts-cc591b024901b780)
+
+running 16 tests
+test sender_returns_rejected_code_from_receiver ... ok
+test sender_accept_timeout_when_receiver_never_answers ... ok
+test resume_report_uses_single_total_timeout ... ok
+test manual_confirmation_control_disconnect_discards_pending ... ok
+test receiver_policy_reject_sends_code_without_persisting ... ok
+test manual_confirmation_deny_rejects_without_persisting ... ok
+test manifest_page_timeout_rejects_unaccepted_invite_without_persisting ... ok
+test source_changed_after_ready_cancels_and_errors ... ok
+test receiver_rejects_manifest_digest_mismatch_with_reject_frame ... ok
+test receive_manifest_respects_global_budget_and_rejects ... ok
+test manual_confirmation_allow_sends_accept ... ok
+test manual_confirmation_timeout_rejects_without_persisting ... ok
+test expired_ticket_sends_state_and_keeps_control ... ok
+test receive_with_load_uses_rx_slot_and_releases ... ok
+test ready_timeout_pauses_transfer ... ok
+test open_d_wait_timeout_pauses_armed_transfer ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+     Running tests/m0_4_file_wait_d.rs (target/debug/deps/m0_4_file_wait_d-3f060cd5050b9247)
+
+running 1 test
+test status_then_cancel_while_waiting_for_data_channel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+     Running tests/m0_4_file_writing.rs (target/debug/deps/m0_4_file_writing-e3dde63f5482fb1d)
+
+running 1 test
+test status_then_cancel_while_writing_data ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/m0_4_load.rs (target/debug/deps/m0_4_load-34a8a46dcb7520c2)
+
+running 6 tests
+test shutdown_reclaims_resources_and_enforces_timeout ... ok
+test congestion_levels_hysteresis_example_and_st15_recovery ... ok
+test revocation_stops_new_writes_and_shutdown_marks_unfinished_paused ... ok
+test node_budget_limits_no_partial_reservations_and_raii_release ... ok
+test data_receiver_rx_slot_backpressure_and_release ... ok
+test mixed_text_control_and_file_blocks_with_budget_peaks_and_revocation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/m0_4_mdns_model.rs (target/debug/deps/m0_4_mdns_model-203d2a466510d4fa)
+
+running 4 tests
+test advertisement_rejects_bad_fields_and_registrar_blocks_duplicate ... ok
+test txt_validation_enforces_kind_rules ... ok
+test cache_caps_ttl_dedups_by_interface_address_scope_port_and_kind ... ok
+test instance_label_is_32_lower_hex_and_validated ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m0_4_mdns_udp.rs (target/debug/deps/m0_4_mdns_udp-f8499563dc8d474c)
+
+running 7 tests
+test udp_mdns_backend_validates_advertisement_before_sending ... ok
+test mdns_backend_rejects_unauthorized_interface_and_encodes_known_answers ... ok
+test mdns_bind_multicast_v4_on_loopback_joins_group ... ok
+test mdns_responder_serve_loop_answers_until_stopped ... ok
+test mdns_register_with_conflict_check_rejects_same_instance_different_endpoint ... ok
+test udp_mdns_backend_announces_and_browses_q_service ... ok
+test mdns_responder_answers_query_and_suppresses_known_answer ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+     Running tests/m0_4_platform_handle.rs (target/debug/deps/m0_4_platform_handle-d44fd07f8f23a61b)
+
+running 2 tests
+test shutdown_handle_owns_os_handle_and_releases_on_drop ... ok
+test platform_exit_codes_are_conventional ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/m0_4_runtime.rs (target/debug/deps/m0_4_runtime-53faeb3d99166cf8)
+
+running 4 tests
+test runtime_defaults_keep_extensions_and_public_upload_off ... ok
+test runtime_starts_scheduler_and_shutdown_pauses_queued_work ... ok
+test runtime_accept_without_listener_is_rejected ... ok
+test runtime_listener_accepts_approved_business_connection_and_shuts_down ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/m0_4_sampler_task.rs (target/debug/deps/m0_4_sampler_task-2d5b49ab24716cb8)
+
+running 1 test
+test background_sampler_escalates_after_three_windows_and_stops ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/m0_4_scheduler.rs (target/debug/deps/m0_4_scheduler-71b759d0cc75c75b)
+
+running 13 tests
+test automatic_in_flight_timeout_expires_via_sample_and_mixed_fairness_holds ... ok
+test drr_borrows_unused_shares_for_active_priorities ... ok
+test congestion_halves_drain_capacity_and_pressure_is_observed ... ok
+test pressure_sampling_reclaims_expired_when_max_age_configured ... ok
+test automatic_pressure_sampling_escalates_and_recovers ... ok
+test endpoint_drr_deficits_are_isolated ... ok
+test p0_burst_limit_control_first_and_peak_budget ... ok
+test limits_no_partial_revocation_drops_only_target_and_shutdown_pauses_queue ... ok
+test drr_weights_8_4_2_1_and_per_endpoint_round_robin ... ok
+test paused_queues_requeue_on_resume_with_budgets_and_revocation ... ok
+test in_flight_timeout_cancel_releases_budget_and_late_complete_is_idempotent ... ok
+test expired_queued_items_are_reclaimed_and_budgets_released ... ok
+test paused_queues_requeue_all_classes_and_rollback_on_budget_failure ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/m0_4_shutdown_signal.rs (target/debug/deps/m0_4_shutdown_signal-72bb5acc2ee1a10c)
+
+running 1 test
+test unix_shutdown_signal_watcher_triggers_stopping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/m0_4_streaming.rs (target/debug/deps/m0_4_streaming-798865c0b72d4337)
+
+running 1 test
+test streaming_digest_matches_memory_for_multi_chunk_and_empty_files ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/m0_4_transfer_scheduled.rs (target/debug/deps/m0_4_transfer_scheduled-d6b1c315ceddd9ca)
+
+running 2 tests
+test scheduled_file_transfer_routes_control_and_data_through_scheduler ... ok
+test scheduled_resume_uses_scheduler_and_completes_saved ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+     Running tests/m1_assist.rs (target/debug/deps/m1_assist-19244e837710bb2d)
+
+running 3 tests
+test invalid_selection_limits_and_instruction_text_is_only_cited_data ... ok
+test revoked_source_blocks_citation_confirmation_and_regeneration ... ok
+test summary_cites_selected_sources_and_requires_explicit_confirmation ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/operations.rs (target/debug/deps/operations-8e285b122f1035ad)
+
+running 2 tests
+test operation_repository_begin_update_revision_conflict_and_corruption ... ok
+test operation_repository_serializes_concurrent_updates_and_preserves_write_failures ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/pairing.rs (target/debug/deps/pairing-f54037a946a95d16)
+
+running 12 tests
+test pairing_window_limits_connections_failures_and_expiry ... ok
+test binding_entries_report_active_pending_expired_and_revoked ... ok
+test pair_code_format_is_strict_lowercase_hex ... ok
+test bindings_pending_persist_restart_and_activation_rules ... ok
+test pairing_session_rejects_wrong_nonce_and_business_frames_and_timeout ... ok
+test strict_pairing_session_confirm_and_error_paths ... ok
+test pairing_session_cancel_produces_cancelled_and_no_storage ... ok
+test certificate_profile_validation_and_rejections ... ok
+test certificate_profile_negative_profiles_rejected ... ok
+test accept_pairing_ignores_non_tls_probe_connection ... ok
+test loopback_tls_pairing_confirm_then_reconnect_pinned_pending_until_agree ... ok
+test pairing_connection_rejects_business_frame_over_tls ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests/read_only_store.rs (target/debug/deps/read_only_store-6fddf74160b8f6e9)
+
+running 1 test
+test read_only_store_snapshots_metadata_and_rejects_writes_without_creating_missing_db ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/support.rs (target/debug/deps/support-a91b4b81096c6b68)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests asend_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

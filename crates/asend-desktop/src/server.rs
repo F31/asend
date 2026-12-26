@@ -14,7 +14,11 @@ pub(crate) fn check_legacy_operation_files(data_dir: &Path) -> Result<(), String
     Ok(())
 }
 
-pub(crate) async fn serve(data_dir: &Path, bind: SocketAddr) -> i32 {
+pub(crate) async fn serve(
+    data_dir: &Path,
+    bind: SocketAddr,
+    platform: HostingPlatformConfig,
+) -> i32 {
     if let Err(error) = asend_kernel::config::DesktopHttpConfig::default().validate() {
         eprintln!("asend-desktop serve failed: invalid configuration: {error}");
         return 2;
@@ -56,12 +60,26 @@ pub(crate) async fn serve(data_dir: &Path, bind: SocketAddr) -> i32 {
         .iter()
         .map(|host| format!("http://{host}"))
         .collect();
-    let app = open_app(&_data_dir_guard);
+    let app = match open_app_with_platform(&_data_dir_guard, platform) {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("asend-desktop serve failed: {error}");
+            return 1;
+        }
+    };
     if let Err(error) = check_legacy_operation_files(data_dir) {
         eprintln!("asend-desktop serve failed: {error}");
         return 1;
     }
     if let Err(error) = app.recover_operations() {
+        eprintln!("asend-desktop serve failed: {}", error.message);
+        return 1;
+    }
+    if let Err(error) = app.recover_hosting_state() {
+        eprintln!("asend-desktop serve failed: {}", error.message);
+        return 1;
+    }
+    if let Err(error) = app.expire_hosting_records() {
         eprintln!("asend-desktop serve failed: {}", error.message);
         return 1;
     }

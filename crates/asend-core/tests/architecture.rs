@@ -22,6 +22,632 @@ fn binding_store_is_in_memory_and_repository_owns_versioned_persistence() {
 }
 
 #[test]
+fn hosting_domain_stays_pure_and_adapter_owns_bounded_storage() {
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    for forbidden in [
+        "rusqlite",
+        "Connection",
+        "PRAGMA",
+        "CREATE TABLE",
+        "SELECT ",
+        "INSERT ",
+        "UPDATE ",
+        "DELETE ",
+        "std::fs",
+        "std::net",
+        "TcpStream",
+    ] {
+        assert!(
+            !domain.contains(forbidden),
+            "kernel hosting domain contains infrastructure detail {forbidden:?}"
+        );
+    }
+    for needle in [
+        "HostingRepository",
+        "HostingFactory",
+        "HostingError",
+        "HostingContentStore",
+        "HostingResourceLedger",
+        "HostingResourceScope",
+        "hosting_resource_ledger_id",
+        "HostingStorageCapabilities",
+        "HostingStorageDecisionDenial",
+        "HostingStorageRequirement",
+        "evaluate_hosting_storage_candidate",
+        "select_hosting_storage_candidate",
+        "HostingContribution",
+        "HostingContributionState",
+    ] {
+        assert!(domain.contains(needle), "hosting domain missing {needle}");
+    }
+    let adapter = include_str!("../../asend-store-sqlite/src/hosting_manager.rs");
+    for needle in [
+        "SqliteWriter",
+        "SqliteReader",
+        "SQLITE_OPEN_READ_ONLY",
+        "TransactionBehavior::Immediate",
+        "HOSTING_SCHEMA_SQL",
+        "CREATE TABLE hosting_nodes",
+        "CREATE TABLE hosting_resource_ledger",
+        "load_resource_ledger_conn",
+        "CREATE TABLE hosting_contributions",
+        "load_contribution_conn",
+    ] {
+        assert!(adapter.contains(needle), "hosting adapter missing {needle}");
+    }
+    assert!(!adapter.contains("Mutex<Connection>"));
+    assert!(!adapter.contains("ALTER TABLE"));
+    assert!(!adapter.contains("PRAGMA table_info"));
+    let config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(config.contains("HOSTING_SCHEMA_VERSION"));
+    assert!(config.contains("HOSTING_DB_FILE"));
+    assert!(config.contains("HOSTING_BANDWIDTH_WINDOW_MS"));
+    let lib = include_str!("../../asend-store-sqlite/src/lib.rs");
+    assert!(lib.contains("SqliteHostingFactory"));
+    assert!(lib.contains("HostingManager"));
+}
+
+#[test]
+fn hosting_application_service_and_desktop_adapter_keep_authorization_centralized() {
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "HostingRepository",
+        "create_hosting_device_grant",
+        "create_hosting_group_grant",
+        "issue_hosting_permit",
+        "authorize_hosting_action",
+        "create_hosting_assignment",
+        "acquire_hosting_lease",
+        "activate_hosting_lease",
+        "unfreeze_hosting_lease",
+        "HostingLeaseUnfreezeRequest",
+        "ROLLED_BACK_TARGET_NOT_ACTIVATED",
+        "ROLLED_BACK",
+        "UNFROZEN",
+        "authorize_hosting_write",
+        "recover_hosting_state",
+        "admit_hosting_capacity",
+        "hosting_health",
+        "revoke_hosting_grant",
+        "revoke_hosting_assignment",
+        "expire_hosting_records",
+        "cleanup_hosting_assignment",
+        "hosting_events",
+        "prepare_hosting_object",
+        "copy_hosting_object_replica",
+        "publish_hosting_object",
+        "retrieve_hosting_object",
+        "import_hosting_file",
+        "sync_assignment_storage_ledger",
+        "charge_hosting_bandwidth",
+        "HostingResourceLedger",
+        "HostingResourceScope",
+        "HOSTING_BANDWIDTH_LIMIT_EXCEEDED",
+        "HOSTING_BANDWIDTH_WINDOW_INVALID",
+        "hosting_storage_adapter_decision",
+        "ensure_hosting_storage_adapter_eligible",
+        "HostingStorageRequirement::StrictRevocation",
+        "evaluate_hosting_storage_candidate",
+        "save_hosting_object_local",
+        "HostingLocalSaveRequest",
+        "HostingLocalSaveOutcome",
+        "FILE_COMMIT_BARRIER_COMPLETED",
+        "HOSTING_LOCAL_SAVE_CONFLICT",
+        "enable_hosting_contribution",
+        "record_hosting_contribution_upload",
+        "stop_hosting_contribution",
+        "HOSTING_CONTRIBUTION_CONSENT_REQUIRED",
+        "HOSTING_CONTRIBUTION_NOT_OWNER",
+        "HOSTING_CONTRIBUTION_STOPPED",
+        "ContributionUpdated",
+        "hosting_platform_health",
+        "hosting_platform_events",
+        "hosting_platform_ops_snapshot",
+        "record_platform_operator_access",
+        "HostingPlatformAccessAction",
+        "PlatformAccess",
+        "PLATFORM_STATUS_READ",
+        "PLATFORM_EVENTS_READ",
+        "authorize_platform_operator",
+        "reject_platform_service_subject",
+        "HostingFileImportRequest",
+        "HostingGrantSummary",
+        "HOSTING_PLATFORM_DISABLED",
+        "HOSTING_PLATFORM_SERVICE_SUBJECT_MISMATCH",
+        "HOSTING_PLATFORM_SERVICE_SUBJECT_FORBIDDEN",
+        "HOSTING_PLATFORM_OPERATOR_UNAUTHORIZED",
+        "HostingTenantScope::SelfHosted",
+        "HOSTING_TAKEOVER_BLOCKED",
+        "HOSTING_SCOPE_EMPTY",
+        "HOSTING_GRANT_REVOKED",
+        "HOSTING_TENANT_MISMATCH",
+        "HOSTING_CAPACITY_INSUFFICIENT",
+        "HOSTING_STORAGE_READ_ONLY",
+        "HOSTING_STORAGE_ENOSPC",
+        "HOSTING_REPLICA_UNVERIFIED",
+        "HOSTING_SOURCE_UNREACHABLE",
+        "HOSTING_ASSIGNMENT_REVOKED",
+        "HOSTING_ASSIGNMENT_EXPIRED",
+        "HOSTING_GENERATION_STALE",
+        "HOSTING_CLEANUP_BLOCKED",
+        "CLEANUP_PARTIAL",
+        "USER_LOCAL_COPIES_NOT_VERIFIED",
+        "HOSTING_DIGEST_MISMATCH",
+        "HOSTING_CONTENT_DIGEST_MISMATCH",
+        "FILE_COMMIT_BARRIER_REQUIRED",
+    ] {
+        assert!(app.contains(needle), "hosting app missing {needle}");
+    }
+    let app_mod = include_str!("../src/app/mod.rs");
+    assert!(app_mod.contains("hosting: Arc<dyn HostingRepository>"));
+    assert!(app_mod.contains("hosting_content: Arc<dyn HostingContentStore>"));
+    assert!(app_mod.contains("hosting_platform: HostingPlatformConfig"));
+    assert!(app_mod.contains("with_hosting_platform_config"));
+    let kernel_config = include_str!("../../asend-kernel/src/config.rs");
+    for needle in [
+        "HostingPlatformConfig",
+        "HostingPlatformOverrides",
+        "HostingPlatformKey",
+        "--platform-enable",
+        "--platform-tenant",
+        "platform settings require explicit platform_enable=true",
+    ] {
+        assert!(
+            kernel_config.contains(needle),
+            "kernel config missing platform guard {needle}"
+        );
+    }
+    let state = include_str!("../../asend-desktop/src/state.rs");
+    assert!(state.contains("open_app_with_platform"));
+    assert!(state.contains("with_hosting_platform_config"));
+    let entry = include_str!("../../asend-desktop/src/entry.rs");
+    for needle in ["HostingPlatformOverrides", "--platform-enable"] {
+        assert!(entry.contains(needle), "desktop entry missing {needle}");
+    }
+    assert!(!entry.contains("std::env::var"));
+    let content_store = include_str!("../src/hosting_content.rs");
+    assert!(content_store.contains("FileHostingContentStore"));
+    assert!(content_store.contains("crate::persist::atomic_write"));
+    assert!(content_store.contains("fn capabilities(&self) -> HostingStorageCapabilities"));
+    assert!(content_store.contains("external_object_storage: false"));
+    assert!(content_store.contains("HostingStorageRevocationPropagation::Immediate"));
+    assert!(!content_store.contains("rusqlite"));
+    let adapter = include_str!("../../asend-desktop/src/hosting_api.rs");
+    let adapter_compact: String = adapter.split_whitespace().collect();
+    for needle in [
+        "recheck_write_permission",
+        "state.app.register_hosting_node",
+        "state.app.create_hosting_device_grant",
+        "state.app.create_hosting_group_grant",
+        "state.app.issue_hosting_permit",
+        "state.app.authorize_hosting_action",
+        "state.app.hosting_workspace",
+        "state.app.create_hosting_assignment",
+        "state.app.acquire_hosting_lease",
+        "state.app.import_hosting_file",
+        "state.app.revoke_hosting_grant",
+        "state.app.revoke_hosting_assignment",
+        "state.app.cleanup_hosting_assignment",
+        "state.app.save_hosting_object_local",
+        "state.app.enable_hosting_contribution",
+        "state.app.record_hosting_contribution_upload",
+        "state.app.stop_hosting_contribution",
+    ] {
+        assert!(
+            adapter.contains(needle) || adapter_compact.contains(needle),
+            "desktop hosting adapter missing {needle}"
+        );
+    }
+    for forbidden in ["rusqlite", "HostingManager", "CREATE TABLE", "SELECT "] {
+        assert!(
+            !adapter.contains(forbidden),
+            "desktop hosting adapter bypasses app service: {forbidden}"
+        );
+    }
+    let config = include_str!("../../asend-desktop/src/config.rs");
+    for route in [
+        "ROUTE_HOSTING_NODES",
+        "ROUTE_HOSTING_DEVICE_GRANTS",
+        "ROUTE_HOSTING_GROUP_GRANTS",
+        "ROUTE_HOSTING_PERMITS",
+        "ROUTE_HOSTING_AUTHORIZE",
+        "ROUTE_HOSTING_ASSIGNMENTS",
+        "ROUTE_HOSTING_ASSIGNMENTS_REVOKE",
+        "ROUTE_HOSTING_LEASES",
+        "ROUTE_HOSTING_OBJECTS_IMPORT",
+        "ROUTE_HOSTING_OBJECTS_SAVE",
+        "ROUTE_HOSTING_CONTRIBUTIONS",
+        "ROUTE_HOSTING_CONTRIBUTIONS_UPLOAD",
+        "ROUTE_HOSTING_CONTRIBUTIONS_STOP",
+        "ROUTE_HOSTING_GRANTS_REVOKE",
+        "ROUTE_HOSTING_CLEANUP",
+    ] {
+        assert!(config.contains(route), "missing hosting route {route}");
+    }
+    let requests = include_str!("../../asend-desktop/src/requests.rs");
+    for parser in [
+        "parse_hosting_node_body",
+        "parse_hosting_device_grant_body",
+        "parse_hosting_group_grant_body",
+        "parse_hosting_permit_body",
+        "parse_hosting_authorize_body",
+        "parse_hosting_assignment_body",
+        "parse_hosting_lease_body",
+        "parse_hosting_object_import_body",
+        "parse_hosting_object_save_body",
+        "parse_hosting_contribution_enable_body",
+        "parse_hosting_contribution_upload_body",
+        "parse_hosting_contribution_stop_body",
+        "parse_hosting_grant_revoke_body",
+        "parse_hosting_assignment_revoke_body",
+        "parse_hosting_cleanup_body",
+    ] {
+        assert!(requests.contains(parser), "missing hosting parser {parser}");
+    }
+    let hosting_cli = include_str!("../../asend-cli/src/hosting_cli.rs");
+    for needle in [
+        "import_hosting_file",
+        "revoke_hosting_grant",
+        "revoke_hosting_assignment",
+        "cleanup_hosting_assignment",
+        "save_hosting_object_local",
+        "enable_hosting_contribution",
+        "record_hosting_contribution_upload",
+        "stop_hosting_contribution",
+        "--allow-contribute",
+        "hosting-download",
+        "hosting-contribute-enable",
+        "hosting-contribute-upload",
+        "hosting-contribute-stop",
+        "hosting_health",
+        "hosting_events",
+        "HostingPlatformOverrides",
+        "open_app_with_platform",
+        "hosting-platform-status",
+        "hosting-platform-events",
+        "hosting-platform-export",
+        "record_platform_operator_access",
+        "hosting_platform_ops_snapshot",
+        "--platform-enable",
+        "--platform-tenant",
+        "provider=",
+    ] {
+        assert!(hosting_cli.contains(needle), "hosting cli missing {needle}");
+    }
+    for forbidden in [
+        "rusqlite",
+        "MessageStore::open",
+        "AppService::from_data_dir",
+    ] {
+        assert!(
+            !hosting_cli.contains(forbidden),
+            "hosting cli adapter bypasses app service: {forbidden}"
+        );
+    }
+    for forbidden in ["TcpStream", "TcpListener", "std::net"] {
+        assert!(
+            !hosting_cli.contains(forbidden),
+            "hosting cli ops must remain local/read-only without network: {forbidden}"
+        );
+    }
+    let cli_main = include_str!("../../asend-cli/src/main.rs");
+    assert!(cli_main.contains("hosting_cli::run"));
+    for command in [
+        "hosting-download",
+        "hosting-contribute-enable",
+        "hosting-contribute-upload",
+        "hosting-contribute-stop",
+        "hosting-platform-status",
+        "hosting-platform-events",
+        "hosting-platform-export",
+    ] {
+        assert!(cli_main.contains(command), "cli dispatch missing {command}");
+    }
+    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    for needle in [
+        "openHostingWizard",
+        "/api/v1/hosting/assignments",
+        "/api/v1/hosting/leases",
+        "/api/v1/hosting/objects/import",
+        "/api/v1/hosting/grants/revoke",
+        "/api/v1/hosting/assignments/revoke",
+        "/api/v1/hosting/cleanup",
+    ] {
+        assert!(app_js.contains(needle), "hosting UI missing {needle}");
+    }
+}
+
+#[test]
+fn hosting_platform_ops_and_remote_control_contract_stay_local_and_unfrozen() {
+    let contract =
+        include_str!("../../../docs/contracts/hosting-platform-remote-control-contract.md");
+    for needle in [
+        "DRAFT_NOT_FROZEN",
+        "NOT_RUN",
+        "双向 TLS",
+        "service_subject",
+        "tenant_id",
+        "operation_id",
+        "replay",
+        "revision",
+        "writer_generation",
+        "old_writer_isolated",
+        "SAVED",
+        "X101",
+        "r2",
+        "loopback",
+        "content bytes",
+        "独立审批",
+        "默认关闭",
+    ] {
+        assert!(
+            contract.contains(needle),
+            "remote control contract missing {needle}"
+        );
+    }
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("hosting_platform")
+            && !protocol.contains("HOSTING_PLATFORM")
+            && !protocol.contains("PlatformControl"),
+        "remote platform control must not be injected into r2 protocol frames"
+    );
+    let cli = include_str!("../../asend-cli/src/hosting_cli.rs");
+    for needle in [
+        "HostingPlatformAccessAction::StatusRead",
+        "HostingPlatformAccessAction::EventsRead",
+        "hosting_platform_ops_snapshot",
+        "record_platform_operator_access",
+        "write_performed=false",
+        "content_access=false",
+        "bypasses_user_grants=false",
+        "force_takeover=false",
+    ] {
+        assert!(cli.contains(needle), "platform ops cli missing {needle}");
+    }
+}
+
+#[test]
+fn hosting_storage_adapter_decision_rejects_non_strict_external_storage() {
+    let adr = include_str!("../../../docs/adr/ADR-008-hosting-storage-adapter-decision.md");
+    for needle in [
+        "ND39",
+        "不选入严格候选",
+        "PerRequestAuthorization",
+        "OpaqueCapabilityUrl",
+        "Immediate",
+        "Bounded",
+        "None",
+        "max_cache_ttl_ms",
+        "external_object_storage",
+        "HostOnly",
+        "ProviderVisible",
+        "region",
+        "不自动降级",
+        "SAVED",
+        "FileHostingContentStore",
+        "NOT_RUN",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "storage adapter ADR missing decision guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    let guard_count = app
+        .matches("ensure_hosting_storage_adapter_eligible()?")
+        .count();
+    assert!(
+        guard_count >= 5,
+        "hosting content write/read paths must recheck storage adapter eligibility"
+    );
+    assert!(app.contains("HOSTING_STORAGE_REVOCATION_UNPROVEN") || app.contains("as_reason_code"));
+}
+
+#[test]
+fn hosting_files101_local_save_and_contribution_are_default_off_and_reversible() {
+    let adr = include_str!("../../../docs/adr/ADR-009-hosting-files101-local-model.md");
+    for needle in [
+        "ND45",
+        "ND46",
+        "ND47",
+        "save_local_object",
+        "commit_prepare",
+        "publish_rename",
+        "commit_finish",
+        "incoming",
+        "device_owner_consent",
+        "contribute",
+        "STOPPED",
+        "NOT_RUN",
+        "不修改原生 r2 协议",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "files101 ADR missing decision guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "save_hosting_object_local",
+        "enable_hosting_contribution",
+        "record_hosting_contribution_upload",
+        "stop_hosting_contribution",
+        "hosting_workspace",
+        "HostingWorkspaceProjection",
+        "HostingObjectSummary",
+        "HostingContributionSummary",
+        "HOSTING_LOCAL_SAVE_CONFLICT",
+        "HOSTING_CONTRIBUTION_CONSENT_REQUIRED",
+        "HOSTING_CONTRIBUTION_NOT_OWNER",
+        "HOSTING_CONTRIBUTION_STOPPED",
+        "FILE_COMMIT_BARRIER_COMPLETED",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting files101 app missing {needle}"
+        );
+    }
+    let hosting_api = include_str!("../../asend-desktop/src/hosting_api.rs");
+    assert!(hosting_api.contains("state.app.hosting_workspace"));
+    for needle in [
+        "hosting_object_summary_json",
+        "hosting_contribution_summary_json",
+        "\"objects\"",
+        "\"contributions\"",
+    ] {
+        assert!(
+            hosting_api.contains(needle),
+            "desktop hosting workspace projection missing {needle}"
+        );
+    }
+    let summary_start = hosting_api
+        .find("fn hosting_object_summary_json")
+        .expect("hosting object summary serializer missing");
+    let summary_end = hosting_api
+        .find("pub(crate) fn hosting_health_json")
+        .expect("hosting health serializer missing");
+    assert!(summary_start < summary_end);
+    let summary_src = &hosting_api[summary_start..summary_end];
+    for forbidden in ["rusqlite", "storage_ref", "source_path", "operation_id"] {
+        assert!(
+            !summary_src.contains(forbidden),
+            "desktop hosting workspace projection summary must stay public: {forbidden}"
+        );
+    }
+    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    for needle in [
+        "hosting-files101",
+        "hosting-member-domain",
+        "hosting-save-filename",
+        "hosting-contribute-consent",
+        "hosting-contribute-bandwidth",
+        "hosting-contribute-expiry-ms",
+        "/api/v1/hosting/objects/save",
+        "/api/v1/hosting/contributions",
+        "/api/v1/hosting/contributions/stop",
+        "hosting-save-",
+        "hosting-contribute-enable-",
+        "hosting-stop-",
+        "真实文件提交屏障",
+        "不会删除本机原件或已保存副本",
+    ] {
+        assert!(
+            app_js.contains(needle),
+            "desktop files101 UI missing {needle}"
+        );
+    }
+    let file_manager = include_str!("../../asend-store-sqlite/src/file_manager.rs");
+    for needle in [
+        "fn save_local_object",
+        "fn commit_prepare_at",
+        "fn publish_rename_at",
+        "fn commit_finish_at",
+    ] {
+        assert!(
+            file_manager.contains(needle),
+            "file manager missing local save barrier {needle}"
+        );
+    }
+}
+
+#[test]
+fn hosting_cleanup_erases_only_controlled_bytes_and_reports_failures_honestly() {
+    let adr = include_str!("../../../docs/adr/ADR-010-hosting-cleanup-controlled-erasure.md");
+    for needle in [
+        "HOST-17",
+        "erase_object",
+        "controlled_replicas_erased",
+        "CONTROLLED_STORAGE_ERASURE_NOT_EXECUTED",
+        "USER_LOCAL_COPIES_NOT_VERIFIED",
+        "complete=false",
+        "user_local_copies_removed=false",
+        "FileHostingContentStore",
+        "外部存储",
+        "NOT_RUN",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "cleanup erasure ADR missing decision guard {needle}"
+        );
+    }
+    let kernel = include_str!("../../asend-kernel/src/hosting.rs");
+    assert!(kernel.contains("fn erase_object"));
+    let content = include_str!("../src/hosting_content.rs");
+    for needle in [
+        "fn erase_object",
+        "validate_storage_ref",
+        "std::fs::remove_file",
+        "ErrorKind::NotFound",
+    ] {
+        assert!(
+            content.contains(needle),
+            "local content store missing erase guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "controlled_replicas_erased",
+        "erase_object(&self.data_dir, &replica.storage_ref)",
+        "ensure_hosting_storage_adapter_eligible().is_ok()",
+        "CONTROLLED_STORAGE_ERASURE_NOT_EXECUTED",
+    ] {
+        assert!(app.contains(needle), "cleanup app missing {needle}");
+    }
+    let adapter = include_str!("../../asend-desktop/src/hosting_api.rs");
+    assert!(adapter.contains("\"controlled_replicas_erased\""));
+    let cli = include_str!("../../asend-cli/src/hosting_cli.rs");
+    assert!(cli.contains("controlled_replicas_erased="));
+    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    assert!(app_js.contains("cleanup.controlled_replicas_erased"));
+}
+
+#[test]
+fn hosting_contribution_lifecycle_expiry_is_honest_and_retains_bytes() {
+    let adr = include_str!("../../../docs/adr/ADR-009-hosting-files101-local-model.md");
+    for needle in [
+        "HOST-18",
+        "expired_contributions",
+        "CONTRIBUTION_EXPIRED",
+        "HOSTING_CONTRIBUTION_EXPIRED",
+        "Active 协传",
+        "不删除成员个人原件或已保存副本",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "files101 ADR missing lifecycle guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "expired_contributions",
+        "CONTRIBUTION_EXPIRED",
+        "expire_contribution_record",
+        "expire_contributions_for_assignment",
+        "HostingContributionState::Active",
+        "HostingContributionState::Expired",
+    ] {
+        assert!(app.contains(needle), "hosting app missing {needle}");
+    }
+    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    for needle in [
+        "contribution.state === \"EXPIRED\"",
+        "协传已过期或随托管撤销/清理失效",
+        "不再接受新上传",
+        "不会删除本机原件或已保存副本",
+    ] {
+        assert!(app_js.contains(needle), "files101 UI missing {needle}");
+    }
+    let desktop_lifecycle =
+        include_str!("../../asend-desktop/tests/hosting_contribution_lifecycle.rs");
+    assert!(desktop_lifecycle.contains("HOSTING_CONTRIBUTION_EXPIRED"));
+    assert!(desktop_lifecycle.contains("\"EXPIRED\""));
+    let core_lifecycle = include_str!("hosting_contribution_lifecycle.rs");
+    assert!(core_lifecycle.contains("CONTRIBUTION_EXPIRED"));
+    assert!(core_lifecycle.contains("expired_contributions"));
+}
+
+#[test]
 fn adapters_do_not_contain_legacy_schema_migration_paths() {
     let messages = include_str!("../../asend-store-sqlite/src/message_store.rs");
     let files_mod = include_str!("../../asend-store-sqlite/src/file_manager.rs");
@@ -309,6 +935,7 @@ fn desktop_is_split_into_modules_with_typed_requests_and_unified_state_persisten
         "config",
         "entry",
         "files_api",
+        "hosting_api",
         "http",
         "messages_api",
         "notices_api",

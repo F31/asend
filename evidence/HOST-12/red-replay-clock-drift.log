@@ -1,0 +1,23 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.19s
+     Running tests/hosting_resource_ledger.rs (target/debug/deps/hosting_resource_ledger-eb54d08f6133812b)
+
+running 2 tests
+test nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup ... FAILED
+test nd42_bandwidth_resource_ledger_limits_retrieval_persists_across_restart_and_resets_by_window ... ok
+
+failures:
+
+---- nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup stdout ----
+
+thread 'nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup' (168559) panicked at crates/asend-core/tests/hosting_resource_ledger.rs:104:14:
+called `Result::unwrap()` on an `Err` value: AppError { kind: Conflict, code: "OPERATION_CONFLICT", message: "operation_id already used for a different hosted object request" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nd42_storage_resource_ledger_tracks_used_bytes_enforces_quota_and_reclaims_after_cleanup
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_resource_ledger`

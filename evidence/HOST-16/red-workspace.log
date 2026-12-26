@@ -1,0 +1,22 @@
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.27s
+     Running tests/hosting_workspace.rs (target/debug/deps/hosting_workspace-f011b4354033e144)
+
+running 1 test
+test desktop_hosting_projection_exposes_public_files101_objects_and_contributions_only ... FAILED
+
+failures:
+
+---- desktop_hosting_projection_exposes_public_files101_objects_and_contributions_only stdout ----
+
+thread 'desktop_hosting_projection_exposes_public_files101_objects_and_contributions_only' (276552) panicked at crates/asend-desktop/tests/hosting_workspace.rs:223:28:
+objects projection missing: {"api_version":1,"available":false,"checked_at_ms":1798289674803,"checks":{"capacity":{"free_bytes":917263458304,"reason_code":"HOSTING_CAPACITY_AVAILABLE","state":"healthy"},"device_allow":{"reason_code":"HOSTING_DEVICE_ALLOW_ACTIVE","state":"healthy"},"discovery":{"reason_code":"HOSTING_NODE_REGISTERED","state":"healthy"},"group_delegation":{"reason_code":"HOSTING_GROUP_DELEGATION_ACTIVE","state":"healthy"},"reachability":{"reason_code":"HOSTING_NODE_REACHABILITY_UNKNOWN","state":"unknown"},"replica_verification":{"reason_code":"HOSTING_REPLICAS_VERIFIED","state":"healthy"},"retrieval_path":{"reason_code":"HOSTING_SOURCE_UNREACHABLE","state":"unavailable"},"trust":{"reason_code":"HOSTING_NODE_TRUST_UNVERIFIED","state":"unknown"}},"grants":[{"actions":["storage","retrieve","contribute"],"expires_at_ms":1798290274653,"grant_id":"5030512906dab263179745b9f703d3ed","group_id":null,"kind":"device_allow","node_id":"db7483d196dc7d4fb4fc4a0b18148e8f","revision":1,"state":"granted"},{"actions":["storage","retrieve","contribute"],"expires_at_ms":1798290274653,"grant_id":"51f8a25f11d7f2cf92e1f356ef9a3f4d","group_id":"cccccccccccccccccccccccccccccccc","kind":"runtime_permit","node_id":"db7483d196dc7d4fb4fc4a0b18148e8f","revision":1,"state":"active"},{"actions":["storage","retrieve","contribute"],"expires_at_ms":1798290274653,"grant_id":"da25d3665d61386ba67c0967d0ed1960","group_id":"cccccccccccccccccccccccccccccccc","kind":"group_delegation","node_id":"db7483d196dc7d4fb4fc4a0b18148e8f","revision":1,"state":"granted"}],"items":[{"assignment_id":"bb925a352d0bf45ab6bac709427a1339","assignment_state":"ACTIVE","available":false,"checks":{"capacity":{"free_bytes":917263458304,"reason_code":"HOSTING_CAPACITY_AVAILABLE","state":"healthy"},"device_allow":{"reason_code":"HOSTING_DEVICE_ALLOW_ACTIVE","state":"healthy"},"discovery":{"reason_code":"HOSTING_NODE_REGISTERED","state":"healthy"},"group_delegation":{"reason_code":"HOSTING_GROUP_DELEGATION_ACTIVE","state":"healthy"},"reachability":{"reason_code":"HOSTING_NODE_REACHABILITY_UNKNOWN","state":"unknown"},"replica_verification":{"reason_code":"HOSTING_REPLICAS_VERIFIED","state":"healthy"},"retrieval_path":{"reason_code":"HOSTING_SOURCE_UNREACHABLE","state":"unavailable"},"trust":{"reason_code":"HOSTING_NODE_TRUST_UNVERIFIED","state":"unknown"}},"group_id":"cccccccccccccccccccccccccccccccc","health":"unavailable","lease_id":"49d3874fe17b13083ad4ddf414f88e7f","node_id":"db7483d196dc7d4fb4fc4a0b18148e8f","quota_bytes":4096,"reason_codes":["HOSTING_NODE_REACHABILITY_UNKNOWN","HOSTING_NODE_TRUST_UNVERIFIED","HOSTING_SOURCE_UNREACHABLE"],"revision":2,"used_bytes":33,"writer_generation":1}],"missing":["HOSTING_NODE_REACHABILITY_UNKNOWN","HOSTING_NODE_TRUST_UNVERIFIED","HOSTING_SOURCE_UNREACHABLE"],"promised_auto_takeover":false,"reason_code":"HOSTING_NODE_REACHABILITY_UNKNOWN","state":"degraded"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_hosting_projection_exposes_public_files101_objects_and_contributions_only
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+
+error: test failed, to rerun pass `-p asend-desktop --test hosting_workspace`

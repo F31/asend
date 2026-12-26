@@ -1,6 +1,7 @@
 use std::fmt;
 
 use asend_protocol::Receipt;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StorageError {
@@ -58,7 +59,7 @@ impl fmt::Display for StorageError {
 
 impl std::error::Error for StorageError {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Subject {
     pub domain_id: [u8; 16],
     pub peer_id: [u8; 16],

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn, execFileSync } from "node:child_process";
@@ -154,8 +154,33 @@ export async function openCdp(port, timeoutMs = 10000) {
   return { socket, send, evaluate, waitFor };
 }
 
+// A harness killed without running close() (e.g. WSL panic) leaves Windows chrome.exe alive with a
+// target/v01-chrome-* profile. Reap such stale entries before launching a new browser; entries younger
+// than maxAgeMs are kept so concurrently running tests are not affected.
+export function sweepStaleChrome(maxAgeMs = 30 * 60 * 1000) {
+  try {
+    const root = resolve("target");
+    const now = Date.now();
+    const stale = readdirSync(root).filter(name => {
+      if (!name.startsWith("v01-chrome-")) return false;
+      try { return now - statSync(resolve(root, name)).mtimeMs > maxAgeMs; } catch { return false; }
+    });
+    if (!stale.length) return;
+    const pattern = stale.join("|");
+    try {
+      execFileSync("powershell.exe", ["-NoProfile", "-Command",
+        `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '(${pattern})' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+      ], { stdio: "ignore", timeout: 30000 });
+    } catch {}
+    for (const name of stale) {
+      try { rmSync(resolve(root, name), { recursive: true, force: true }); } catch {}
+    }
+  } catch {}
+}
+
 export async function launchChrome(pagePath, width, height) {
   const url = /^https?:\/\//.test(pagePath) ? pagePath : chromeUrl(pagePath);
+  sweepStaleChrome();
   const profile = mkdtempSync(resolve("target/v01-chrome-"));
   const args = [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run",

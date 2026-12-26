@@ -121,6 +121,12 @@ impl<'de> Deserialize<'de> for NullableU64 {
     }
 }
 
+impl Hex32 {
+    pub(crate) fn is_zero(self) -> bool {
+        self.0.iter().all(|byte| *byte == 0)
+    }
+}
+
 pub(crate) struct NullableHex16(pub(crate) Option<Hex16>);
 
 impl<'de> Deserialize<'de> for NullableHex16 {
@@ -947,6 +953,708 @@ pub(crate) fn parse_bind_file_conversation_body(
         None => None,
     };
     Ok((request.transfer_id.bytes(), conversation_id))
+}
+
+pub(crate) struct ParsedHostingNodeRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) endpoint_id: [u8; 32],
+    pub(crate) service_domain: [u8; 16],
+    pub(crate) service_peer: [u8; 16],
+    pub(crate) provider_kind: asend_kernel::HostingProviderKind,
+    pub(crate) tenant_id: Option<[u8; 16]>,
+    pub(crate) instance_generation: u64,
+    pub(crate) capabilities: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingNodeBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    endpoint_id: Hex32,
+    service_domain: Hex16,
+    service_peer: Hex16,
+    provider_kind: String,
+    tenant_id: NullableHex16,
+    instance_generation: u64,
+    capabilities: Vec<String>,
+}
+
+pub(crate) fn parse_hosting_node_body(body: &str) -> Result<ParsedHostingNodeRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingNodeBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.endpoint_id.is_zero()
+        || request.service_domain.is_zero()
+        || request.service_peer.is_zero()
+    {
+        return Err((400, CODE, "zero hosting identity field".to_string()));
+    }
+    let provider_kind = asend_kernel::HostingProviderKind::parse(&request.provider_kind)
+        .ok_or_else(|| (400, CODE, "invalid provider_kind".to_string()))?;
+    let tenant_id = match request.tenant_id.0 {
+        Some(id) if id.is_zero() => return Err((400, CODE, "zero tenant_id".to_string())),
+        Some(id) => Some(id.bytes()),
+        None => None,
+    };
+    if request.capabilities.is_empty() || request.capabilities.len() > 32 {
+        return Err((
+            400,
+            CODE,
+            "capabilities must contain 1..=32 items".to_string(),
+        ));
+    }
+    Ok(ParsedHostingNodeRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        endpoint_id: request.endpoint_id.bytes(),
+        service_domain: request.service_domain.bytes(),
+        service_peer: request.service_peer.bytes(),
+        provider_kind,
+        tenant_id,
+        instance_generation: request.instance_generation,
+        capabilities: request.capabilities,
+    })
+}
+
+pub(crate) struct ParsedHostingGrantRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) group_id: Option<[u8; 16]>,
+    pub(crate) node_id: [u8; 16],
+    pub(crate) actions: Vec<String>,
+    pub(crate) storage_limit_bytes: u64,
+    pub(crate) bandwidth_limit_bps: u64,
+    pub(crate) retention_ms: u64,
+    pub(crate) expires_at_ms: u64,
+    pub(crate) device_generation: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingGrantBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    #[serde(default)]
+    group_id: Option<Hex16>,
+    node_id: Hex16,
+    actions: Vec<String>,
+    storage_limit_bytes: u64,
+    bandwidth_limit_bps: u64,
+    retention_ms: u64,
+    expires_at_ms: u64,
+    device_generation: u64,
+}
+
+fn parse_hosting_grant_body(
+    body: &str,
+    require_group: bool,
+) -> Result<ParsedHostingGrantRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingGrantBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero() || request.local_peer.is_zero() || request.node_id.is_zero() {
+        return Err((400, CODE, "zero hosting subject or node id".to_string()));
+    }
+    let group_id = match request.group_id {
+        Some(id) if id.is_zero() => return Err((400, CODE, "zero group_id".to_string())),
+        Some(id) => Some(id.bytes()),
+        None => None,
+    };
+    if require_group && group_id.is_none() {
+        return Err((400, CODE, "group_id is required".to_string()));
+    }
+    if !require_group && group_id.is_some() {
+        return Err((400, CODE, "device grant cannot target a group".to_string()));
+    }
+    if request.actions.is_empty() || request.actions.len() > 64 {
+        return Err((400, CODE, "actions must contain 1..=64 items".to_string()));
+    }
+    if request.expires_at_ms == 0 || request.device_generation == 0 {
+        return Err((
+            400,
+            CODE,
+            "expiry and generation must be non-zero".to_string(),
+        ));
+    }
+    Ok(ParsedHostingGrantRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        group_id,
+        node_id: request.node_id.bytes(),
+        actions: request.actions,
+        storage_limit_bytes: request.storage_limit_bytes,
+        bandwidth_limit_bps: request.bandwidth_limit_bps,
+        retention_ms: request.retention_ms,
+        expires_at_ms: request.expires_at_ms,
+        device_generation: request.device_generation,
+    })
+}
+
+pub(crate) fn parse_hosting_device_grant_body(
+    body: &str,
+) -> Result<ParsedHostingGrantRequest, ApiFailure> {
+    parse_hosting_grant_body(body, false)
+}
+
+pub(crate) fn parse_hosting_group_grant_body(
+    body: &str,
+) -> Result<ParsedHostingGrantRequest, ApiFailure> {
+    parse_hosting_grant_body(body, true)
+}
+
+pub(crate) struct ParsedHostingPermitRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) node_id: [u8; 16],
+    pub(crate) group_id: [u8; 16],
+    pub(crate) device_grant_id: [u8; 16],
+    pub(crate) group_grant_id: [u8; 16],
+    pub(crate) expected_device_revision: u64,
+    pub(crate) expected_group_revision: u64,
+    pub(crate) expected_device_generation: u64,
+    pub(crate) expected_instance_generation: u64,
+    pub(crate) expires_at_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingPermitBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    node_id: Hex16,
+    group_id: Hex16,
+    device_grant_id: Hex16,
+    group_grant_id: Hex16,
+    expected_device_revision: u64,
+    expected_group_revision: u64,
+    expected_device_generation: u64,
+    expected_instance_generation: u64,
+    expires_at_ms: u64,
+}
+
+pub(crate) fn parse_hosting_permit_body(
+    body: &str,
+) -> Result<ParsedHostingPermitRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingPermitBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if [
+        request.local_domain,
+        request.local_peer,
+        request.node_id,
+        request.group_id,
+        request.device_grant_id,
+        request.group_grant_id,
+    ]
+    .iter()
+    .any(|id| id.is_zero())
+    {
+        return Err((400, CODE, "zero hosting id".to_string()));
+    }
+    if request.expected_device_revision == 0
+        || request.expected_group_revision == 0
+        || request.expected_device_generation == 0
+        || request.expected_instance_generation == 0
+        || request.expires_at_ms == 0
+    {
+        return Err((400, CODE, "zero revision, generation or expiry".to_string()));
+    }
+    Ok(ParsedHostingPermitRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        node_id: request.node_id.bytes(),
+        group_id: request.group_id.bytes(),
+        device_grant_id: request.device_grant_id.bytes(),
+        group_grant_id: request.group_grant_id.bytes(),
+        expected_device_revision: request.expected_device_revision,
+        expected_group_revision: request.expected_group_revision,
+        expected_device_generation: request.expected_device_generation,
+        expected_instance_generation: request.expected_instance_generation,
+        expires_at_ms: request.expires_at_ms,
+    })
+}
+
+pub(crate) struct ParsedHostingAuthorizeRequest {
+    pub(crate) permit_id: [u8; 16],
+    pub(crate) action: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingAuthorizeBody {
+    permit_id: Hex16,
+    action: String,
+}
+
+pub(crate) fn parse_hosting_authorize_body(
+    body: &str,
+) -> Result<ParsedHostingAuthorizeRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingAuthorizeBody>(body, CODE)?;
+    if request.permit_id.is_zero() {
+        return Err((400, CODE, "zero permit_id".to_string()));
+    }
+    if request.action.is_empty() || request.action.len() > 64 {
+        return Err((400, CODE, "action must be 1..=64 bytes".to_string()));
+    }
+    Ok(ParsedHostingAuthorizeRequest {
+        permit_id: request.permit_id.bytes(),
+        action: request.action,
+    })
+}
+
+pub(crate) struct ParsedHostingAssignmentRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) permit_id: [u8; 16],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingAssignmentBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    permit_id: Hex16,
+}
+
+pub(crate) fn parse_hosting_assignment_body(
+    body: &str,
+) -> Result<ParsedHostingAssignmentRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingAssignmentBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero() || request.local_peer.is_zero() || request.permit_id.is_zero()
+    {
+        return Err((400, CODE, "zero hosting id".to_string()));
+    }
+    Ok(ParsedHostingAssignmentRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        permit_id: request.permit_id.bytes(),
+    })
+}
+
+pub(crate) struct ParsedHostingLeaseRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) assignment_id: [u8; 16],
+    pub(crate) lease_until_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingLeaseBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    assignment_id: Hex16,
+    lease_until_ms: u64,
+}
+
+pub(crate) fn parse_hosting_lease_body(
+    body: &str,
+) -> Result<ParsedHostingLeaseRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingLeaseBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.assignment_id.is_zero()
+        || request.lease_until_ms == 0
+    {
+        return Err((400, CODE, "invalid hosting lease request".to_string()));
+    }
+    Ok(ParsedHostingLeaseRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        assignment_id: request.assignment_id.bytes(),
+        lease_until_ms: request.lease_until_ms,
+    })
+}
+
+pub(crate) struct ParsedHostingObjectImportRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) assignment_id: [u8; 16],
+    pub(crate) lease_id: [u8; 16],
+    pub(crate) writer_generation: u64,
+    pub(crate) source_path: String,
+    pub(crate) retention_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingObjectImportBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    assignment_id: Hex16,
+    lease_id: Hex16,
+    writer_generation: u64,
+    source_path: String,
+    retention_ms: u64,
+}
+
+pub(crate) fn parse_hosting_object_import_body(
+    body: &str,
+) -> Result<ParsedHostingObjectImportRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingObjectImportBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.assignment_id.is_zero()
+        || request.lease_id.is_zero()
+        || request.writer_generation == 0
+        || request.retention_ms == 0
+    {
+        return Err((400, CODE, "invalid hosting import request".to_string()));
+    }
+    if request.source_path.trim().is_empty()
+        || request.source_path.len() > 4096
+        || request.source_path.chars().any(char::is_control)
+    {
+        return Err((400, CODE, "invalid source_path".to_string()));
+    }
+    Ok(ParsedHostingObjectImportRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        assignment_id: request.assignment_id.bytes(),
+        lease_id: request.lease_id.bytes(),
+        writer_generation: request.writer_generation,
+        source_path: request.source_path,
+        retention_ms: request.retention_ms,
+    })
+}
+
+pub(crate) struct ParsedHostingObjectSaveRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) object_id: [u8; 16],
+    pub(crate) file_name: String,
+    pub(crate) conversation_id: Option<[u8; 16]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingObjectSaveBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    object_id: Hex16,
+    file_name: String,
+    #[serde(default)]
+    conversation_id: Option<Hex16>,
+}
+
+pub(crate) fn parse_hosting_object_save_body(
+    body: &str,
+) -> Result<ParsedHostingObjectSaveRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingObjectSaveBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero() || request.local_peer.is_zero() || request.object_id.is_zero()
+    {
+        return Err((400, CODE, "zero hosting identity or object id".to_string()));
+    }
+    if request.file_name.is_empty()
+        || request.file_name.len() > 255
+        || request.file_name == "."
+        || request.file_name == ".."
+        || request.file_name.contains('/')
+        || request.file_name.contains('\\')
+        || request.file_name.chars().any(char::is_control)
+    {
+        return Err((400, CODE, "invalid local save file_name".to_string()));
+    }
+    let conversation_id = match request.conversation_id {
+        Some(id) if id.is_zero() => return Err((400, CODE, "zero conversation_id".to_string())),
+        Some(id) => Some(id.bytes()),
+        None => None,
+    };
+    Ok(ParsedHostingObjectSaveRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        object_id: request.object_id.bytes(),
+        file_name: request.file_name,
+        conversation_id,
+    })
+}
+
+pub(crate) struct ParsedHostingContributionEnableRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) object_id: [u8; 16],
+    pub(crate) device_owner_consent: bool,
+    pub(crate) max_bandwidth_bps: u64,
+    pub(crate) expires_at_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingContributionEnableBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    object_id: Hex16,
+    device_owner_consent: bool,
+    max_bandwidth_bps: u64,
+    expires_at_ms: u64,
+}
+
+pub(crate) fn parse_hosting_contribution_enable_body(
+    body: &str,
+) -> Result<ParsedHostingContributionEnableRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingContributionEnableBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero() || request.local_peer.is_zero() || request.object_id.is_zero()
+    {
+        return Err((400, CODE, "zero hosting identity or object id".to_string()));
+    }
+    if request.max_bandwidth_bps == 0 || request.expires_at_ms == 0 {
+        return Err((
+            400,
+            CODE,
+            "contribution bandwidth and expiry must be non-zero".to_string(),
+        ));
+    }
+    Ok(ParsedHostingContributionEnableRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        object_id: request.object_id.bytes(),
+        device_owner_consent: request.device_owner_consent,
+        max_bandwidth_bps: request.max_bandwidth_bps,
+        expires_at_ms: request.expires_at_ms,
+    })
+}
+
+pub(crate) struct ParsedHostingContributionUploadRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) contribution_id: [u8; 16],
+    pub(crate) bytes: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingContributionUploadBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    contribution_id: Hex16,
+    bytes: u64,
+}
+
+pub(crate) fn parse_hosting_contribution_upload_body(
+    body: &str,
+) -> Result<ParsedHostingContributionUploadRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingContributionUploadBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.contribution_id.is_zero()
+        || request.bytes == 0
+    {
+        return Err((400, CODE, "invalid contribution upload request".to_string()));
+    }
+    Ok(ParsedHostingContributionUploadRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        contribution_id: request.contribution_id.bytes(),
+        bytes: request.bytes,
+    })
+}
+
+pub(crate) struct ParsedHostingContributionStopRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) contribution_id: [u8; 16],
+    pub(crate) expected_revision: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingContributionStopBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    contribution_id: Hex16,
+    expected_revision: u64,
+}
+
+pub(crate) fn parse_hosting_contribution_stop_body(
+    body: &str,
+) -> Result<ParsedHostingContributionStopRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingContributionStopBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.contribution_id.is_zero()
+        || request.expected_revision == 0
+    {
+        return Err((400, CODE, "invalid contribution stop request".to_string()));
+    }
+    Ok(ParsedHostingContributionStopRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        contribution_id: request.contribution_id.bytes(),
+        expected_revision: request.expected_revision,
+    })
+}
+
+pub(crate) struct ParsedHostingGrantRevokeRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) grant_id: [u8; 16],
+    pub(crate) expected_revision: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingGrantRevokeBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    grant_id: Hex16,
+    expected_revision: u64,
+}
+
+pub(crate) fn parse_hosting_grant_revoke_body(
+    body: &str,
+) -> Result<ParsedHostingGrantRevokeRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingGrantRevokeBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.grant_id.is_zero()
+        || request.expected_revision == 0
+    {
+        return Err((
+            400,
+            CODE,
+            "invalid hosting grant revoke request".to_string(),
+        ));
+    }
+    Ok(ParsedHostingGrantRevokeRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        grant_id: request.grant_id.bytes(),
+        expected_revision: request.expected_revision,
+    })
+}
+
+pub(crate) struct ParsedHostingAssignmentRevokeRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) assignment_id: [u8; 16],
+    pub(crate) expected_revision: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingAssignmentRevokeBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    assignment_id: Hex16,
+    expected_revision: u64,
+}
+
+pub(crate) fn parse_hosting_assignment_revoke_body(
+    body: &str,
+) -> Result<ParsedHostingAssignmentRevokeRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingAssignmentRevokeBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.assignment_id.is_zero()
+        || request.expected_revision == 0
+    {
+        return Err((
+            400,
+            CODE,
+            "invalid hosting assignment revoke request".to_string(),
+        ));
+    }
+    Ok(ParsedHostingAssignmentRevokeRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        assignment_id: request.assignment_id.bytes(),
+        expected_revision: request.expected_revision,
+    })
+}
+
+pub(crate) struct ParsedHostingCleanupRequest {
+    pub(crate) operation_id: String,
+    pub(crate) local_domain: [u8; 16],
+    pub(crate) local_peer: [u8; 16],
+    pub(crate) assignment_id: [u8; 16],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostingCleanupBody {
+    operation_id: String,
+    local_domain: Hex16,
+    local_peer: Hex16,
+    assignment_id: Hex16,
+}
+
+pub(crate) fn parse_hosting_cleanup_body(
+    body: &str,
+) -> Result<ParsedHostingCleanupRequest, ApiFailure> {
+    const CODE: &str = "INVALID_HOSTING_REQUEST";
+    let request = parse_request::<HostingCleanupBody>(body, CODE)?;
+    let operation_id = require_operation_id(&request.operation_id, CODE)?;
+    if request.local_domain.is_zero()
+        || request.local_peer.is_zero()
+        || request.assignment_id.is_zero()
+    {
+        return Err((400, CODE, "invalid hosting cleanup request".to_string()));
+    }
+    Ok(ParsedHostingCleanupRequest {
+        operation_id,
+        local_domain: request.local_domain.bytes(),
+        local_peer: request.local_peer.bytes(),
+        assignment_id: request.assignment_id.bytes(),
+    })
 }
 
 pub(crate) fn parse_nearby_scan(body: &str) -> Result<SocketAddr, ApiFailure> {

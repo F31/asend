@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.27s
+     Running tests/hosting_domain.rs (target/debug/deps/hosting_domain-2642ae0d2d933ffe)
+
+running 4 tests
+test hosting_domain_enums_and_config_constants_are_strict ... ok
+test hosting_domain_rejects_invalid_identity_tenant_grants_and_timestamps ... ok
+test hosting_domain_rejects_invalid_state_invariants ... ok
+test hosting_domain_valid_models_validate_and_tenant_scope_is_strict ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

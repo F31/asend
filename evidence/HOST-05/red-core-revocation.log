@@ -1,0 +1,178 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_core::app::HostingAssignmentRevokeRequest`, `asend_core::app::HostingCleanupRequest`, `asend_core::app::HostingGrantRevokeRequest`
+ --> crates/asend-core/tests/hosting_revocation.rs:6:61
+  |
+6 |     AppService, CallerKind, HostingAssignmentCreateRequest, HostingAssignmentRevokeRequest,
+  |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingAssignmentRevokeRequest` in `app`
+7 |     HostingCleanupRequest, HostingDeviceGrantRequest, HostingGrantRevokeRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^^                             ^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingGrantRevokeRequest` in `app`
+  |     |
+  |     no `HostingCleanupRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+6 -     AppService, CallerKind, HostingAssignmentCreateRequest, HostingAssignmentRevokeRequest,
+6 +     AppService, CallerKind, HostingAssignmentCreateRequest, HostingAssignmentCreateRequest,
+  |
+help: a similar name exists in the module
+  |
+7 -     HostingCleanupRequest, HostingDeviceGrantRequest, HostingGrantRevokeRequest,
+7 +     HostingPermitRequest, HostingDeviceGrantRequest, HostingGrantRevokeRequest,
+  |
+help: a similar name exists in the module
+  |
+7 -     HostingCleanupRequest, HostingDeviceGrantRequest, HostingGrantRevokeRequest,
+7 +     HostingCleanupRequest, HostingDeviceGrantRequest, HostingLeaseRenewRequest,
+  |
+
+warning: unused import: `HostingNodeState`
+  --> crates/asend-core/tests/hosting_revocation.rs:16:24
+   |
+16 |     HostingLeaseState, HostingNodeState, HostingObjectState, HostingProviderKind,
+   |                        ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0599]: no method named `revoke_hosting_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:265:10
+    |
+263 |       let revoked = fx
+    |  ___________________-
+264 | |         .app
+265 | |         .revoke_hosting_grant(&HostingGrantRevokeRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `revoke_hosting_grant` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:331:10
+    |
+329 |       let replay = fx
+    |  __________________-
+330 | |         .app
+331 | |         .revoke_hosting_grant(&HostingGrantRevokeRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `expire_hosting_records` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:348:26
+    |
+348 |     let outcome = fx.app.expire_hosting_records().unwrap();
+    |                          ^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `hosting_events` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:405:32
+    |
+405 |     let events_before = fx.app.hosting_events(200).unwrap().len();
+    |                                ^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `expire_hosting_records` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:406:25
+    |
+406 |     let second = fx.app.expire_hosting_records().unwrap();
+    |                         ^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `hosting_events` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:410:23
+    |
+410 |     assert_eq!(fx.app.hosting_events(200).unwrap().len(), events_before);
+    |                       ^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `cleanup_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:422:10
+    |
+420 |       let too_early = fx
+    |  _____________________-
+421 | |         .app
+422 | |         .cleanup_hosting_assignment(&HostingCleanupRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_assignment` with a similar name
+    |
+422 -         .cleanup_hosting_assignment(&HostingCleanupRequest {
+422 +         .create_hosting_assignment(&HostingCleanupRequest {
+    |
+
+error[E0599]: no method named `revoke_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:433:10
+    |
+431 |       let unauthorized = fx
+    |  ________________________-
+432 | |         .app
+433 | |         .revoke_hosting_assignment(&HostingAssignmentRevokeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_assignment` with a similar name
+    |
+433 -         .revoke_hosting_assignment(&HostingAssignmentRevokeRequest {
+433 +         .create_hosting_assignment(&HostingAssignmentRevokeRequest {
+    |
+
+error[E0599]: no method named `revoke_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:444:10
+    |
+442 |       let revoked = fx
+    |  ___________________-
+443 | |         .app
+444 | |         .revoke_hosting_assignment(&HostingAssignmentRevokeRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_assignment` with a similar name
+    |
+444 -         .revoke_hosting_assignment(&HostingAssignmentRevokeRequest {
+444 +         .create_hosting_assignment(&HostingAssignmentRevokeRequest {
+    |
+
+error[E0599]: no method named `cleanup_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:474:10
+    |
+472 |       let cleanup = fx
+    |  ___________________-
+473 | |         .app
+474 | |         .cleanup_hosting_assignment(&HostingCleanupRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_assignment` with a similar name
+    |
+474 -         .cleanup_hosting_assignment(&HostingCleanupRequest {
+474 +         .create_hosting_assignment(&HostingCleanupRequest {
+    |
+
+error[E0599]: no method named `hosting_events` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:497:25
+    |
+497 |     let events = fx.app.hosting_events(200).unwrap();
+    |                         ^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `cleanup_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:507:10
+    |
+505 |       let cleanup_replay = fx
+    |  __________________________-
+506 | |         .app
+507 | |         .cleanup_hosting_assignment(&HostingCleanupRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_assignment` with a similar name
+    |
+507 -         .cleanup_hosting_assignment(&HostingCleanupRequest {
+507 +         .create_hosting_assignment(&HostingCleanupRequest {
+    |
+
+error[E0599]: no method named `hosting_events` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:520:16
+    |
+520 |         fx.app.hosting_events(200).unwrap().len(),
+    |                ^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `hosting_events` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_revocation.rs:540:20
+    |
+540 |     assert!(fx.app.hosting_events(0).is_err());
+    |                    ^^^^^^^^^^^^^^ method not found in `AppService`
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+warning: `asend-core` (test "hosting_revocation") generated 1 warning
+error: could not compile `asend-core` (test "hosting_revocation") due to 15 previous errors; 1 warning emitted

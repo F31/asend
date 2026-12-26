@@ -1,0 +1,26 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.48s
+     Running tests/hosting_health.rs (target/debug/deps/hosting_health-a02f0a5f2837dd32)
+
+running 1 test
+test desktop_hosting_projection_is_authenticated_dynamic_and_honest_when_unconfigured ... FAILED
+
+failures:
+
+---- desktop_hosting_projection_is_authenticated_dynamic_and_honest_when_unconfigured stdout ----
+
+thread 'desktop_hosting_projection_is_authenticated_dynamic_and_honest_when_unconfigured' (102802) panicked at crates/asend-desktop/tests/hosting_health.rs:75:5:
+assertion `left == right` failed
+  left: String("NOT_IMPLEMENTED")
+ right: "HOSTING_NOT_CONFIGURED"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    desktop_hosting_projection_is_authenticated_dynamic_and_honest_when_unconfigured
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p asend-desktop --test hosting_health`

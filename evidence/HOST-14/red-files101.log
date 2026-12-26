@@ -1,0 +1,198 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_core::app::HostingContributionEnableRequest`, `asend_core::app::HostingContributionStopRequest`, `asend_core::app::HostingContributionUploadRequest`, `asend_core::app::HostingLocalSaveRequest`
+ --> crates/asend-core/tests/hosting_files101.rs:6:61
+  |
+6 |     AppService, CallerKind, HostingAssignmentCreateRequest, HostingContributionEnableRequest,
+  |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingContributionEnableRequest` in `app`
+7 |     HostingContributionStopRequest, HostingContributionUploadRequest, HostingDeviceGrantRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingContributionUploadRequest` in `app`
+  |     |
+  |     no `HostingContributionStopRequest` in `app`
+8 |     HostingFileImportRequest, HostingGroupGrantRequest, HostingLeaseAcquireRequest,
+9 |     HostingLocalSaveRequest, HostingNodeRegisterRequest, HostingPermitRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ no `HostingLocalSaveRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingLocalSaveRequest, HostingNodeRegisterRequest, HostingPermitRequest,
+9 +     HostingLeaseStageRequest, HostingNodeRegisterRequest, HostingPermitRequest,
+  |
+
+error[E0432]: unresolved import `asend_kernel::HostingContributionState`
+  --> crates/asend-core/tests/hosting_files101.rs:17:59
+   |
+17 |     blake3_32, compute_final_digest, Clock, FileManifest, HostingContributionState,
+   |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingContributionState` in the root
+   |
+help: a similar name exists in the module
+   |
+17 -     blake3_32, compute_final_digest, Clock, FileManifest, HostingContributionState,
+17 +     blake3_32, compute_final_digest, Clock, FileManifest, HostingProjectionState,
+   |
+
+warning: unused import: `HostingRepository`
+  --> crates/asend-core/tests/hosting_files101.rs:18:46
+   |
+18 |     HostingObjectState, HostingProviderKind, HostingRepository, ManifestEntry, Subject,
+   |                                              ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0599]: no method named `save_hosting_object_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:251:26
+    |
+251 |     let saved = reopened.save_hosting_object_local(&request).unwrap();
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `copy_hosting_object_replica` with a similar name
+    |
+251 -     let saved = reopened.save_hosting_object_local(&request).unwrap();
+251 +     let saved = reopened.copy_hosting_object_replica(&request).unwrap();
+    |
+
+error[E0599]: no method named `save_hosting_object_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:284:27
+    |
+284 |     let replay = reopened.save_hosting_object_local(&request).unwrap();
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `copy_hosting_object_replica` with a similar name
+    |
+284 -     let replay = reopened.save_hosting_object_local(&request).unwrap();
+284 +     let replay = reopened.copy_hosting_object_replica(&request).unwrap();
+    |
+
+error[E0599]: no method named `save_hosting_object_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:319:10
+    |
+318 | /     fx.app
+319 | |         .save_hosting_object_local(&HostingLocalSaveRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `copy_hosting_object_replica` with a similar name
+    |
+319 -         .save_hosting_object_local(&HostingLocalSaveRequest {
+319 +         .copy_hosting_object_replica(&HostingLocalSaveRequest {
+    |
+
+error[E0599]: no method named `enable_hosting_contribution` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:330:10
+    |
+328 |       let denied = fx
+    |  __________________-
+329 | |         .app
+330 | |         .enable_hosting_contribution(&HostingContributionEnableRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `list_contributions` found for struct `Arc<HostingManager>` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:342:10
+    |
+340 |       assert!(fx
+    |  _____________-
+341 | |         .hosting
+342 | |         .list_contributions(asend_kernel::HostingTenantScope::SelfHosted, None)
+    | |         -^^^^^^^^^^^^^^^^^^ method not found in `Arc<HostingManager>`
+    | |_________|
+    |
+
+error[E0599]: no method named `record_hosting_contribution_upload` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:348:10
+    |
+346 |       let unknown_upload = fx
+    |  __________________________-
+347 | |         .app
+348 | |         .record_hosting_contribution_upload(&HostingContributionUploadRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `enable_hosting_contribution` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:385:31
+    |
+385 |     let contribution = fx.app.enable_hosting_contribution(&enable).unwrap();
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `enable_hosting_contribution` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:390:32
+    |
+390 |     let enable_replay = fx.app.enable_hosting_contribution(&enable).unwrap();
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `record_hosting_contribution_upload` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:401:10
+    |
+399 |       let uploaded = fx
+    |  ____________________-
+400 | |         .app
+401 | |         .record_hosting_contribution_upload(&upload_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `record_hosting_contribution_upload` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:407:10
+    |
+405 |       let upload_replay = fx
+    |  _________________________-
+406 | |         .app
+407 | |         .record_hosting_contribution_upload(&upload_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `record_hosting_contribution_upload` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:415:10
+    |
+413 |       let owner_only = fx
+    |  ______________________-
+414 | |         .app
+415 | |         .record_hosting_contribution_upload(&HostingContributionUploadRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `stop_hosting_contribution` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:432:10
+    |
+430 |       let stopped = fx
+    |  ___________________-
+431 | |         .app
+432 | |         .stop_hosting_contribution(&stop_request)
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `stop_hosting_contribution` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:437:30
+    |
+437 |     let stop_replay = fx.app.stop_hosting_contribution(&stop_request).unwrap();
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `record_hosting_contribution_upload` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:442:10
+    |
+440 |       let after_stop = fx
+    |  ______________________-
+441 | |         .app
+442 | |         .record_hosting_contribution_upload(&HostingContributionUploadRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `load_contribution` found for struct `Arc<HostingManager>` in the current scope
+   --> crates/asend-core/tests/hosting_files101.rs:452:10
+    |
+450 |       let current = fx
+    |  ___________________-
+451 | |         .hosting
+452 | |         .load_contribution(contribution.contribution_id)
+    | |         -^^^^^^^^^^^^^^^^^ method not found in `Arc<HostingManager>`
+    | |_________|
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+warning: `asend-core` (test "hosting_files101") generated 1 warning
+error: could not compile `asend-core` (test "hosting_files101") due to 17 previous errors; 1 warning emitted

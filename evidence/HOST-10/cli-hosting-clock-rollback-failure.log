@@ -1,0 +1,8 @@
+# Transient failure observed during targeted HOST-10 run (log file later overwritten by rerun)
+# Command: cargo test -p asend-cli --test hosting_cli --locked --offline
+running 1 test
+test hosting_cli_setup_status_events_revoke_cleanup_and_retry ... FAILED
+thread 'hosting_cli_setup_status_events_revoke_cleanup_and_retry' panicked at crates/asend-cli/tests/hosting_cli.rs:150:5:
+revoke stderr=asend-hosting revoke failed: INVALID_HOSTING_REQUEST: updated_ms before created_ms
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+# Rerun: passed (evidence/HOST-10/cli-hosting.log).

@@ -1,0 +1,12 @@
+    Blocking waiting for file lock on build directory
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.45s
+     Running tests/hosting_platform.rs (target/debug/deps/hosting_platform-493d9ec763af9946)
+
+running 3 tests
+test platform_mode_defaults_disabled_and_requires_explicit_typed_cli_opt_in ... ok
+test platform_service_subject_cannot_use_group_owner_credentials_or_permits ... ok
+test tenant_isolation_scopes_health_events_cleanup_and_rejects_cross_tenant_access ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+

@@ -1,0 +1,40 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.51s
+     Running tests/hosting_cleanup_erasure.rs (target/debug/deps/hosting_cleanup_erasure-8aa5b5ca1817404a)
+
+running 2 tests
+test cleanup_reports_controlled_erasure_failure_and_recovers_on_retry ... ok
+test cleanup_erases_controlled_hosted_bytes_but_preserves_user_local_copies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-c335d800278f0f44)
+
+running 2 tests
+test contribution_expiry_sweep_marks_expired_keeps_bytes_and_rejects_new_upload_or_stop ... ok
+test assignment_revocation_expires_contribution_and_preserves_upload_and_local_copies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-439244146fbccd0a)
+
+running 3 tests
+test nd47_stopping_member_contribution_invalidates_new_uploads_and_keeps_local_original ... ok
+test nd46_download_does_not_enable_member_sharing_or_create_upload_logs ... ok
+test nd45_source_offline_member_download_commits_real_local_saved_evidence ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/hosting_revocation.rs (target/debug/deps/hosting_revocation-765e5aa49c827733)
+
+running 4 tests
+test grant_revocation_stops_new_permits_assignments_and_existing_submissions_without_fallback ... ok
+test assignment_revocation_and_cleanup_are_partial_honest_audited_and_idempotent ... ok
+test expiry_sweep_marks_grants_assignments_and_objects_expired_and_blocks_new_work ... ok
+test group_and_runtime_permit_revocation_cascade_and_write_audit_events ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+

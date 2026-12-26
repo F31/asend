@@ -1,0 +1,24 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.02s
+     Running tests/hosting_platform_cli.rs (target/debug/deps/hosting_platform_cli-990568199166f0f4)
+
+running 1 test
+test hosting_cli_platform_opt_in_is_explicit_and_self_hosted_views_stay_isolated ... FAILED
+
+failures:
+
+---- hosting_cli_platform_opt_in_is_explicit_and_self_hosted_views_stay_isolated stdout ----
+
+thread 'hosting_cli_platform_opt_in_is_explicit_and_self_hosted_views_stay_isolated' (20251) panicked at crates/asend-cli/tests/hosting_platform_cli.rs:87:5:
+setup stderr=invalid hosting-setup flag: --platform-enable
+usage: asend-cli hosting-setup --data-dir DIR --operation-id ID --domain HEX --peer HEX --group-id HEX --endpoint-id HEX --service-domain HEX --service-peer HEX --expires-at-ms MS [--storage-bytes N] [--retention-ms N] [--file PATH]
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hosting_cli_platform_opt_in_is_explicit_and_self_hosted_views_stay_isolated
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_platform_cli`

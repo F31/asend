@@ -1,0 +1,43 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0609]: no field `controlled_replicas_erased` on type `HostingCleanupOutcome`
+   --> crates/asend-core/tests/hosting_cleanup_erasure.rs:264:24
+    |
+264 |     assert_eq!(cleanup.controlled_replicas_erased, 1);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `assignment`, `objects_stopped`, `replicas_marked_removed`, `user_local_copies_removed`, `complete`, `remaining_obligations`
+
+error[E0609]: no field `controlled_replicas_erased` on type `HostingCleanupOutcome`
+   --> crates/asend-core/tests/hosting_cleanup_erasure.rs:298:16
+    |
+298 |         replay.controlled_replicas_erased,
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `assignment`, `objects_stopped`, `replicas_marked_removed`, `user_local_copies_removed`, `complete`, `remaining_obligations`
+
+error[E0609]: no field `controlled_replicas_erased` on type `HostingCleanupOutcome`
+   --> crates/asend-core/tests/hosting_cleanup_erasure.rs:299:17
+    |
+299 |         cleanup.controlled_replicas_erased
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `assignment`, `objects_stopped`, `replicas_marked_removed`, `user_local_copies_removed`, `complete`, `remaining_obligations`
+
+error[E0609]: no field `controlled_replicas_erased` on type `HostingCleanupOutcome`
+   --> crates/asend-core/tests/hosting_cleanup_erasure.rs:329:23
+    |
+329 |     assert_eq!(failed.controlled_replicas_erased, 0);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `assignment`, `objects_stopped`, `replicas_marked_removed`, `user_local_copies_removed`, `complete`, `remaining_obligations`
+
+error[E0609]: no field `controlled_replicas_erased` on type `HostingCleanupOutcome`
+   --> crates/asend-core/tests/hosting_cleanup_erasure.rs:352:24
+    |
+352 |     assert_eq!(retried.controlled_replicas_erased, 1);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `assignment`, `objects_stopped`, `replicas_marked_removed`, `user_local_copies_removed`, `complete`, `remaining_obligations`
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `asend-core` (test "hosting_cleanup_erasure") due to 5 previous errors

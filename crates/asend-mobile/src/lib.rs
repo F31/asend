@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use std::sync::Arc;
 
-use asend_core::app::{AppService, OPERATIONS_FILE};
+use asend_core::app::{AppService, UnavailableHostingRepository, OPERATIONS_FILE};
 use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::data_dir::DataDir;
 use asend_core::operations::OperationRepository;
@@ -56,6 +56,7 @@ impl MobileInstance {
             Arc::new(OperationRepository::from_data_dir(&guard, OPERATIONS_FILE)),
             Arc::new(SystemClock),
             Arc::new(SqliteMessageStoreFactory::new(guard.root())),
+            Arc::new(UnavailableHostingRepository),
         );
         app.snapshot()
             .map_err(|e| MobileError::Storage(e.to_string()))?;

@@ -1,0 +1,13 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.11s
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-439244146fbccd0a)
+
+running 3 tests
+test nd47_stopping_member_contribution_invalidates_new_uploads_and_keeps_local_original ... ok
+test nd46_download_does_not_enable_member_sharing_or_create_upload_logs ... ok
+test nd45_source_offline_member_download_commits_real_local_saved_evidence ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+

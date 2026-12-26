@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.52s
+     Running tests/hosting_migration.rs (target/debug/deps/hosting_migration-60f64997ccb71f88)
+
+running 2 tests
+test hosting_restart_recovery_adopts_orphan_lease_and_repairs_partial_activation ... ok
+test assignment_lease_single_writer_and_migration_require_isolated_old_writer ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+

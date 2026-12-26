@@ -1,0 +1,23 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.12s
+     Running tests/hosting_cli.rs (target/debug/deps/hosting_cli-089e3275b9d3257a)
+
+running 1 test
+test hosting_cli_setup_status_events_revoke_cleanup_and_retry ... FAILED
+
+failures:
+
+---- hosting_cli_setup_status_events_revoke_cleanup_and_retry stdout ----
+
+thread 'hosting_cli_setup_status_events_revoke_cleanup_and_retry' (200685) panicked at crates/asend-cli/tests/hosting_cli.rs:80:5:
+setup stderr=usage: asend-cli node
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hosting_cli_setup_status_events_revoke_cleanup_and_retry
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_cli`

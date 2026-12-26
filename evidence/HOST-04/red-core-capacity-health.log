@@ -1,0 +1,39 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_core::app::HostingCapacityAdmissionRequest`
+ --> crates/asend-core/tests/hosting_capacity_health.rs:6:61
+  |
+6 |     AppService, CallerKind, HostingAssignmentCreateRequest, HostingCapacityAdmissionRequest,
+  |                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingCapacityAdmissionRequest` in `app`
+
+error[E0432]: unresolved imports `asend_kernel::check_hosting_capacity`, `asend_kernel::HostingCapacityBudget`, `asend_kernel::HostingCapacityDenial`, `asend_kernel::HostingHealthState`, `asend_kernel::HostingProjectionState`, `asend_kernel::HostingStorageProbe`, `asend_kernel::HostingStorageProbeError`, `asend_kernel::HostingStorageSnapshot`
+  --> crates/asend-core/tests/hosting_capacity_health.rs:14:5
+   |
+14 |     check_hosting_capacity, BindingStore, Clock, HostNode, HostedObject, HostedReplica,
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no `check_hosting_capacity` in the root
+15 |     HostingAssignmentState, HostingCapacityBudget, HostingCapacityDenial, HostingHealthState,
+   |                             ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^ no `HostingHealthState` in the root
+   |                             |                      |
+   |                             |                      no `HostingCapacityDenial` in the root
+   |                             no `HostingCapacityBudget` in the root
+16 |     HostingNodeState, HostingObjectState, HostingProjectionState, HostingProviderKind,
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^ no `HostingProjectionState` in the root
+17 |     HostingReplicaState, HostingRepository, HostingStorageProbe, HostingStorageProbeError,
+   |                                             ^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageProbeError` in the root
+   |                                             |
+   |                                             no `HostingStorageProbe` in the root
+18 |     HostingStorageSnapshot, Subject,
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no `HostingStorageSnapshot` in the root
+   |
+help: a similar name exists in the module
+   |
+15 -     HostingAssignmentState, HostingCapacityBudget, HostingCapacityDenial, HostingHealthState,
+15 +     HostingAssignmentState, HostingCapacityBudget, HostingCapacityDenial, HostingGrantState,
+   |
+help: a similar name exists in the module
+   |
+16 -     HostingNodeState, HostingObjectState, HostingProjectionState, HostingProviderKind,
+16 +     HostingNodeState, HostingObjectState, HostingObjectState, HostingProviderKind,
+   |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_capacity_health") due to 2 previous errors

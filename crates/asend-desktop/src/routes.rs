@@ -360,7 +360,10 @@ pub(crate) async fn handle_connection(
                         "missing or invalid session token".to_string(),
                     ))
                 } else {
-                    projection_json(&hosting_json())
+                    match hosting_health_json(&state) {
+                        Ok(value) => projection_json(&value),
+                        Err(failure) => api_error(&failure),
+                    }
                 }
             }
             ROUTE_RECOVERY => {
@@ -427,6 +430,141 @@ pub(crate) async fn handle_connection(
         ))
     } else if too_large {
         api_error(&(413, "PAYLOAD_TOO_LARGE", "body exceeds 16 KiB".to_string()))
+    } else if method == "POST" && path == ROUTE_HOSTING_NODES {
+        match register_hosting_node(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_DEVICE_GRANTS {
+        match create_hosting_device_grant(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_GROUP_GRANTS {
+        match create_hosting_group_grant(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_PERMITS {
+        match issue_hosting_permit(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_AUTHORIZE {
+        match authorize_hosting_action(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_ASSIGNMENTS {
+        match create_hosting_assignment(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_LEASES {
+        match acquire_hosting_lease(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_OBJECTS_IMPORT {
+        match import_hosting_object(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_OBJECTS_SAVE {
+        match save_hosting_object_local(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_CONTRIBUTIONS {
+        match enable_hosting_contribution(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_CONTRIBUTIONS_UPLOAD {
+        match record_hosting_contribution_upload(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_CONTRIBUTIONS_STOP {
+        match stop_hosting_contribution(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_GRANTS_REVOKE {
+        match revoke_hosting_grant(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_ASSIGNMENTS_REVOKE {
+        match revoke_hosting_assignment(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
+    } else if method == "POST" && path == ROUTE_HOSTING_CLEANUP {
+        match cleanup_hosting_assignment(&state, token, origin, body) {
+            Ok(value) => respond(
+                "200 OK",
+                "application/json; charset=utf-8",
+                &value.to_string(),
+            ),
+            Err(failure) => api_error(&failure),
+        }
     } else if method == "POST" && path == ROUTE_RELAY_CLEAR {
         match relay_clear(&state, token, origin, body).await {
             Ok(value) => respond(

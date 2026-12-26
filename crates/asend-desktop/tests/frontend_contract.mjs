@@ -112,7 +112,7 @@ const responses = {
     sync: { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["sync_preferences"] },
   },
   "/api/v1/directory": { devices: [], revoked_endpoints: [], sections: {} },
-  "/api/v1/hosting": { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["grant_model"] },
+  "/api/v1/hosting": { api_version: 1, available: false, state: "unavailable", reason_code: "HOSTING_NOT_CONFIGURED", missing: ["HOSTING_NOT_CONFIGURED"], promised_auto_takeover: false, checked_at_ms: 1, checks: {}, items: [] },
   "/api/v1/recovery": { state: "unavailable", reason_code: "NOT_IMPLEMENTED", missing: ["governance_replica"] },
   "/api/v1/messages/send": {
     api_version: 1, status: "applied", message_id: "ab".repeat(16),

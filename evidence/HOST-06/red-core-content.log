@@ -1,0 +1,222 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_core::app::HostingObjectCopyRequest`, `asend_core::app::HostingObjectPrepareRequest`, `asend_core::app::HostingObjectPublishRequest`, `asend_core::app::HostingObjectRetrieveRequest`
+ --> crates/asend-core/tests/hosting_content.rs:8:33
+  |
+8 |     HostingNodeRegisterRequest, HostingObjectCopyRequest, HostingObjectPrepareRequest,
+  |                                 ^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingObjectPrepareRequest` in `app`
+  |                                 |
+  |                                 no `HostingObjectCopyRequest` in `app`
+9 |     HostingObjectPublishRequest, HostingObjectRetrieveRequest, HostingPermitRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingObjectRetrieveRequest` in `app`
+  |     |
+  |     no `HostingObjectPublishRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+8 -     HostingNodeRegisterRequest, HostingObjectCopyRequest, HostingObjectPrepareRequest,
+8 +     HostingNodeRegisterRequest, HostingCleanupRequest, HostingObjectPrepareRequest,
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingObjectPublishRequest, HostingObjectRetrieveRequest, HostingPermitRequest,
+9 +     NoticePublishRequest, HostingObjectRetrieveRequest, HostingPermitRequest,
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingObjectPublishRequest, HostingObjectRetrieveRequest, HostingPermitRequest,
+9 +     HostingObjectPublishRequest, HostingLeaseFreezeRequest, HostingPermitRequest,
+  |
+
+error[E0432]: unresolved import `asend_kernel::config::HOSTING_CONTENT_DIR`
+  --> crates/asend-core/tests/hosting_content.rs:15:5
+   |
+15 | use asend_kernel::config::HOSTING_CONTENT_DIR;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HOSTING_CONTENT_DIR` in `config`
+
+error[E0425]: cannot find type `HostingObjectCopyOutcome` in module `asend_core::app`
+   --> crates/asend-core/tests/hosting_content.rs:222:23
+    |
+222 | ) -> asend_core::app::HostingObjectCopyOutcome {
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/asend-core/src/app/hosting.rs:238:1
+    |
+238 | pub struct HostingCleanupOutcome {
+    | -------------------------------- similarly named struct `HostingCleanupOutcome` defined here
+    |
+help: a struct with a similar name exists
+    |
+222 - ) -> asend_core::app::HostingObjectCopyOutcome {
+222 + ) -> asend_core::app::HostingCleanupOutcome {
+    |
+
+error[E0599]: no method named `prepare_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:203:10
+    |
+202 | /     fx.app
+203 | |         .prepare_hosting_object(&HostingObjectPrepareRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `copy_hosting_object_replica` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:224:10
+    |
+223 | /     fx.app
+224 | |         .copy_hosting_object_replica(&HostingObjectCopyRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `publish_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:237:10
+    |
+236 | /     fx.app
+237 | |         .publish_hosting_object(&HostingObjectPublishRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `publish_notice` with a similar name
+    |
+237 -         .publish_hosting_object(&HostingObjectPublishRequest {
+237 +         .publish_notice(&HostingObjectPublishRequest {
+    |
+
+error[E0599]: no method named `prepare_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:263:10
+    |
+261 |       let prepared_conflict = fx
+    |  _____________________________-
+262 | |         .app
+263 | |         .prepare_hosting_object(&HostingObjectPrepareRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `publish_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:279:10
+    |
+277 |       let early_publish = fx
+    |  _________________________-
+278 | |         .app
+279 | |         .publish_hosting_object(&HostingObjectPublishRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `publish_notice` with a similar name
+    |
+279 -         .publish_hosting_object(&HostingObjectPublishRequest {
+279 +         .publish_notice(&HostingObjectPublishRequest {
+    |
+
+error[E0599]: no method named `retrieve_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:311:10
+    |
+309 |       let retrieved = fx
+    |  _____________________-
+310 | |         .app
+311 | |         .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `prepare_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:348:10
+    |
+346 |       let object = fx
+    |  __________________-
+347 | |         .app
+348 | |         .prepare_hosting_object(&HostingObjectPrepareRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `copy_hosting_object_replica` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:362:10
+    |
+360 |       let mismatch = fx
+    |  ____________________-
+361 | |         .app
+362 | |         .copy_hosting_object_replica(&HostingObjectCopyRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `retrieve_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:400:10
+    |
+398 |       let corrupt = fx
+    |  ___________________-
+399 | |         .app
+400 | |         .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `retrieve_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:425:10
+    |
+423 |       let again = fx
+    |  _________________-
+424 | |         .app
+425 | |         .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `retrieve_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:447:10
+    |
+445 |       let expired = fx
+    |  ___________________-
+446 | |         .app
+447 | |         .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `retrieve_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:476:10
+    |
+474 |       let revoked = fx
+    |  ___________________-
+475 | |         .app
+476 | |         .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `copy_hosting_object_replica` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:492:10
+    |
+490 |       let missing = fx
+    |  ___________________-
+491 | |         .app
+492 | |         .copy_hosting_object_replica(&HostingObjectCopyRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `prepare_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:505:10
+    |
+503 |       let too_much_retention = fx
+    |  ______________________________-
+504 | |         .app
+505 | |         .prepare_hosting_object(&HostingObjectPrepareRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `prepare_hosting_object` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_content.rs:533:10
+    |
+531 |       let wrong_digest_prepare = fx
+    |  ________________________________-
+532 | |         .app
+533 | |         .prepare_hosting_object(&HostingObjectPrepareRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+Some errors have detailed explanations: E0425, E0432, E0599.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `asend-core` (test "hosting_content") due to 18 previous errors

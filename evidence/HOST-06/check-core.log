@@ -1,0 +1,20 @@
+    Checking asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+warning: fields `node_id`, `group_id`, and `permit_id` are never read
+  --> crates/asend-core/tests/hosting_content.rs:65:5
+   |
+58 | struct Fixture {
+   |        ------- fields in this struct
+...
+65 |     node_id: [u8; 16],
+   |     ^^^^^^^
+66 |     group_id: [u8; 16],
+   |     ^^^^^^^^
+67 |     permit_id: [u8; 16],
+   |     ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `asend-core` (test "hosting_content") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.70s

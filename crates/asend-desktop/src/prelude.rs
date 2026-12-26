@@ -22,14 +22,16 @@ pub(crate) use asend_core::operations::OperationRepository;
 pub(crate) use asend_core::pairing::{accept_pairing, connect_pairing, PairingChannel};
 pub(crate) use asend_core::runtime::NodeRuntime;
 pub(crate) use asend_kernel::config::{
-    RuntimeConfig, CAPABILITY_RUNTIME, DEFAULT_CONNECTION_READ_TIMEOUT,
-    DEFAULT_DISCOVERY_BROWSE_TIMEOUT, DEFAULT_DISCOVERY_DRAIN_TIMEOUT, DEFAULT_GROUP_SEND_TIMEOUT,
-    DEFAULT_MESSAGE_RETRY_DELAY, DEFAULT_MESSAGE_SEND_TIMEOUT, DEFAULT_PAIRING_WINDOW,
-    DEFAULT_RUNTIME_ERROR_BACKOFF, DEFAULT_TRUST_TTL,
+    HostingPlatformConfig, HostingPlatformKey, HostingPlatformOverrides, RuntimeConfig,
+    CAPABILITY_RUNTIME, DEFAULT_CONNECTION_READ_TIMEOUT, DEFAULT_DISCOVERY_BROWSE_TIMEOUT,
+    DEFAULT_DISCOVERY_DRAIN_TIMEOUT, DEFAULT_GROUP_SEND_TIMEOUT, DEFAULT_MESSAGE_RETRY_DELAY,
+    DEFAULT_MESSAGE_SEND_TIMEOUT, DEFAULT_PAIRING_WINDOW, DEFAULT_RUNTIME_ERROR_BACKOFF,
+    DEFAULT_TRUST_TTL,
 };
 pub(crate) use asend_kernel::config::{
     FILES_DB_FILE, IDENTITY_CERT_FILE, IDENTITY_KEY_FILE, MESSAGES_DB_FILE,
 };
+pub(crate) use asend_kernel::HostingFactory;
 pub(crate) use asend_kernel::Lifecycle;
 pub(crate) use asend_kernel::SystemClock;
 pub(crate) use asend_kernel::PAIR_ALPN;
@@ -39,7 +41,9 @@ pub(crate) use asend_kernel::{
 };
 pub(crate) use asend_kernel::{PairCode, PairingOutcome};
 pub(crate) use asend_protocol::Message;
-pub(crate) use asend_store_sqlite::{SqliteMessageStoreFactory, SqliteTransferFactory};
+pub(crate) use asend_store_sqlite::{
+    SqliteHostingFactory, SqliteMessageStoreFactory, SqliteTransferFactory,
+};
 pub(crate) use tokio::io::{AsyncReadExt, AsyncWriteExt};
 pub(crate) use tokio::net::{TcpListener, TcpStream};
 pub(crate) use tokio::sync::{watch, Mutex as TokioMutex, Semaphore};

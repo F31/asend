@@ -1,0 +1,26 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.87s
+     Running tests/hosting_files101_cli.rs (target/debug/deps/hosting_files101_cli-d814ba2972525119)
+
+running 1 test
+test nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle ... FAILED
+
+failures:
+
+---- nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle stdout ----
+
+thread 'nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle' (257277) panicked at crates/asend-cli/tests/hosting_files101_cli.rs:90:5:
+setup stderr=invalid hosting-setup flag: --allow-contribute
+usage: asend-cli hosting-setup --data-dir DIR --operation-id ID --domain HEX --peer HEX --group-id HEX --endpoint-id HEX --service-domain HEX --service-peer HEX --expires-at-ms MS [--storage-bytes N] [--retention-ms N] [--file PATH] [--platform-enable true --platform-tenant HEX --platform-data-location LABEL]
+ stdout=
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_files101_cli`

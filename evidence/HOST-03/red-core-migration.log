@@ -1,0 +1,511 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_core::app::HostingAssignmentCreateRequest`, `asend_core::app::HostingLeaseAcquireRequest`, `asend_core::app::HostingLeaseActivateRequest`, `asend_core::app::HostingLeaseFreezeRequest`, `asend_core::app::HostingLeaseReconcileRequest`, `asend_core::app::HostingLeaseRenewRequest`, `asend_core::app::HostingLeaseStageRequest`
+ --> crates/asend-core/tests/hosting_migration.rs:6:29
+  |
+6 |     AppService, CallerKind, HostingAssignmentCreateRequest, HostingDeviceGrantRequest,
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingAssignmentCreateRequest` in `app`
+7 |     HostingGroupGrantRequest, HostingLeaseAcquireRequest, HostingLeaseActivateRequest,
+  |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingLeaseActivateRequest` in `app`
+  |                               |
+  |                               no `HostingLeaseAcquireRequest` in `app`
+8 |     HostingLeaseFreezeRequest, HostingLeaseReconcileRequest, HostingLeaseRenewRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingLeaseRenewRequest` in `app`
+  |     |                          |
+  |     |                          no `HostingLeaseReconcileRequest` in `app`
+  |     no `HostingLeaseFreezeRequest` in `app`
+9 |     HostingLeaseStageRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingLeaseStageRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingLeaseStageRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+9 +     HostingDeviceGrantRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+  |
+
+error[E0599]: no method named `create_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:172:10
+    |
+171 | /     fx.app
+172 | |         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_device_grant` with a similar name
+    |
+172 -         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+172 +         .create_hosting_device_grant(&HostingAssignmentCreateRequest {
+    |
+
+error[E0599]: no method named `acquire_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:183:10
+    |
+181 |       let outcome = fx
+    |  ___________________-
+182 | |         .app
+183 | |         .acquire_hosting_lease(&HostingLeaseAcquireRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `create_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:202:10
+    |
+200 |       let unauthorized_assignment = fx
+    |  ___________________________________-
+201 | |         .app
+202 | |         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_device_grant` with a similar name
+    |
+202 -         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+202 +         .create_hosting_device_grant(&HostingAssignmentCreateRequest {
+    |
+
+error[E0599]: no method named `create_hosting_assignment` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:221:10
+    |
+219 |       let missing_permit = fx
+    |  __________________________-
+220 | |         .app
+221 | |         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `create_hosting_device_grant` with a similar name
+    |
+221 -         .create_hosting_assignment(&HostingAssignmentCreateRequest {
+221 +         .create_hosting_device_grant(&HostingAssignmentCreateRequest {
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:230:27
+    |
+230 |     let acquired = fx.app.authorize_hosting_write(
+    |                    -------^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `acquire_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:239:10
+    |
+237 |       let replay_acquire = fx
+    |  __________________________-
+238 | |         .app
+239 | |         .acquire_hosting_lease(&HostingLeaseAcquireRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:249:14
+    |
+248 | /         fx.app
+249 | |             .authorize_hosting_write(assignment.assignment_id, lease_id, 1)
+    | |_____________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:255:10
+    |
+253 |       let old_generation_write = fx
+    |  ________________________________-
+254 | |         .app
+255 | |         .authorize_hosting_write(assignment.assignment_id, lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:260:10
+    |
+258 |       let no_lease_write = fx
+    |  __________________________-
+259 | |         .app
+260 | |         .authorize_hosting_write(assignment.assignment_id, [0xef; 16], 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `renew_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:266:10
+    |
+264 |       let renewed = fx
+    |  ___________________-
+265 | |         .app
+266 | |         .renew_hosting_lease(&HostingLeaseRenewRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `renew_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:279:10
+    |
+277 |       let stale_renew = fx
+    |  _______________________-
+278 | |         .app
+279 | |         .renew_hosting_lease(&HostingLeaseRenewRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `stage_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:292:10
+    |
+290 |       let premature_stage = fx
+    |  ___________________________-
+291 | |         .app
+292 | |         .stage_hosting_lease(&HostingLeaseStageRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `freeze_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:306:10
+    |
+304 |       let frozen = fx
+    |  __________________-
+305 | |         .app
+306 | |         .freeze_hosting_lease(&HostingLeaseFreezeRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:317:10
+    |
+315 |       let frozen_write = fx
+    |  ________________________-
+316 | |         .app
+317 | |         .authorize_hosting_write(assignment.assignment_id, lease_id, 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `renew_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:322:10
+    |
+320 |       let frozen_renew = fx
+    |  ________________________-
+321 | |         .app
+322 | |         .renew_hosting_lease(&HostingLeaseRenewRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `stage_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:334:10
+    |
+332 |       let staged = fx
+    |  __________________-
+333 | |         .app
+334 | |         .stage_hosting_lease(&HostingLeaseStageRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:350:10
+    |
+348 |       let staged_write = fx
+    |  ________________________-
+349 | |         .app
+350 | |         .authorize_hosting_write(assignment.assignment_id, new_lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `activate_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:356:10
+    |
+354 |       let blocked = fx
+    |  ___________________-
+355 | |         .app
+356 | |         .activate_hosting_lease(&HostingLeaseActivateRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:368:10
+    |
+366 |       let still_staged = fx
+    |  ________________________-
+367 | |         .app
+368 | |         .authorize_hosting_write(assignment.assignment_id, lease_id, 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `activate_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:374:10
+    |
+372 |       let activated = fx
+    |  _____________________-
+373 | |         .app
+374 | |         .activate_hosting_lease(&HostingLeaseActivateRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:388:10
+    |
+386 |       let old_lease_write = fx
+    |  ___________________________-
+387 | |         .app
+388 | |         .authorize_hosting_write(assignment.assignment_id, lease_id, 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:393:10
+    |
+391 |       let activated_write = fx
+    |  ___________________________-
+392 | |         .app
+393 | |         .authorize_hosting_write(assignment.assignment_id, new_lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `begin_hosting_reconcile` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:399:10
+    |
+397 |       let reconciling = fx
+    |  _______________________-
+398 | |         .app
+399 | |         .begin_hosting_reconcile(&HostingLeaseReconcileRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:409:10
+    |
+407 |       let reconciling_write = fx
+    |  _____________________________-
+408 | |         .app
+409 | |         .authorize_hosting_write(assignment.assignment_id, new_lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `complete_hosting_reconcile` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:414:10
+    |
+412 |       let completed = fx
+    |  _____________________-
+413 | |         .app
+414 | |         .complete_hosting_reconcile(&HostingLeaseReconcileRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:425:10
+    |
+423 |       let new_write = fx
+    |  _____________________-
+424 | |         .app
+425 | |         .authorize_hosting_write(assignment.assignment_id, new_lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:434:10
+    |
+432 |       let expired_write = fx
+    |  _________________________-
+433 | |         .app
+434 | |         .authorize_hosting_write(assignment.assignment_id, new_lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `renew_hosting_lease` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:439:10
+    |
+437 |       let expired_renew = fx
+    |  _________________________-
+438 | |         .app
+439 | |         .renew_hosting_lease(&HostingLeaseRenewRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `recover_hosting_state` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:483:27
+    |
+483 |     let repaired = fx.app.recover_hosting_state().unwrap();
+    |                           ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:494:10
+    |
+492 |       assert!(fx
+    |  _____________-
+493 | |         .app
+494 | |         .authorize_hosting_write(assignment_id, orphan_lease.lease_id, 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `recover_hosting_state` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:508:23
+    |
+508 |     assert_eq!(fx.app.recover_hosting_state().unwrap(), 1);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `recover_hosting_state` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:543:23
+    |
+543 |     assert_eq!(fx.app.recover_hosting_state().unwrap(), 1);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:561:10
+    |
+559 |       let old_write = fx
+    |  _____________________-
+560 | |         .app
+561 | |         .authorize_hosting_write(assignment_id, orphan_lease.lease_id, 1)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+error[E0599]: no method named `authorize_hosting_write` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:566:10
+    |
+564 |       let blocked_write = fx
+    |  _________________________-
+565 | |         .app
+566 | |         .authorize_hosting_write(assignment_id, new_activated.lease_id, 2)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `authorize_hosting_action` with a similar name, but with different arguments
+   --> crates/asend-core/src/app/hosting.rs:317:5
+    |
+317 | /     pub fn authorize_hosting_action(
+318 | |         &self,
+319 | |         permit_id: [u8; 16],
+320 | |         action: &str,
+321 | |     ) -> AppResult<HostingGrant> {
+    | |________________________________^
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_migration") due to 35 previous errors

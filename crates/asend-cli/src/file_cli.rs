@@ -369,7 +369,7 @@ async fn discover_receiver(target: SocketAddr) -> Result<(SocketAddr, SocketAddr
 async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     let _data_dir_guard =
         DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
-    let app = crate::open_app(&_data_dir_guard);
+    let app = crate::open_app(&_data_dir_guard)?;
     let sender = Subject::new(args.domain, args.peer);
     let caller = app
         .caller(CallerKind::Cli, sender)
@@ -423,7 +423,7 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
 async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     let _data_dir_guard =
         DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
-    let app = crate::open_app(&_data_dir_guard);
+    let app = crate::open_app(&_data_dir_guard)?;
     let started = now();
     let local = Subject::new(args.domain, args.peer);
     let identity = app.identity().map_err(|error| error.to_string())?;

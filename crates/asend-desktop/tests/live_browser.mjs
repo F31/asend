@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,6 +24,24 @@ function startServer(label) {
     });
     child.on("exit", code => { clearTimeout(timer); reject(new Error(`${label} server exited ${code}`)); });
   });
+}
+// Reap Chrome instances left behind by a harness that died without cleanup (e.g. WSL panic).
+// Entries younger than maxAgeMs are left alone so concurrent live-browser runs are not disturbed.
+function sweepStaleLiveBrowserChrome(maxAgeMs = 30 * 60 * 1000) {
+  try {
+    const root = "/mnt/c/tmp";
+    const now = Date.now();
+    const stale = readdirSync(root).filter(name => {
+      if (!name.startsWith("asend-live-browser-")) return false;
+      try { return now - statSync(join(root, name)).mtimeMs > maxAgeMs; } catch { return false; }
+    });
+    if (!stale.length) return;
+    const ps = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '(${stale.join("|")})' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+    try { spawnSync("powershell.exe", ["-NoProfile", "-Command", ps], { stdio: "ignore", timeout: 30000 }); } catch {}
+    for (const name of stale) {
+      try { rmSync(join(root, name), { recursive: true, force: true }); } catch {}
+    }
+  } catch {}
 }
 const tokenFor = async base => (await (await fetch(base + "/")).text()).match(/name="asend-token" content="([^"]+)"/)?.[1];
 function apiFor(base, token) {
@@ -90,6 +108,7 @@ async function openCdp(port) {
 
 const serverA = await startServer("a");
 const serverB = await startServer("b");
+sweepStaleLiveBrowserChrome();
 const profileDir = mkdtempSync("/mnt/c/tmp/asend-live-browser-");
 let filePath;
 try {

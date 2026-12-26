@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.43s
+     Running tests/hosting_cli.rs (target/debug/deps/hosting_cli-089e3275b9d3257a)
+
+running 1 test
+test hosting_cli_setup_status_events_revoke_cleanup_and_retry ... FAILED
+
+failures:
+
+---- hosting_cli_setup_status_events_revoke_cleanup_and_retry stdout ----
+
+thread 'hosting_cli_setup_status_events_revoke_cleanup_and_retry' (167239) panicked at crates/asend-cli/tests/hosting_cli.rs:121:5:
+asend-hosting status available=false state=degraded reason_code=HOSTING_NODE_REACHABILITY_UNKNOWN items=1 grants=3
+asend-hosting item assignment_id=d5aee54f25c1729b4d1ce34e47b864a3 group_id=cccccccccccccccccccccccccccccccc node_id=2ad97ebfcbfd0e80d1b454fac84a349c state=ACTIVE health=unavailable revision=2 lease_id=21a36cae6a8768a6e3ef16ec318dd10c capacity=healthy(HOSTING_CAPACITY_AVAILABLE) device_allow=healthy(HOSTING_DEVICE_ALLOW_ACTIVE) discovery=healthy(HOSTING_NODE_REGISTERED) group_delegation=healthy(HOSTING_GROUP_DELEGATION_ACTIVE) reachability=unknown(HOSTING_NODE_REACHABILITY_UNKNOWN) replica_verification=healthy(HOSTING_REPLICAS_VERIFIED) retrieval_path=unavailable(HOSTING_SOURCE_UNREACHABLE) trust=unknown(HOSTING_NODE_TRUST_UNVERIFIED)
+asend-hosting grant grant_id=0b9ac4da934b510627f17c8b65958ca7 kind=runtime_permit group_id=cccccccccccccccccccccccccccccccc state=active revision=1 expires_at_ms=1798278921134
+asend-hosting grant grant_id=6059e8ae34f32c49a1dfa45fae513366 kind=group_delegation group_id=cccccccccccccccccccccccccccccccc state=granted revision=1 expires_at_ms=1798278921134
+asend-hosting grant grant_id=9ace6252094ea30e6b9f362751577f10 kind=device_allow group_id=- state=granted revision=1 expires_at_ms=1798278921134
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hosting_cli_setup_status_events_revoke_cleanup_and_retry
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.11s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_cli`
