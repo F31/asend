@@ -5,7 +5,7 @@ use crate::domain::Subject;
 
 pub const MESSAGES_SCHEMA_VERSION: u32 = 1;
 pub const FILES_SCHEMA_VERSION: u32 = 1;
-pub const HOSTING_SCHEMA_VERSION: u32 = 1;
+pub const HOSTING_SCHEMA_VERSION: u32 = 2;
 
 pub const MESSAGES_DB_FILE: &str = "messages.db";
 pub const FILES_DB_FILE: &str = "files.sqlite";
@@ -54,13 +54,16 @@ pub const DEFAULT_COMMITTING_TIMEOUT: Duration = Duration::from_secs(60);
 pub const DEFAULT_CONFIRM_TIMEOUT: Duration = Duration::from_secs(300);
 
 pub const DEFAULT_HANDSHAKE_STEP_TIMEOUT: Duration = Duration::from_secs(10);
+pub const HOSTING_REMOTE_MAX_CONNECTIONS: usize = 16;
 pub const DEFAULT_BUSINESS_READ_TIMEOUT: Duration = Duration::from_secs(30);
+pub const DEFAULT_HOSTING_REMOTE_OPS_TIMEOUT: Duration = Duration::from_secs(10);
 pub const DEFAULT_DATA_TIMEOUT: Duration = Duration::from_secs(30);
 pub const BUSINESS_READ_CHUNK: usize = 8192;
 pub const DATA_READ_CHUNK: usize = 8192;
 pub const DEFAULT_DATA_HANDSHAKE_LIMIT: usize = 8;
 
 pub const DEFAULT_PAIRING_WINDOW: Duration = Duration::from_secs(120);
+pub const DEFAULT_FILE_RECEIVE_WAIT: Duration = Duration::from_secs(120);
 pub const DEFAULT_PAIRING_CONFIRM_TTL: Duration = Duration::from_secs(300);
 pub const DEFAULT_TRUST_TTL: Duration = Duration::from_secs(3600);
 pub const DEFAULT_RELAY_TIMEOUT: Duration = Duration::from_secs(5);

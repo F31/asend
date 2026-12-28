@@ -34,9 +34,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use asend_kernel::config::HostingPlatformConfig;
 use asend_kernel::{
-    BindingRepository, Clock, FileError, HostingContentStore, HostingRepository,
-    HostingStorageProbe, MessageStore, MessageStoreFactory, OperationError, OperationMutation,
-    OperationPort, OperationStore, PersistError, StorageError, Subject,
+    BindingRepository, Clock, FileError, HostingContentStore, HostingExternalStorageReview,
+    HostingRepository, HostingStorageProbe, MessageStore, MessageStoreFactory, OperationError,
+    OperationMutation, OperationPort, OperationStore, PersistError, StorageError, Subject,
 };
 #[cfg(feature = "transfer")]
 use asend_kernel::{TransferFactory, TransferOperations, TransferStore};
@@ -72,9 +72,11 @@ pub use hosting::{
     HostingLocalSaveRequest, HostingNodeRegisterRequest, HostingObjectCopyOutcome,
     HostingObjectCopyRequest, HostingObjectPrepareRequest, HostingObjectPublishRequest,
     HostingObjectRetrieveRequest, HostingObjectSummary, HostingPermitRequest,
-    HostingPlatformAccessAction, HostingPlatformAuditSummary, HostingPlatformLeaseSummary,
-    HostingPlatformOpsSnapshot, HostingRetrieveOutcome, HostingWorkspaceProjection,
-    HostingWriterAuthorization, UnavailableHostingRepository,
+    HostingPlatformAccessAction, HostingPlatformAuditSummary, HostingPlatformControlAction,
+    HostingPlatformControlApprovalRequest, HostingPlatformControlRequest,
+    HostingPlatformLeaseSummary, HostingPlatformOpsSnapshot, HostingRemoteLocalSaveRequest,
+    HostingRetrieveOutcome, HostingWorkspaceProjection, HostingWriterAuthorization,
+    UnavailableHostingRepository,
 };
 pub use members::{member_effective, MemberPermissionRequest};
 #[cfg(feature = "messaging")]
@@ -346,6 +348,8 @@ pub struct AppService {
     hosting: Arc<dyn HostingRepository>,
     hosting_storage: Arc<dyn HostingStorageProbe>,
     hosting_content: Arc<dyn HostingContentStore>,
+    hosting_external_storage_enabled: bool,
+    hosting_external_storage_review: Option<HostingExternalStorageReview>,
     hosting_platform: HostingPlatformConfig,
     #[cfg(feature = "messaging")]
     relay_lock: Arc<tokio::sync::Mutex<()>>,
@@ -355,6 +359,7 @@ pub struct AppService {
     preferences_lock: Arc<Mutex<()>>,
     contacts_lock: Arc<Mutex<()>>,
     group_titles_lock: Arc<Mutex<()>>,
+    hosting_remote_lock: Arc<Mutex<()>>,
 }
 
 #[cfg(feature = "transfer")]
@@ -463,6 +468,21 @@ impl AppService {
         self
     }
 
+    /// Explicit deployment opt-in for external object storage/CDN adapters.
+    /// Defaults to false; no CLI or environment path enables it implicitly.
+    pub fn with_hosting_external_storage_enabled(mut self, enabled: bool) -> Self {
+        self.hosting_external_storage_enabled = enabled;
+        self
+    }
+
+    pub fn with_hosting_external_storage_review(
+        mut self,
+        review: HostingExternalStorageReview,
+    ) -> Self {
+        self.hosting_external_storage_review = Some(review);
+        self
+    }
+
     pub fn with_hosting_platform_config(mut self, config: HostingPlatformConfig) -> Self {
         self.hosting_platform = config;
         self
@@ -488,6 +508,8 @@ impl AppService {
             hosting,
             hosting_storage: Arc::new(SystemHostingStorageProbe),
             hosting_content: Arc::new(FileHostingContentStore),
+            hosting_external_storage_enabled: false,
+            hosting_external_storage_review: None,
             hosting_platform: HostingPlatformConfig::default(),
             relay_lock: Arc::new(tokio::sync::Mutex::new(())),
             notices_lock: Arc::new(Mutex::new(())),
@@ -496,6 +518,7 @@ impl AppService {
             preferences_lock: Arc::new(Mutex::new(())),
             contacts_lock: Arc::new(Mutex::new(())),
             group_titles_lock: Arc::new(Mutex::new(())),
+            hosting_remote_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -517,6 +540,8 @@ impl AppService {
             hosting,
             hosting_storage: Arc::new(SystemHostingStorageProbe),
             hosting_content: Arc::new(FileHostingContentStore),
+            hosting_external_storage_enabled: false,
+            hosting_external_storage_review: None,
             hosting_platform: HostingPlatformConfig::default(),
             #[cfg(feature = "messaging")]
             relay_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -526,11 +551,18 @@ impl AppService {
             preferences_lock: Arc::new(Mutex::new(())),
             contacts_lock: Arc::new(Mutex::new(())),
             group_titles_lock: Arc::new(Mutex::new(())),
+            hosting_remote_lock: Arc::new(Mutex::new(())),
         }
     }
 
     pub fn data_dir(&self) -> &Path {
         &self.data_dir
+    }
+
+    pub(crate) fn lock_hosting_remote_operation(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.hosting_remote_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn now(&self) -> SystemTime {

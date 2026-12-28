@@ -1,0 +1,12 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.02s
+     Running tests/hosting_migration.rs (target/debug/deps/hosting_migration-60f64997ccb71f88)
+
+running 4 tests
+test hosting_restart_recovery_adopts_orphan_lease_and_repairs_partial_activation ... ok
+test expired_held_lease_is_persisted_frozen_and_clock_rollback_cannot_revive_write ... ok
+test assignment_lease_single_writer_and_migration_require_isolated_old_writer ... ok
+test expired_lease_observed_by_write_or_renew_persists_frozen_without_sweep ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+

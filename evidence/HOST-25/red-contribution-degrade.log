@@ -1,0 +1,24 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.32s
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-c335d800278f0f44)
+
+running 1 test
+test degrading_hosted_content_immediately_expires_active_member_contribution ... FAILED
+
+failures:
+
+---- degrading_hosted_content_immediately_expires_active_member_contribution stdout ----
+
+thread 'degrading_hosted_content_immediately_expires_active_member_contribution' (603604) panicked at crates/asend-core/tests/hosting_contribution_lifecycle.rs:444:5:
+assertion `left == right` failed
+  left: Active
+ right: Expired
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    degrading_hosted_content_immediately_expires_active_member_contribution
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_contribution_lifecycle`

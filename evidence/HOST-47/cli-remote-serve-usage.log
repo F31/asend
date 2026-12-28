@@ -1,0 +1,2 @@
+hosting platform remote serve requires explicit enabled platform configuration
+usage: asend-cli hosting-platform-remote-serve --data-dir DIR --listen ADDR --service-endpoint HEX --instance-generation N --platform-enable true --platform-tenant HEX --platform-service-domain HEX --platform-service-peer HEX --platform-data-location LABEL [--limit N]

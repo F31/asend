@@ -1,0 +1,52 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_kernel::HostingExternalStorageReview`
+  --> crates/asend-core/tests/hosting_external_storage_gate.rs:17:59
+   |
+17 |     Clock, HostingContentStore, HostingContentStoreError, HostingExternalStorageReview,
+   |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingExternalStorageReview` in the root
+
+error[E0599]: no method named `with_hosting_external_storage_enabled` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_external_storage_gate.rs:177:19
+    |
+177 |         app = app.with_hosting_external_storage_enabled(true);
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `with_hosting_storage_probe` with a similar name
+    |
+177 -         app = app.with_hosting_external_storage_enabled(true);
+177 +         app = app.with_hosting_storage_probe(true);
+    |
+
+error[E0599]: no method named `with_hosting_external_storage_review` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_external_storage_gate.rs:180:19
+    |
+180 |         app = app.with_hosting_external_storage_review(review);
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `with_hosting_storage_probe` with a similar name
+    |
+180 -         app = app.with_hosting_external_storage_review(review);
+180 +         app = app.with_hosting_storage_probe(review);
+    |
+
+error[E0599]: no variant, associated function, or constant named `ExternalStorageDisabled` found for enum `HostingStorageDecisionDenial` in the current scope
+   --> crates/asend-core/tests/hosting_external_storage_gate.rs:322:43
+    |
+322 |         Err(HostingStorageDecisionDenial::ExternalStorageDisabled)
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalReviewUnproven` found for enum `HostingStorageDecisionDenial` in the current scope
+   --> crates/asend-core/tests/hosting_external_storage_gate.rs:342:43
+    |
+342 |         Err(HostingStorageDecisionDenial::ExternalReviewUnproven)
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalReviewUnproven` found for enum `HostingStorageDecisionDenial` in the current scope
+   --> crates/asend-core/tests/hosting_external_storage_gate.rs:359:43
+    |
+359 |         Err(HostingStorageDecisionDenial::ExternalReviewUnproven)
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_external_storage_gate") due to 6 previous errors

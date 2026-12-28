@@ -1,0 +1,25 @@
+source_sha256=76e666f4e2e661599414649d42d81d833163fc5dfa68a55461c45389351fa897
+group-save rc=0
+setup rc=0
+setup-replay rc=0
+object_id=e8b0338e051bd471032b6efb18d9a221 assignment_id=8fd32dba0e70e5d3f437df6301af24a6 group_grant_id=d117f77c590d9e4334a23a98f3a117ff
+status-before rc=0
+events-before rc=0
+download rc=0
+download-replay rc=0
+saved_sha256=76e666f4e2e661599414649d42d81d833163fc5dfa68a55461c45389351fa897
+enable-false rc=1
+enable rc=0
+contribution_id=d2bc85d4bc2bdc5a8d2bf7acfe83076a
+upload rc=0
+upload-replay rc=0
+stop rc=0
+upload-after-stop rc=1
+hosting_object_files_before_cleanup=1
+revoke rc=0
+cleanup rc=0
+hosting_object_files_after_cleanup=0
+status-after rc=0
+events-after rc=0
+original_sha256=3e101e8a1d93ce50748584465fa72ae64c4cc599bdf09b073ba40ef4f3b474cd
+saved_sha256_after_cleanup=76e666f4e2e661599414649d42d81d833163fc5dfa68a55461c45389351fa897

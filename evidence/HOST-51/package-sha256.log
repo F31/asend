@@ -1,0 +1,6 @@
+$ sha256sum target/hosting-plan-b-windows-x64.zip
+6a3b740199be0b80128a4a2f78b37fb61c2714392db1253c449dc8f5e6118ff4  target/hosting-plan-b-windows-x64.zip
+$ cat target/hosting-plan-b-windows-x64/SHA256SUMS.txt
+d1b7a945271d15de5f4fc6de0386d39662ba2b853639bff695a67ddff4d8f9c7  asend-cli.exe
+d49138daea482161e54673dac9f22c24cb7cd741755ef75e31f8564352fdc57d  asend-desktop.exe
+d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066  vcruntime140.dll

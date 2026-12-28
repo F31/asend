@@ -21,7 +21,7 @@ ND45/ND46/ND47 不是仅靠“取件返回字节”或“撤销后不写”就�
    - 新增 `HostingLocalSaveRequest` 与 `save_hosting_object_local`（仅启用文件传输适配器时可用）：先调用 `retrieve_hosting_object` 完成活跃成员/租约后授权链/未过期/已发布/副本摘要/资源账本与带宽账本校验，再将被验证的托管字节交给 `TransferOperations::save_local_object`。
    - `FileManager::save_local_object` 走既有 `create_offer → accept → open_data → write_block → data_end → commit_prepare → publish_rename → commit_finish` 路径：写入暂存区、逐块摘要、整文件复算、原子发布到文件根 `output/`、持久化 `SAVED` 与 `saved_evidence`；不新建网络传输会话，不修改原生 r2 帧/协议。
    - `HostingLocalSaveOutcome` 只有在真实 `files.sqlite` 记录进入 `SAVED` 且最终摘要一致后才返回 `state="SAVED"`、`member_saved=true`、`saved_evidence=true`、`saved_barrier="FILE_COMMIT_BARRIER_COMPLETED"`；原 `retrieve_hosting_object` 仍保持 `member_saved=false`/`FILE_COMMIT_BARRIER_REQUIRED`，二者不混淆。
-   - 同一 `operation_id` 使用确定性 transfer_id；重放只在既有记录已 `SAVED`、字节数/摘要/主体一致时返回原结果，不重复写文件、不新增 SAVED 事件、不重复扣减取件带宽；不完整/冲突的既有记录显式 `HOSTING_LOCAL_SAVE_CONFLICT`，不覆盖目标文件。
+   - 同一 `operation_id` 使用确定性 transfer_id；重放只在既有记录已 `SAVED`、字节数/摘要/主体/清单一致时返回原结果，不重复写文件、不新增 SAVED 事件、不重复扣减取件带宽；同一 operation_id 但清单、主体或会话不一致的既有记录显式 `HOSTING_LOCAL_SAVE_CONFLICT`，不覆盖目标文件；同一 operation_id 且清单一致但上次失败/未完成的记录允许经原文件暂存/摘要/重命名/SAVED 屏障重试，不把失败尝试当作 SAVED。
    - 这只是本地单机提交屏障模型；真实跨机/异地网络取件、真实关机时间和跨实现 SAVED 仍为 `NOT_RUN`。
 
 2. **ND46 下载不自动开启成员供源**
@@ -43,6 +43,26 @@ ND45/ND46/ND47 不是仅靠“取件返回字节”或“撤销后不写”就�
    - `expire_hosting_records` 除既有 grant/assignment/object 过期外扫描 Active 协传：到期、所属 assignment 非 Active/保留期结束、或对象非 Published/保留期结束即标记为 `EXPIRED`（revision+1、记录 `CONTRIBUTION_EXPIRED` 事件），结果新增 `expired_contributions` 计数；重复扫描幂等不重复事件。保存上限与已上传字节保持真实。
    - 分配撤销（含 grant 级联）和清理对仍 Active 的协传执行同一失效收口，保留 `uploaded_bytes` 与审计事件；失效后新上传/停止请求返回 `HOSTING_CONTRIBUTION_EXPIRED`，不增加字节、不删除成员个人原件或已保存副本；清理物理擦除受控字节时仍保留协传记录。
    - 桌面协传面板对 `EXPIRED` 显示诚实失效提示并移除停用按钮，不将失效协传显示为可继续供源。
+
+6. **本地保存失败后的可恢复重试（HOST-22）**
+   - 目标文件已存在等真实文件提交屏障失败返回 `HOSTING_LOCAL_SAVE_FAILED`，保留原目标文件不变、不产生 `SAVED`/`saved_evidence`；同 operation_id 但不同文件名/清单返回 `HOSTING_LOCAL_SAVE_CONFLICT`。
+   - 排除阻塞后，同一 operation_id 且清单/主体/会话一致的失败/未完成本地保存可重试，经 `retrieve_hosting_object` 重新校验托管字节后再次走真实暂存、摘要、发布重命名与 `SAVED` 落盘；成功后才返回 `SAVED`，不跳过提交屏障，不重复产生 SAVED 事件。
+
+7. **协传有效期不超过有效授权交集（HOST-24）**
+   - `enable_hosting_contribution` 同时计算有效 device_allow/group_delegation/runtime_permit 的最早到期时间 `effective_expiry`；请求到期超过对象保留期、分配保留期或 `effective_expiry` 任一者返回 `HOSTING_RETENTION_EXCEEDED` 且不创建记录/事件，不显示超出授权寿命的 `ACTIVE` 协传。
+   - 恰好等于授权到期边界仍可启用；到达该边界后新上传按 HOST-18 失效收口为 `HOSTING_CONTRIBUTION_EXPIRED` 并保留已上传字节。
+
+8. **内容降级即时失效成员协传（HOST-25）**
+   - `degrade_hosted_content` 将对象/副本降级为 `Degraded` 后，立即通过 `expire_contributions_for_object` 把该对象上仍 `ACTIVE` 的成员协传持久化为 `EXPIRED`（revision+1、保留上传字节、写 `CONTRIBUTION_EXPIRED` 事件）。
+   - 降级后 workspace/UI 不再显示 ACTIVE 供源，新上传按既有失效语义返回 `HOSTING_CONTRIBUTION_EXPIRED`；不等待下一次过期扫描。
+
+9. **自托管 CLI 状态投影（HOST-29）**
+   - `hosting-status` 从只读打开的自托管 workspace 输出公开对象/协传摘要（`objects=`/`contributions=` 计数与 `asend-hosting object`/`asend-hosting contribution` 行），字段仅公开 ID、状态、大小/保留期/带宽/到期/已上传字节/修订等，不包含正文、源路径、本地文件名、`storage_ref` 或操作 ID。
+   - 与桌面 `/api/v1/hosting` 自托管投影及平台只读运营视图保持一致的可发现性；只读状态命令不写数据库。
+
+10. **界面默认协传有效期不超过有效授权交集（HOST-30）**
+   - `enableHostingContributionFromUi` 在有效期输入留空时不再直接使用对象 `retention_until_ms`，而是通过 `hostingDefaultContributionExpiry` 计算对象保留期与当前有效 device_allow/group_delegation/runtime_permit 最早到期的较小值；显式填写仍由后端按同一规则校验。
+   - 修复 HOST-24 后真实 Chrome 回归暴露的“对象创建略晚导致 retention 超出授权到期”界面默认值拒绝问题；不改变后端校验。
 
 ## 影响
 

@@ -1,0 +1,33 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0599]: no variant, associated function, or constant named `Expired` found for enum `HostingLeaseState` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:587:50
+    |
+587 |     assert_eq!(expired.state, HostingLeaseState::Expired);
+    |                                                  ^^^^^^^ variant, associated function, or constant not found in `HostingLeaseState`
+
+error[E0599]: no variant, associated function, or constant named `Expired` found for enum `HostingLeaseState` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:616:28
+    |
+616 |         HostingLeaseState::Expired
+    |                            ^^^^^^^ variant, associated function, or constant not found in `HostingLeaseState`
+
+error[E0599]: no variant, associated function, or constant named `Expired` found for enum `HostingLeaseState` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:630:28
+    |
+630 |         HostingLeaseState::Expired
+    |                            ^^^^^^^ variant, associated function, or constant not found in `HostingLeaseState`
+
+error[E0599]: no variant, associated function, or constant named `Expired` found for enum `HostingLeaseState` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:707:50
+    |
+707 |     assert_eq!(expired.state, HostingLeaseState::Expired);
+    |                                                  ^^^^^^^ variant, associated function, or constant not found in `HostingLeaseState`
+
+error[E0599]: no variant, associated function, or constant named `Expired` found for enum `HostingLeaseState` in the current scope
+   --> crates/asend-core/tests/hosting_migration.rs:738:50
+    |
+738 |     assert_eq!(expired.state, HostingLeaseState::Expired);
+    |                                                  ^^^^^^^ variant, associated function, or constant not found in `HostingLeaseState`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `asend-core` (test "hosting_migration") due to 5 previous errors

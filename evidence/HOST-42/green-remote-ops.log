@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.80s
+     Running tests/hosting_remote_ops.rs (target/debug/deps/hosting_remote_ops-64239387fb11753e)
+
+running 4 tests
+test remote_ops_default_disabled_and_invalid_config_fail_closed ... ok
+test remote_ops_rejects_wrong_tenant_subject_endpoint_control_and_plaintext ... ok
+test remote_status_and_events_are_public_audited_and_idempotent ... ok
+test remote_client_timeout_is_reported_as_unknown_requiring_authoritative_query ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+

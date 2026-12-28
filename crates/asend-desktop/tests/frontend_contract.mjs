@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import { readUiAsset } from "../../../ui/loader.mjs";
 
 class Element {
   constructor(id = "") {
@@ -274,7 +275,7 @@ const context = {
   setInterval,
   clearInterval,
 };
-vm.runInNewContext(fs.readFileSync("crates/asend-desktop/assets/app.js", "utf8"), context);
+vm.runInNewContext(readUiAsset("app"), context);
 await new Promise((resolve) => setTimeout(resolve, 80));
 
 const seen = (url) => calls.some((call) => call.url === url);

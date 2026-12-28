@@ -1,0 +1,35 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0609]: no field `objects` on type `HostingPlatformOpsSnapshot`
+   --> crates/asend-core/tests/hosting_platform_workspace.rs:288:25
+    |
+288 |     assert_eq!(snapshot.objects.len(), 1, "{snapshot:?}");
+    |                         ^^^^^^^ unknown field
+    |
+    = note: available fields are: `tenant_id`, `service_subject`, `data_location`, `checked_at_ms`, `health` ... and 8 others
+
+error[E0609]: no field `objects` on type `HostingPlatformOpsSnapshot`
+   --> crates/asend-core/tests/hosting_platform_workspace.rs:289:28
+    |
+289 |     let object = &snapshot.objects[0];
+    |                            ^^^^^^^ unknown field
+    |
+    = note: available fields are: `tenant_id`, `service_subject`, `data_location`, `checked_at_ms`, `health` ... and 8 others
+
+error[E0609]: no field `contributions` on type `HostingPlatformOpsSnapshot`
+   --> crates/asend-core/tests/hosting_platform_workspace.rs:297:25
+    |
+297 |     assert_eq!(snapshot.contributions.len(), 1, "{snapshot:?}");
+    |                         ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `tenant_id`, `service_subject`, `data_location`, `checked_at_ms`, `health` ... and 8 others
+
+error[E0609]: no field `contributions` on type `HostingPlatformOpsSnapshot`
+   --> crates/asend-core/tests/hosting_platform_workspace.rs:298:34
+    |
+298 |     let contribution = &snapshot.contributions[0];
+    |                                  ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `tenant_id`, `service_subject`, `data_location`, `checked_at_ms`, `health` ... and 8 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `asend-core` (test "hosting_platform_workspace") due to 4 previous errors

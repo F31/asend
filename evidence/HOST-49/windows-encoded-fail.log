@@ -1,0 +1,2 @@
+missing required member retrieve arguments
+usage: asend-cli hosting-member-retrieve --data-dir DIR --addr ADDR --domain HEX --peer HEX --group-id HEX --group-epoch N --tenant HEX --node-endpoint HEX --instance-generation N --object-id HEX --file-name NAME [--operation-id ID] [--replay-nonce HEX] [--deadline-ms MS] [--expires-at-ms MS] [--timeout-ms MS]

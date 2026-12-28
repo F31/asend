@@ -1,0 +1,11 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0432]: unresolved import `asend_core::hosting_remote_ops`
+  --> crates/asend-core/tests/hosting_remote_ops.rs:14:17
+   |
+14 | use asend_core::hosting_remote_ops::{
+   |                 ^^^^^^^^^^^^^^^^^^ could not find `hosting_remote_ops` in `asend_core`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_remote_ops") due to 1 previous error

@@ -1,0 +1,2 @@
+missing --data-dir/--listen
+usage: asend-cli hosting-member-serve --data-dir DIR --listen ADDR --instance-generation N

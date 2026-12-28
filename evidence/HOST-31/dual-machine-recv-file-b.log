@@ -1,0 +1,3 @@
+# Source: Windows laptop 192.168.124.18 receive-file cmd window output, pasted by user 2026-12-27
+asend-receive-file ready control_addr=192.168.124.18:40410 data_addr=192.168.124.18:40411
+asend-receive-file saved transfer_id=5d0e6245ec4ff4b4f7cc4a885ae991f3 manifest_id=20eb42b091027dbbd8bbdc6ff2053fa5cf6185bbdc50aec8644ad25da6175e4c final_digest=891d086399fd1482e6ac38f78b34f38f69ba3d4bbab51d8015dee5ab3b031c38 route_epoch=1 output_dir=C:\asend-acceptance\node-b\files\output

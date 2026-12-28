@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.73s
+     Running tests/app_service.rs (target/debug/deps/app_service-d5b488618b87f371)
+
+running 4 tests
+test binding_counts_exclude_expired_pending_entries ... ok
+test caller_context_target_trust_and_operations_match_across_adapters ... ok
+test message_send_authorization_is_identical_for_desktop_and_cli_callers ... ok
+test real_sqlite_contract_for_conversations_groups_and_file_operations ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+

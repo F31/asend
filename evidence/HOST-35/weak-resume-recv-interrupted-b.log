@@ -1,0 +1,2 @@
+# Source: Windows laptop 192.168.124.18 cmd window output / user paste 2026-12-27
+asend-receive-file failed: file io error: io error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof

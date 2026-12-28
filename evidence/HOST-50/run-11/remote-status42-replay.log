@@ -1,0 +1,2 @@
+Active code page: 65001
+asend-hosting remote-status result=success code=HOSTING_REMOTE_OK state=degraded revision=1 authoritative_query_required=false requires_authoritative_query=false payload=-

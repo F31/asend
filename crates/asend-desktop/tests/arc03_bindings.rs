@@ -266,3 +266,59 @@ fn desktop_rejects_corrupt_bindings_without_overwriting() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn desktop_runtime_binding_counts_exclude_expired_pending_entries() {
+    let dir = temp_dir("host33-desktop-expired-pending");
+    let path = dir.join("bindings.json");
+    let now = SystemTime::now();
+    let past = now - Duration::from_secs(600);
+    let mut store = BindingStore::new();
+    store
+        .register_pending(
+            [0x11; 16],
+            [0x22; 16],
+            [0x55; 32],
+            past,
+            past + Duration::from_secs(300),
+        )
+        .unwrap();
+    let repo = JsonBindingRepository::from_path(&path);
+    let revision = repo.load().unwrap().revision;
+    repo.save(revision, &store).unwrap();
+
+    let desktop = Desktop::start(&dir);
+    let token = desktop.token();
+    let info = desktop.get(&token, "/api/v1/runtime");
+    assert!(info.starts_with("HTTP/1.1 200 OK"), "info={info}");
+    let (_, info_body) = info.split_once("\r\n\r\n").unwrap();
+    let info_value: serde_json::Value = serde_json::from_str(info_body).unwrap();
+    assert_eq!(info_value["bindings"]["trusted"], 0);
+
+    let trusted = desktop.post(
+        &token,
+        "/api/v1/runtime/trust",
+        &serde_json::json!({
+            "domain": "51".repeat(16),
+            "peer": "52".repeat(16),
+            "endpoint": "44".repeat(32),
+        })
+        .to_string(),
+    );
+    assert!(trusted.starts_with("HTTP/1.1 200 OK"), "trusted={trusted}");
+    let (_, trusted_body) = trusted.split_once("\r\n\r\n").unwrap();
+    let trusted_value: serde_json::Value = serde_json::from_str(trusted_body).unwrap();
+    assert_eq!(trusted_value["trusted"], 1);
+
+    let revoked = desktop.post(
+        &token,
+        "/api/v1/runtime/revoke",
+        &serde_json::json!({"endpoint": "44".repeat(32)}).to_string(),
+    );
+    assert!(revoked.starts_with("HTTP/1.1 200 OK"), "revoked={revoked}");
+    let (_, revoked_body) = revoked.split_once("\r\n\r\n").unwrap();
+    let revoked_value: serde_json::Value = serde_json::from_str(revoked_body).unwrap();
+    assert_eq!(revoked_value["trusted"], 0);
+    desktop.shut();
+    std::fs::remove_dir_all(&dir).unwrap();
+}

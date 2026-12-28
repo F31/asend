@@ -162,7 +162,7 @@ fn valid_event() -> HostingEvent {
 #[test]
 fn hosting_domain_enums_and_config_constants_are_strict() {
     assert_eq!(HOSTING_DB_FILE, "hosting.sqlite");
-    assert_eq!(HOSTING_SCHEMA_VERSION, 1);
+    assert_eq!(HOSTING_SCHEMA_VERSION, 2);
 
     for kind in [
         HostingProviderKind::SelfHosted,
@@ -210,6 +210,7 @@ fn hosting_domain_enums_and_config_constants_are_strict() {
     for state in [
         HostingLeaseState::Held,
         HostingLeaseState::Frozen,
+        HostingLeaseState::Expired,
         HostingLeaseState::Staged,
         HostingLeaseState::Activated,
         HostingLeaseState::Reconciling,

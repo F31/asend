@@ -23,6 +23,8 @@ pub mod group;
 #[cfg(feature = "transfer")]
 pub mod hashing;
 pub mod hosting_content;
+#[cfg(feature = "network")]
+pub mod hosting_remote_ops;
 pub mod hosting_storage;
 #[cfg(feature = "network")]
 pub mod identity;

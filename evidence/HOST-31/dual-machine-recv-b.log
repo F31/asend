@@ -1,0 +1,6 @@
+# Source: Windows laptop 192.168.124.18 node cmd window output, pasted by user 2026-12-27
+# Note: first line was caused by the earlier raw TCP connectivity probe (no TLS handshake);
+# the subsequent lines are the real paired client send.
+asend-node accept failed: tls error: tls handshake eof
+asend-node accepted peer=ccafb480fd00c1fc6ef8623fe944371539bcc13391786c8963ffcbf974913edf
+asend-node envelope duplicate=false count=1 receipt=true

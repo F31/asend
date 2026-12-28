@@ -1,0 +1,102 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0432]: unresolved import `asend_core::hosting_remote_ops::send_hosting_remote_member_request`
+  --> crates/asend-core/tests/hosting_remote_member.rs:17:37
+   |
+17 |     retrieve_hosting_member_object, send_hosting_remote_member_request,
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `send_hosting_remote_member_request` in `hosting_remote_ops`
+   |
+help: a similar name exists in the module
+   |
+17 -     retrieve_hosting_member_object, send_hosting_remote_member_request,
+17 +     retrieve_hosting_member_object, send_hosting_remote_ops_request,
+   |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:648:33
+    |
+648 |     assert_eq!(response.result, HostingRemoteResultClass::Rejected);
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+648 -     assert_eq!(response.result, HostingRemoteResultClass::Rejected);
+648 +     assert_eq!(response.result, HostingRemoteRequest::Rejected);
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:675:9
+    |
+675 |         HostingRemoteResultClass::Success,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+675 -         HostingRemoteResultClass::Success,
+675 +         HostingRemoteRequest::Success,
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:716:9
+    |
+716 |         HostingRemoteResultClass::Success,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+716 -         HostingRemoteResultClass::Success,
+716 +         HostingRemoteRequest::Success,
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:727:33
+    |
+727 |     assert_ne!(response.result, HostingRemoteResultClass::Success);
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+727 -     assert_ne!(response.result, HostingRemoteResultClass::Success);
+727 +     assert_ne!(response.result, HostingRemoteRequest::Success);
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:750:9
+    |
+750 |         HostingRemoteResultClass::Success,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+750 -         HostingRemoteResultClass::Success,
+750 +         HostingRemoteRequest::Success,
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:779:9
+    |
+779 |         HostingRemoteResultClass::Success,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+779 -         HostingRemoteResultClass::Success,
+779 +         HostingRemoteRequest::Success,
+    |
+
+error[E0433]: cannot find type `HostingRemoteResultClass` in this scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:792:33
+    |
+792 |     assert_ne!(response.result, HostingRemoteResultClass::Success);
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^ use of undeclared type `HostingRemoteResultClass`
+    |
+help: a struct with a similar name exists
+    |
+792 -     assert_ne!(response.result, HostingRemoteResultClass::Success);
+792 +     assert_ne!(response.result, HostingRemoteRequest::Success);
+    |
+
+Some errors have detailed explanations: E0432, E0433.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_remote_member") due to 8 previous errors

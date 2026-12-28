@@ -1,0 +1,45 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::decode_hosting_remote_request`, `asend_kernel::decode_hosting_remote_response`, `asend_kernel::encode_hosting_remote_request`, `asend_kernel::encode_hosting_remote_response`, `asend_kernel::HostingWireError`, `asend_kernel::MAX_HOSTING_WIRE_FRAME`
+ --> crates/asend-kernel/tests/hosting_wire_codec.rs:2:5
+  |
+2 |     decode_hosting_remote_request, decode_hosting_remote_response, encode_hosting_remote_request,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `encode_hosting_remote_request` in the root
+  |     |                              |
+  |     |                              no `decode_hosting_remote_response` in the root
+  |     no `decode_hosting_remote_request` in the root
+3 |     encode_hosting_remote_response, HostingRemoteAction, HostingRemoteChannel,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `encode_hosting_remote_response` in the root
+4 |     HostingRemoteRequest, HostingRemoteResponse, HostingRemoteResultClass,
+5 |     HostingRemoteValidationError, HostingWireError, Subject,
+  |                                   ^^^^^^^^^^^^^^^^ no `HostingWireError` in the root
+6 |     HOSTING_REMOTE_LOGICAL_PROTOCOL_VERSION, MAX_HOSTING_WIRE_FRAME,
+  |                                              ^^^^^^^^^^^^^^^^^^^^^^ no `MAX_HOSTING_WIRE_FRAME` in the root
+  |
+help: a similar name exists in the module
+  |
+2 -     decode_hosting_remote_request, decode_hosting_remote_response, encode_hosting_remote_request,
+2 +     validate_hosting_remote_request, decode_hosting_remote_response, encode_hosting_remote_request,
+  |
+help: a similar name exists in the module
+  |
+2 -     decode_hosting_remote_request, decode_hosting_remote_response, encode_hosting_remote_request,
+2 +     decode_hosting_remote_request, validate_hosting_remote_response, encode_hosting_remote_request,
+  |
+help: a similar name exists in the module
+  |
+2 -     decode_hosting_remote_request, decode_hosting_remote_response, encode_hosting_remote_request,
+2 +     decode_hosting_remote_request, decode_hosting_remote_response, validate_hosting_remote_request,
+  |
+help: a similar name exists in the module
+  |
+3 -     encode_hosting_remote_response, HostingRemoteAction, HostingRemoteChannel,
+3 +     validate_hosting_remote_response, HostingRemoteAction, HostingRemoteChannel,
+  |
+help: a similar name exists in the module
+  |
+5 -     HostingRemoteValidationError, HostingWireError, Subject,
+5 +     HostingRemoteValidationError, HostingError, Subject,
+  |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_wire_codec") due to 1 previous error

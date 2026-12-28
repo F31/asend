@@ -1,0 +1,11 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.10s
+     Running tests/hosting_revocation_recovery.rs (target/debug/deps/hosting_revocation_recovery-7c064a9e2a35a3b0)
+
+running 2 tests
+test already_revoked_assignment_retry_expires_contributions_and_freezes_lease ... ok
+test already_revoked_grant_retry_with_new_operation_still_cascades_children_and_assignment ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+

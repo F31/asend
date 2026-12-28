@@ -1,0 +1,28 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.88s
+     Running tests/node.rs (target/debug/deps/node-ca6d06f26e478fe5)
+
+running 20 tests
+test group_send_subcommand_requires_arguments ... ok
+test pair_subcommand_requires_complete_arguments ... ok
+test unknown_subcommand_returns_usage_error ... ok
+test node_fails_to_start_when_listen_port_is_occupied ... ok
+test node_subcommand_accepts_bounded_runtime_flags ... ok
+test node_subcommand_starts_and_gracefully_stops_on_sigterm ... ok
+test node_listen_binds_port_and_closes_on_sigterm ... ok
+test node_rejects_incomplete_identity_directory ... ok
+test console_cli_rejects_corrupt_database_and_bad_arguments ... ok
+test send_subcommand_requires_complete_arguments ... ok
+test node_rejects_corrupt_store_without_overwriting ... ok
+test node_rejects_corrupt_bindings_file_without_overwriting ... ok
+test console_cli_shows_sanitized_snapshot_without_content ... ok
+test send_persists_queued_delivery_when_connect_fails ... ok
+test node_data_dir_persists_identity_across_restarts ... ok
+test group_cli_saves_shows_and_revokes_members ... ok
+test node_subcommand_rejects_invalid_runtime_flags ... ok
+test group_send_cli_delivers_to_member ... ok
+test pair_cli_exchanges_codes_and_persists_pending_binding ... ok
+test node_accepts_trusted_business_client_after_provisioning ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+

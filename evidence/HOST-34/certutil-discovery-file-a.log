@@ -1,0 +1,5 @@
+# Source: Windows laptop 192.168.124.18 cmd window output / user paste 2026-12-27
+C:\asend>certutil -hashfile C:\asend-acceptance\node-b\files\output\discovery-file-a.bin SHA256
+SHA256 hash of C:\asend-acceptance\node-b\files\output\discovery-file-a.bin:
+70de265ded60f03d387d96f2e995efa993c856e6998ac5a26e386f666a6f3ada
+CertUtil: -hashfile command completed successfully.

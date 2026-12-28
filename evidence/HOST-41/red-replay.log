@@ -1,0 +1,169 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0432]: unresolved imports `asend_kernel::HostingManager`, `asend_kernel::HostingRemoteRequestRecord`
+ --> crates/asend-store-sqlite/tests/hosting_replay.rs:6:29
+  |
+6 |     HostNode, HostingError, HostingManager as _, HostingNodeState, HostingProviderKind,
+  |                             ^^^^^^^^^^^^^^^^^^^ no `HostingManager` in the root
+7 |     HostingRemoteRequestRecord, HostingRemoteResultClass, HostingRepository, Subject,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingRemoteRequestRecord` in the root
+  |
+help: a similar name exists in the module
+  |
+7 -     HostingRemoteRequestRecord, HostingRemoteResultClass, HostingRepository, Subject,
+7 +     HostingRemoteRequest, HostingRemoteResultClass, HostingRepository, Subject,
+  |
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:73:17
+   |
+73 |         manager.save_remote_request(&original).unwrap();
+   |                 ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:75:21
+   |
+75 |             manager.load_remote_request(tenant, "remote-op-1").unwrap(),
+   |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:80:17
+   |
+80 |         manager.save_remote_request(&original).unwrap();
+   |                 ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:84:17
+   |
+84 |         manager.save_remote_request(&replay_later).unwrap();
+   |                 ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:86:21
+   |
+86 |             manager.load_remote_request(tenant, "remote-op-1").unwrap(),
+   |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:93:21
+   |
+93 |             manager.save_remote_request(&different_digest),
+   |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+  --> crates/asend-store-sqlite/tests/hosting_replay.rs:99:21
+   |
+99 |             manager.save_remote_request(&different_request),
+   |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:106:21
+    |
+106 |             manager.save_remote_request(&same_nonce),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:111:17
+    |
+111 |         manager.save_remote_request(&other_tenant).unwrap();
+    |                 ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:114:18
+    |
+113 | /             manager
+114 | |                 .load_remote_request([0x44; 16], "remote-op-1")
+    | |                 -^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+    | |_________________|
+    |
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:119:21
+    |
+119 |             manager.load_remote_request(tenant, "missing-op").unwrap(),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:127:21
+    |
+127 |             manager.save_remote_request(&rolled_back),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no variant, associated function, or constant named `ClockUntrusted` found for enum `HostingError` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:128:31
+    |
+128 |             Err(HostingError::ClockUntrusted)
+    |                               ^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingError`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:131:21
+    |
+131 |             manager.load_remote_request(tenant, "remote-op-1").unwrap(),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:138:21
+    |
+138 |             manager.save_remote_request(&zero_tenant),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:144:21
+    |
+144 |             manager.save_remote_request(&empty_op),
+    |                     ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:150:18
+    |
+150 |         reopened.load_remote_request(tenant, "remote-op-1").unwrap(),
+    |                  ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:154:18
+    |
+154 |         reopened.save_remote_request(&original),
+    |                  ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:160:14
+    |
+159 | /         read_only
+160 | |             .load_remote_request(tenant, "remote-op-1")
+    | |             -^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+    | |_____________|
+    |
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:165:19
+    |
+165 |         read_only.save_remote_request(&record(tenant, "ro-op", 0x25, 0x56, 2_000)),
+    |                   ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:203:14
+    |
+202 | /         migrated
+203 | |             .load_remote_request([0x33; 16], "remote-op-1")
+    | |             -^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+    | |_____________|
+    |
+
+error[E0599]: no method named `save_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:208:14
+    |
+208 |     migrated.save_remote_request(&record).unwrap();
+    |              ^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+
+error[E0599]: no method named `load_remote_request` found for struct `HostingManager` in the current scope
+   --> crates/asend-store-sqlite/tests/hosting_replay.rs:228:14
+    |
+227 | /         read_only
+228 | |             .load_remote_request([0x33; 16], "remote-op-1")
+    | |             -^^^^^^^^^^^^^^^^^^^ method not found in `HostingManager`
+    | |_____________|
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-store-sqlite` (test "hosting_replay") due to 24 previous errors

@@ -31,9 +31,13 @@ function sweepStaleLiveBrowserChrome(maxAgeMs = 30 * 60 * 1000) {
   try {
     const root = "/mnt/c/tmp";
     const now = Date.now();
+    // Age comes from the immutable `.asend-created-at` marker written at launch: a still-running
+    // orphan rewrites `Local State`, refreshing the profile directory mtime and hiding itself.
     const stale = readdirSync(root).filter(name => {
       if (!name.startsWith("asend-live-browser-")) return false;
-      try { return now - statSync(join(root, name)).mtimeMs > maxAgeMs; } catch { return false; }
+      const dir = join(root, name);
+      try { return now - statSync(join(dir, ".asend-created-at")).mtimeMs > maxAgeMs; }
+      catch { try { return now - statSync(dir).mtimeMs > maxAgeMs; } catch { return false; } }
     });
     if (!stale.length) return;
     const ps = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match '(${stale.join("|")})' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
@@ -110,6 +114,7 @@ const serverA = await startServer("a");
 const serverB = await startServer("b");
 sweepStaleLiveBrowserChrome();
 const profileDir = mkdtempSync("/mnt/c/tmp/asend-live-browser-");
+try { writeFileSync(join(profileDir, ".asend-created-at"), new Date().toISOString()); } catch {}
 let filePath;
 try {
   const tokenA = await tokenFor(serverA.base);

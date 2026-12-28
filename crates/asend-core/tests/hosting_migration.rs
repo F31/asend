@@ -6,7 +6,8 @@ use asend_core::app::{
     AppService, CallerKind, HostingAssignmentCreateRequest, HostingDeviceGrantRequest,
     HostingGroupGrantRequest, HostingLeaseAcquireRequest, HostingLeaseActivateRequest,
     HostingLeaseFreezeRequest, HostingLeaseReconcileRequest, HostingLeaseRenewRequest,
-    HostingLeaseStageRequest, HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+    HostingLeaseStageRequest, HostingLeaseUnfreezeRequest, HostingNodeRegisterRequest,
+    HostingPermitRequest, OPERATIONS_FILE,
 };
 use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::data_dir::DataDir;
@@ -44,6 +45,11 @@ impl TestClock {
     fn advance(&self, duration: Duration) {
         let mut now = self.now.lock().unwrap();
         *now += duration;
+    }
+
+    fn rewind(&self, duration: Duration) {
+        let mut now = self.now.lock().unwrap();
+        *now -= duration;
     }
 }
 
@@ -555,4 +561,189 @@ fn hosting_restart_recovery_adopts_orphan_lease_and_repairs_partial_activation()
         .authorize_hosting_write(assignment_id, new_activated.lease_id, 2)
         .unwrap_err();
     assert_eq!(blocked_write.code, "HOSTING_LEASE_CONFLICT");
+}
+
+#[test]
+fn expired_held_lease_is_persisted_frozen_and_clock_rollback_cannot_revive_write() {
+    let fx = fixture();
+    let now_ms = 1_000_000;
+    let assignment = create_assignment(&fx, "mig-expire-sweep-assignment");
+    let assignment_id = assignment.assignment_id;
+    let lease_id = acquire(
+        &fx,
+        "mig-expire-sweep-lease",
+        assignment_id,
+        now_ms + 60_000,
+    );
+    assert!(fx
+        .app
+        .authorize_hosting_write(assignment_id, lease_id, 1)
+        .is_ok());
+
+    fx.clock.advance(Duration::from_millis(60_000));
+    let sweep = fx.app.expire_hosting_records().unwrap();
+    assert_eq!(sweep.expired_leases, 1);
+    let expired = fx.hosting.load_lease(lease_id).unwrap().unwrap();
+    assert_eq!(expired.state, HostingLeaseState::Expired);
+    assert_eq!(expired.revision, 2);
+    let events = fx.app.hosting_events(200).unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.target_id == lease_id && event.result_code == "EXPIRED")
+            .count(),
+        1,
+        "{events:?}"
+    );
+    let events_after_sweep = events.len();
+    let replay = fx.app.expire_hosting_records().unwrap();
+    assert_eq!(replay.expired_leases, 0);
+    assert_eq!(
+        fx.app.hosting_events(200).unwrap().len(),
+        events_after_sweep
+    );
+
+    // Rolling the wall clock back before the recorded expiry must not silently
+    // revive the old writer lease.
+    fx.clock.rewind(Duration::from_millis(2_000));
+    let write = fx
+        .app
+        .authorize_hosting_write(assignment_id, lease_id, 1)
+        .unwrap_err();
+    assert_eq!(write.code, "HOSTING_LEASE_EXPIRED");
+    assert_eq!(
+        fx.hosting.load_lease(lease_id).unwrap().unwrap().state,
+        HostingLeaseState::Expired
+    );
+    let unfreeze = fx
+        .app
+        .unfreeze_hosting_lease(&HostingLeaseUnfreezeRequest {
+            operation_id: "mig-expire-unfreeze-attempt".into(),
+            caller: caller(&fx, fx.operator),
+            lease_id,
+            expected_revision: expired.revision,
+        })
+        .unwrap_err();
+    assert_eq!(unfreeze.code, "HOSTING_LEASE_EXPIRED");
+    assert_eq!(
+        fx.hosting.load_lease(lease_id).unwrap().unwrap().state,
+        HostingLeaseState::Expired
+    );
+
+    // Recovery remains possible through explicit operator migration with
+    // old-writer isolation and reconciliation, incrementing generation/revision.
+    let previous = fx.hosting.load_lease(lease_id).unwrap().unwrap();
+    let staged = fx
+        .app
+        .stage_hosting_lease(&HostingLeaseStageRequest {
+            operation_id: "mig-expire-stage-new".into(),
+            caller: caller(&fx, fx.operator),
+            assignment_id,
+            previous_lease_id: lease_id,
+            expected_previous_revision: previous.revision,
+            target_node_id: fx.node_id,
+            lease_until_ms: 1_159_000,
+        })
+        .unwrap();
+    let new_lease_id = staged.lease.lease_id;
+    assert_eq!(staged.lease.writer_generation, 2);
+    let activated = fx
+        .app
+        .activate_hosting_lease(&HostingLeaseActivateRequest {
+            operation_id: "mig-expire-activate-new".into(),
+            caller: caller(&fx, fx.operator),
+            lease_id: new_lease_id,
+            previous_lease_id: lease_id,
+            expected_revision: 1,
+            old_writer_isolated: true,
+        })
+        .unwrap();
+    assert_eq!(activated.lease.state, HostingLeaseState::Activated);
+    fx.app
+        .begin_hosting_reconcile(&HostingLeaseReconcileRequest {
+            operation_id: "mig-expire-reconcile-begin".into(),
+            caller: caller(&fx, fx.operator),
+            lease_id: new_lease_id,
+            expected_revision: 2,
+        })
+        .unwrap();
+    let completed = fx
+        .app
+        .complete_hosting_reconcile(&HostingLeaseReconcileRequest {
+            operation_id: "mig-expire-reconcile-complete".into(),
+            caller: caller(&fx, fx.operator),
+            lease_id: new_lease_id,
+            expected_revision: 3,
+        })
+        .unwrap();
+    assert_eq!(completed.lease.state, HostingLeaseState::Held);
+    let new_write = fx
+        .app
+        .authorize_hosting_write(assignment_id, new_lease_id, 2)
+        .unwrap();
+    assert_eq!(new_write.lease.lease_id, new_lease_id);
+    assert_eq!(new_write.assignment.writer_generation, 2);
+}
+
+#[test]
+fn expired_lease_observed_by_write_or_renew_persists_frozen_without_sweep() {
+    let fx = fixture();
+    let now_ms = 1_000_000;
+    let assignment = create_assignment(&fx, "mig-expire-write-assignment");
+    let assignment_id = assignment.assignment_id;
+    let lease_id = acquire(
+        &fx,
+        "mig-expire-write-lease",
+        assignment_id,
+        now_ms + 60_000,
+    );
+    fx.clock.advance(Duration::from_millis(60_001));
+    let write = fx
+        .app
+        .authorize_hosting_write(assignment_id, lease_id, 1)
+        .unwrap_err();
+    assert_eq!(write.code, "HOSTING_LEASE_EXPIRED");
+    let expired = fx.hosting.load_lease(lease_id).unwrap().unwrap();
+    assert_eq!(expired.state, HostingLeaseState::Expired);
+    assert_eq!(expired.revision, 2);
+    fx.clock.rewind(Duration::from_millis(2_000));
+    let rolled_back = fx
+        .app
+        .authorize_hosting_write(assignment_id, lease_id, 1)
+        .unwrap_err();
+    assert_eq!(rolled_back.code, "HOSTING_LEASE_EXPIRED");
+
+    let fx2 = fixture();
+    let assignment = create_assignment(&fx2, "mig-expire-renew-assignment");
+    let assignment_id = assignment.assignment_id;
+    let lease_id = acquire(
+        &fx2,
+        "mig-expire-renew-lease",
+        assignment_id,
+        now_ms + 60_000,
+    );
+    fx2.clock.advance(Duration::from_millis(60_001));
+    let renew = fx2
+        .app
+        .renew_hosting_lease(&HostingLeaseRenewRequest {
+            operation_id: "mig-expire-renew-attempt".into(),
+            caller: caller(&fx2, fx2.operator),
+            lease_id,
+            expected_revision: 1,
+            lease_until_ms: 1_200_000,
+        })
+        .unwrap_err();
+    assert_eq!(renew.code, "HOSTING_LEASE_EXPIRED");
+    let expired = fx2.hosting.load_lease(lease_id).unwrap().unwrap();
+    assert_eq!(expired.state, HostingLeaseState::Expired);
+    assert_eq!(expired.revision, 2);
+    assert_eq!(
+        fx2.app
+            .hosting_events(200)
+            .unwrap()
+            .iter()
+            .filter(|event| event.target_id == lease_id && event.result_code == "EXPIRED")
+            .count(),
+        1
+    );
 }

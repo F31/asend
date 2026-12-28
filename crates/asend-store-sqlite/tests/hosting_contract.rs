@@ -10,8 +10,8 @@ use asend_kernel::{
     HostingContribution, HostingContributionState, HostingError, HostingEvent, HostingEventKind,
     HostingFactory, HostingGrant, HostingGrantKind, HostingGrantState, HostingLease,
     HostingLeaseState, HostingNodeState, HostingObjectState, HostingProviderKind,
-    HostingReplicaState, HostingRepository, HostingResourceLedger, HostingResourceScope,
-    HostingTargetKind, HostingTenantScope, Subject,
+    HostingRemoteRequestRecord, HostingRemoteResultClass, HostingReplicaState, HostingRepository,
+    HostingResourceLedger, HostingResourceScope, HostingTargetKind, HostingTenantScope, Subject,
 };
 use asend_store_sqlite::{HostingManager, SqliteHostingFactory};
 use rusqlite::Connection;
@@ -301,6 +301,7 @@ struct MemState {
     replicas: HashMap<[u8; 16], HostedReplica>,
     ledgers: HashMap<[u8; 16], HostingResourceLedger>,
     contributions: HashMap<[u8; 16], HostingContribution>,
+    remote_requests: HashMap<([u8; 16], String), HostingRemoteRequestRecord>,
     events: Vec<HostingEvent>,
     operations: HashMap<String, (String, [u8; 16], String)>,
     next_event_id: u64,
@@ -317,6 +318,7 @@ impl Default for MemState {
             replicas: HashMap::new(),
             ledgers: HashMap::new(),
             contributions: HashMap::new(),
+            remote_requests: HashMap::new(),
             events: Vec::new(),
             operations: HashMap::new(),
             next_event_id: 1,
@@ -1078,6 +1080,272 @@ impl HostingRepository for MemHostingRepository {
         state.ledgers.insert(ledger.ledger_id, ledger.clone());
         Ok(())
     }
+
+    fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError> {
+        record.validate()?;
+        let mut state = self.state.lock().unwrap();
+        let key = (record.tenant_id, record.operation_id.clone());
+        if let Some(existing) = state.remote_requests.get(&key) {
+            return existing.verify_replay(record);
+        }
+        if state.remote_requests.values().any(|existing| {
+            existing.tenant_id == record.tenant_id && existing.replay_nonce == record.replay_nonce
+        }) {
+            return Err(HostingError::OperationConflict);
+        }
+        state.remote_requests.insert(key, record.clone());
+        Ok(())
+    }
+
+    fn save_remote_request_with_event(
+        &self,
+        record: &HostingRemoteRequestRecord,
+        event: &HostingEvent,
+    ) -> Result<Option<u64>, HostingError> {
+        record.validate()?;
+        event.validate_draft()?;
+        let mut state = self.state.lock().unwrap();
+        let key = (record.tenant_id, record.operation_id.clone());
+        if let Some(existing) = state.remote_requests.get(&key) {
+            existing.verify_replay(record)?;
+            return Ok(None);
+        }
+        if state.remote_requests.values().any(|existing| {
+            existing.tenant_id == record.tenant_id && existing.replay_nonce == record.replay_nonce
+        }) {
+            return Err(HostingError::OperationConflict);
+        }
+        let id = state.next_event_id;
+        state.next_event_id += 1;
+        let mut stored_event = event.clone();
+        stored_event.event_id = id;
+        state.events.push(stored_event);
+        state.remote_requests.insert(key, record.clone());
+        Ok(Some(id))
+    }
+
+    fn load_remote_request(
+        &self,
+        tenant_id: [u8; 16],
+        operation_id: &str,
+    ) -> Result<Option<HostingRemoteRequestRecord>, HostingError> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .remote_requests
+            .get(&(tenant_id, operation_id.to_string()))
+            .cloned())
+    }
+}
+
+fn exercise_remote_request_with_event_atomic(repo: &dyn HostingRepository) {
+    let tenant = [0x33; 16];
+    let record = HostingRemoteRequestRecord {
+        tenant_id: tenant,
+        operation_id: "atomic-op-1".into(),
+        request_id: [0x11; 16],
+        request_digest: [0x22; 32],
+        replay_nonce: [0x55; 16],
+        result: HostingRemoteResultClass::Success,
+        result_code: "HOSTING_REMOTE_OK".into(),
+        revision: Some(1),
+        state: Some("PUBLISHED".into()),
+        created_ms: 1_000,
+        expires_at_ms: 61_000,
+    };
+    let member_event = event(
+        HostingEventKind::MemberAccess,
+        HostingTargetKind::Object,
+        [0x91; 16],
+        Some(tenant),
+        1,
+    );
+    let stored_event_id = repo
+        .save_remote_request_with_event(&record, &member_event)
+        .unwrap()
+        .expect("new record returns persisted audit event id");
+    assert!(stored_event_id > 0);
+    assert_eq!(
+        repo.load_remote_request(tenant, "atomic-op-1").unwrap(),
+        Some(record.clone())
+    );
+    let events = repo
+        .list_events(HostingTenantScope::Tenant(tenant), 10)
+        .unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind, HostingEventKind::MemberAccess);
+    assert_eq!(events[0].target_id, [0x91; 16]);
+
+    // Same record replayed with the same event does not duplicate the event
+    // and reports that no new event was persisted.
+    assert_eq!(
+        repo.save_remote_request_with_event(&record, &member_event)
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        repo.list_events(HostingTenantScope::Tenant(tenant), 10)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // A conflicting record must not persist its accompanying event.
+    let mut conflicting = record.clone();
+    conflicting.request_digest = [0x99; 32];
+    let conflict_event = event(
+        HostingEventKind::MemberAccess,
+        HostingTargetKind::Object,
+        [0x92; 16],
+        Some(tenant),
+        1,
+    );
+    assert_eq!(
+        repo.save_remote_request_with_event(&conflicting, &conflict_event),
+        Err(HostingError::OperationConflict)
+    );
+    assert_eq!(
+        repo.list_events(HostingTenantScope::Tenant(tenant), 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        repo.load_remote_request(tenant, "atomic-op-1").unwrap(),
+        Some(record.clone())
+    );
+
+    // Reused nonce with a new operation must not persist its event.
+    let mut reused_nonce = record.clone();
+    reused_nonce.operation_id = "atomic-op-2".into();
+    let reused_event = event(
+        HostingEventKind::MemberAccess,
+        HostingTargetKind::Object,
+        [0x93; 16],
+        Some(tenant),
+        1,
+    );
+    assert_eq!(
+        repo.save_remote_request_with_event(&reused_nonce, &reused_event),
+        Err(HostingError::OperationConflict)
+    );
+    assert_eq!(
+        repo.list_events(HostingTenantScope::Tenant(tenant), 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        repo.load_remote_request(tenant, "atomic-op-2").unwrap(),
+        None
+    );
+
+    // Invalid event or invalid record rejects before writing either row.
+    let mut invalid_event = event(
+        HostingEventKind::MemberAccess,
+        HostingTargetKind::Object,
+        [0x94; 16],
+        Some(tenant),
+        1,
+    );
+    invalid_event.event_id = 7;
+    let mut third_record = record.clone();
+    third_record.operation_id = "atomic-op-3".into();
+    third_record.replay_nonce = [0x66; 16];
+    assert!(matches!(
+        repo.save_remote_request_with_event(&third_record, &invalid_event),
+        Err(HostingError::InvalidRequest(_))
+    ));
+    let mut invalid_record = record.clone();
+    invalid_record.operation_id = "atomic-op-4".into();
+    invalid_record.replay_nonce = [0x77; 16];
+    invalid_record.expires_at_ms = invalid_record.created_ms;
+    let valid_event = event(
+        HostingEventKind::MemberAccess,
+        HostingTargetKind::Object,
+        [0x95; 16],
+        Some(tenant),
+        1,
+    );
+    assert!(matches!(
+        repo.save_remote_request_with_event(&invalid_record, &valid_event),
+        Err(HostingError::InvalidRequest(_))
+    ));
+    assert_eq!(
+        repo.list_events(HostingTenantScope::Tenant(tenant), 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        repo.load_remote_request(tenant, "atomic-op-3").unwrap(),
+        None
+    );
+    assert_eq!(
+        repo.load_remote_request(tenant, "atomic-op-4").unwrap(),
+        None
+    );
+}
+
+#[test]
+fn memory_and_sqlite_remote_request_with_event_are_atomic() {
+    let memory = MemHostingRepository::new();
+    exercise_remote_request_with_event_atomic(&memory);
+
+    let dir = temp_dir("remote-event-atomic");
+    let db_path = dir.join("hosting.sqlite");
+    let sqlite = HostingManager::open(&db_path).unwrap();
+    exercise_remote_request_with_event_atomic(&sqlite);
+    drop(sqlite);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn memory_remote_request_replay_matches_sqlite_contract() {
+    let repo = MemHostingRepository::new();
+    let record = HostingRemoteRequestRecord {
+        tenant_id: [0x33; 16],
+        operation_id: "remote-op-1".into(),
+        request_id: [0x11; 16],
+        request_digest: [0x22; 32],
+        replay_nonce: [0x55; 16],
+        result: HostingRemoteResultClass::Success,
+        result_code: "HOSTING_REMOTE_OK".into(),
+        revision: Some(1),
+        state: Some("PUBLISHED".into()),
+        created_ms: 1_000,
+        expires_at_ms: 61_000,
+    };
+    repo.save_remote_request(&record).unwrap();
+    repo.save_remote_request(&record).unwrap();
+    let mut later = record.clone();
+    later.created_ms += 10;
+    later.expires_at_ms += 10;
+    repo.save_remote_request(&later).unwrap();
+    assert_eq!(
+        repo.load_remote_request([0x33; 16], "remote-op-1").unwrap(),
+        Some(record.clone())
+    );
+    let mut different = record.clone();
+    different.request_digest = [0x23; 32];
+    assert_eq!(
+        repo.save_remote_request(&different),
+        Err(HostingError::OperationConflict)
+    );
+    let mut reused_nonce = record.clone();
+    reused_nonce.operation_id = "remote-op-2".into();
+    assert_eq!(
+        repo.save_remote_request(&reused_nonce),
+        Err(HostingError::OperationConflict)
+    );
+    let mut rollback = record.clone();
+    rollback.created_ms = 999;
+    rollback.expires_at_ms = 60_999;
+    assert_eq!(
+        repo.save_remote_request(&rollback),
+        Err(HostingError::ClockUntrusted)
+    );
 }
 
 fn exercise_repository_contract(repo: &dyn HostingRepository) {
@@ -1811,7 +2079,7 @@ fn sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption() {
         let version: u32 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
         for table in [
             "hosting_nodes",
             "hosting_grants",
@@ -1823,6 +2091,7 @@ fn sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption() {
             "hosting_operations",
             "hosting_resource_ledger",
             "hosting_contributions",
+            "hosting_remote_requests",
         ] {
             let count: i64 = conn
                 .query_row(
@@ -1833,21 +2102,21 @@ fn sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption() {
                 .unwrap();
             assert_eq!(count, 1, "missing table {table}");
         }
-        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.pragma_update(None, "user_version", 99).unwrap();
     }
     let before_unknown = std::fs::read(&db_path).unwrap();
     assert!(matches!(
         HostingManager::open(&db_path),
         Err(HostingError::SchemaUnsupported {
-            found: 2,
-            expected: 1
+            found: 99,
+            expected: 2
         })
     ));
     assert!(matches!(
         HostingManager::open_read_only(&db_path),
         Err(HostingError::SchemaUnsupported {
-            found: 2,
-            expected: 1
+            found: 99,
+            expected: 2
         })
     ));
     assert_eq!(std::fs::read(&db_path).unwrap(), before_unknown);
@@ -1872,7 +2141,7 @@ fn sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption() {
         HostingManager::open(&partial_path),
         Err(HostingError::SchemaUnsupported {
             found: 0,
-            expected: 1
+            expected: 2
         })
     ));
     assert_eq!(std::fs::read(&partial_path).unwrap(), before_partial);

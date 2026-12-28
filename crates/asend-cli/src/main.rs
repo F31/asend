@@ -4,6 +4,8 @@ use asend_kernel::config::{BuildProfile, RuntimeConfig, RuntimeOverrides};
 mod file_cli;
 #[cfg(feature = "messaging")]
 mod hosting_cli;
+#[cfg(feature = "messaging")]
+mod hosting_remote_cli;
 
 #[cfg(feature = "headless")]
 const BUILD_PROFILE: BuildProfile = BuildProfile::Headless;
@@ -271,6 +273,30 @@ async fn async_main() {
     if matches!(
         args.first().map(String::as_str),
         Some(
+            "hosting-platform-remote-serve"
+                | "hosting-platform-remote-status"
+                | "hosting-platform-remote-events"
+                | "hosting-member-serve"
+                | "hosting-member-retrieve"
+                | "hosting-member-contribute-enable"
+                | "hosting-member-contribute-upload"
+                | "hosting-member-contribute-stop"
+        )
+    ) {
+        #[cfg(feature = "messaging")]
+        {
+            let code = hosting_remote_cli::run(&args).await;
+            std::process::exit(code);
+        }
+        #[cfg(not(feature = "messaging"))]
+        {
+            eprintln!("hosting-platform-remote requires the messaging feature");
+            std::process::exit(1);
+        }
+    }
+    if matches!(
+        args.first().map(String::as_str),
+        Some(
             "hosting-setup"
                 | "hosting-status"
                 | "hosting-events"
@@ -291,7 +317,7 @@ async fn async_main() {
     #[cfg(feature = "transfer")]
     if matches!(
         args.first().map(String::as_str),
-        Some("send-file" | "receive-file" | "discover")
+        Some("send-file" | "resume-file-send" | "receive-file" | "discover")
     ) {
         let code = file_cli::run(&args).await;
         std::process::exit(code);
@@ -1423,7 +1449,12 @@ async fn run_node(args: NodeArgs) -> i32 {
         .unwrap_or_default();
     let accept_field = accept_state
         .as_ref()
-        .map(|(_, snapshot, _)| format!(" accept=on trusted={}", snapshot.store.len()))
+        .map(|(_, snapshot, _)| {
+            format!(
+                " accept=on trusted={}",
+                snapshot.store.live_len(SystemTime::now())
+            )
+        })
         .unwrap_or_default();
     println!(
         "asend-node ready concurrency={} sample_ms={} shutdown_ms={} extensions={} public={} uploads={}{endpoint_field}{listen_field}{accept_field}",

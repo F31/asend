@@ -1,0 +1,2 @@
+missing --addr/--data-addr or --discover
+usage: asend-cli resume-file-send --data-dir DIR ( --addr ADDR --data-addr ADDR | --discover UDP_ADDR ) --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]] --transfer-id HEX --last-epoch N --file PATH

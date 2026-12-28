@@ -1,0 +1,1 @@
+profile=headless components=protocol_codec,domain_kernel,atomic_persistence,network_tls,sqlite_storage,messaging,transfer,headless_daemon security=tls_identity_verification,binding_revocation,atomic_persistence

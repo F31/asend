@@ -1,0 +1,14 @@
+asend-hosting event id=1 kind=object_created result=PREPARING target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=1 at_ms=1798351340397
+asend-hosting event id=2 kind=replica_recorded result=VERIFIED target_kind=replica target=610c2cd8f92a5832f673172d0e9b2dd7 revision=1 at_ms=1798351340402
+asend-hosting event id=3 kind=object_updated result=HOSTED target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=2 at_ms=1798351340402
+asend-hosting event id=4 kind=object_updated result=PUBLISHED target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=3 at_ms=1798351340414
+asend-hosting event id=5 kind=contribution_updated result=CONTRIBUTION_ENABLED target_kind=contribution target=d2bc85d4bc2bdc5a8d2bf7acfe83076a revision=1 at_ms=1798351341030
+asend-hosting event id=6 kind=contribution_updated result=CONTRIBUTION_UPLOADED target_kind=contribution target=d2bc85d4bc2bdc5a8d2bf7acfe83076a revision=2 at_ms=1798351341118
+asend-hosting event id=7 kind=contribution_updated result=CONTRIBUTION_STOPPED target_kind=contribution target=d2bc85d4bc2bdc5a8d2bf7acfe83076a revision=3 at_ms=1798351341278
+asend-hosting event id=8 kind=grant_updated result=REVOKED target_kind=grant target=d117f77c590d9e4334a23a98f3a117ff revision=2 at_ms=1798351341440
+asend-hosting event id=9 kind=grant_updated result=PARENT_REVOKED target_kind=grant target=8ab858b017283194d718b2ded735e5ab revision=2 at_ms=1798351341440
+asend-hosting event id=10 kind=lease_changed result=FROZEN target_kind=lease target=d45be7ef78677b931f1c01b953ee599d revision=2 at_ms=1798351341440
+asend-hosting event id=11 kind=assignment_updated result=REVOKED target_kind=assignment target=8fd32dba0e70e5d3f437df6301af24a6 revision=3 at_ms=1798351341440
+asend-hosting event id=12 kind=object_updated result=REVOKED target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=4 at_ms=1798351341530
+asend-hosting event id=13 kind=replica_recorded result=REMOVED target_kind=replica target=610c2cd8f92a5832f673172d0e9b2dd7 revision=2 at_ms=1798351341530
+asend-hosting event id=14 kind=cleanup_recorded result=CLEANUP_PARTIAL target_kind=assignment target=8fd32dba0e70e5d3f437df6301af24a6 revision=3 at_ms=1798351341530

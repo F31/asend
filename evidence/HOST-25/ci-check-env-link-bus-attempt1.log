@@ -1,0 +1,146 @@
+rustc: rustc 1.96.0 (ac68faa20 2026-05-25)
+cargo: cargo 1.96.0 (30a34c682 2026-05-25)
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-mobile v0.1.0 (/mnt/e/projects/asend/crates/asend-mobile)
+    Checking asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Checking asend-bench v0.1.0 (/mnt/e/projects/asend/crates/asend-bench)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 40.33s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.55s
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.26s
+     Running tests/architecture.rs (target/debug/deps/architecture-06fe9f1772d25e96)
+
+running 29 tests
+test binding_store_is_in_memory_and_repository_owns_versioned_persistence ... ok
+test runtime_owns_context_and_single_data_acceptor ... ok
+test ports_are_split_by_consumer_and_implemented_by_the_sqlite_adapter_crate ... ok
+test hosting_platform_ops_and_remote_control_contract_stay_local_and_unfrozen ... ok
+test hosting_storage_adapter_decision_rejects_non_strict_external_storage ... ok
+test adapters_do_not_contain_legacy_schema_migration_paths ... ok
+test hosting_cleanup_erases_only_controlled_bytes_and_reports_failures_honestly ... ok
+test sqlite_stores_use_bounded_writer_and_read_only_queries ... ok
+test hosting_contribution_lifecycle_expiry_is_honest_and_retains_bytes ... ok
+test hosting_domain_stays_pure_and_adapter_owns_bounded_storage ... ok
+test business_paths_use_central_configuration_defaults ... ok
+test startup_entries_expose_build_capabilities_and_config_validation ... ok
+test hosting_files101_local_save_and_contribution_are_default_off_and_reversible ... ok
+test storage_domain_types_do_not_depend_on_sqlite ... ok
+test hosting_application_service_and_desktop_adapter_keep_authorization_centralized ... ok
+test ci_rules_baseline_and_architecture_docs_are_checked_in ... ok
+test sqlite_adapter_crate_owns_schema_sql_and_bounded_io ... ok
+test desktop_http_tracks_connections_and_orders_shutdown ... ok
+test desktop_operations_use_unified_store_without_network_locks ... ok
+test desktop_is_split_into_modules_with_typed_requests_and_unified_state_persistence ... ok
+test shared_application_service_owns_authorization_and_adapters_are_thin ... ok
+test dependency_graph_keeps_sqlite_adapter_separate_from_core ... ok
+test protocol_crate_is_pure_zero_dependency_codec_boundary ... ok
+test workspace_features_define_trimmed_profiles_without_security_opt_out ... ok
+test core_domain_application_and_runtime_have_no_sqlite_or_sql_strings ... ok
+test kernel_crate_owns_domain_ports_errors_without_infrastructure_adapters ... ok
+test dead_code_and_legacy_wrappers_are_removed_from_sources ... ok
+test tests_use_portable_temp_paths ... ok
+test independent_profile_dependency_trees_trim_components ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+warning: unused import: `DEFAULT_FILE_BLOCK_BYTES`
+ --> crates/asend-core/src/app/hosting.rs:5:5
+  |
+5 |     DEFAULT_FILE_BLOCK_BYTES, HOSTING_BANDWIDTH_WINDOW_MS, HOSTING_MAX_OBJECT_BYTES,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `FileManifest`, `ManifestEntry`, `TransferKey`, and `TransferState`
+  --> crates/asend-core/src/app/hosting.rs:10:33
+   |
+10 |     hosting_resource_ledger_id, FileManifest, HostNode, HostedObject, HostedReplica,
+   |                                 ^^^^^^^^^^^^
+...
+18 |     HostingTenantScope, ManifestEntry, Subject, TransferKey, TransferState, HOSTING_MAX_EVENT_PAGE,
+   |                         ^^^^^^^^^^^^^           ^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: `asend-core` (lib) generated 2 warnings (run `cargo fix --lib -p asend-core` to apply 2 suggestions)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.11s
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+warning: unused import: `DEFAULT_FILE_BLOCK_BYTES`
+ --> crates/asend-core/src/app/hosting.rs:5:5
+  |
+5 |     DEFAULT_FILE_BLOCK_BYTES, HOSTING_BANDWIDTH_WINDOW_MS, HOSTING_MAX_OBJECT_BYTES,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `FileManifest`, `ManifestEntry`, `TransferKey`, and `TransferState`
+  --> crates/asend-core/src/app/hosting.rs:10:33
+   |
+10 |     hosting_resource_ledger_id, FileManifest, HostNode, HostedObject, HostedReplica,
+   |                                 ^^^^^^^^^^^^
+...
+18 |     HostingTenantScope, ManifestEntry, Subject, TransferKey, TransferState, HOSTING_MAX_EVENT_PAGE,
+   |                         ^^^^^^^^^^^^^           ^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: `asend-core` (lib) generated 2 warnings (run `cargo fix --lib -p asend-core` to apply 2 suggestions)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.40s
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.22s
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.10s
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.65s
+warning: unused import: `DEFAULT_FILE_BLOCK_BYTES`
+ --> crates/asend-core/src/app/hosting.rs:5:5
+  |
+5 |     DEFAULT_FILE_BLOCK_BYTES, HOSTING_BANDWIDTH_WINDOW_MS, HOSTING_MAX_OBJECT_BYTES,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `FileManifest`, `ManifestEntry`, `TransferKey`, and `TransferState`
+  --> crates/asend-core/src/app/hosting.rs:10:33
+   |
+10 |     hosting_resource_ledger_id, FileManifest, HostNode, HostedObject, HostedReplica,
+   |                                 ^^^^^^^^^^^^
+...
+18 |     HostingTenantScope, ManifestEntry, Subject, TransferKey, TransferState, HOSTING_MAX_EVENT_PAGE,
+   |                         ^^^^^^^^^^^^^           ^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: `asend-core` (lib) generated 2 warnings (run `cargo fix --lib -p asend-core` to apply 2 suggestions)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-mobile v0.1.0 (/mnt/e/projects/asend/crates/asend-mobile)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.12s
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-mobile v0.1.0 (/mnt/e/projects/asend/crates/asend-mobile)
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "-m64" "/mnt/e/projects/asend/target/debug/examples/rustcnlhfhv/symbols.o" "<24 object files omitted>" "-Wl,--as-needed" "-Wl,-Bstatic" "/mnt/e/projects/asend/target/debug/deps/{libasend_mobile-398466fffc5182fd,libasend_store_sqlite-ce45f84d4d68f7cb,librusqlite-f3edff155bdcba11,libbitflags-2ed311a447d8dc89,libsmallvec-3d0b610ef104c780,libhashlink-a1f1064d08b6fd87,libhashbrown-d2eb9fce3e6b85b8,libfoldhash-d9b6229ab5a89bf5,liblibsqlite3_sys-339c558175646cfc,libfallible_streaming_iterator-fc7aff26759a6edf,libfallible_iterator-bb421ff50ddf8903,libasend_core-6b6a6f9ef6c917af,libx509_parser-638a795886f6090e,libdata_encoding-a03506ccc437a9ba,liblazy_static-123e86bcf22fb137,liboid_registry-cfc7ac5631e45655,libder_parser-674cc227a1cdbac3,libnum_bigint-dddefcbce4f4e760,libnum_integer-48bf12f9c080de6a,libasn1_rs-b51ee09e74f24754,librusticata_macros-d00b26f4b54c8a50,libnom-e23bfba1e9fd1947,libthiserror-6de42f7b7bc961ef,libnum_traits-e0a0f0bde550b690,libsha2-3b78fb8dd906c99d,libcpufeatures-671994f2f7b9f08d,libdigest-d3bf742bfa212448,libblock_buffer-6f34f2852269a643,libcrypto_common-d840ff4961277d1c,libgeneric_array-b78276f3e2bc763d,libtypenum-4389457b45f47e2b,librcgen-c9c90a8245e7b531,libyasna-ae20e1e0bf72d94b,libtime-68bdcbbc22f3f580,libpowerfmt-15282f36ce2b0944,libnum_conv-e12313df374b4d9a,libderanged-5a56f2fe652cd3dd,libtime_core-56a825ee79df4d93,libtokio_rustls-91eca4c33d4b85c6,libtokio-80d7597da3448ad6,libsignal_hook_registry-8345ad3e7e86612f,liberrno-101157ab169efb75,libsocket2-97320e3907dbf5cc,libbytes-01fd1e2216502628,libmio-4e6d1126aef239f0,libpin_project_lite-2da37bfe1686939a,librustls-702544b3c28baff4,libsubtle-04511f1e1e9063d0,libwebpki-f8f92b79ce56458c,libring-440f824f6f99ae27,libgetrandom-b988233640aaf6d1,libuntrusted-135b14a8f1471052,librustls_pki_types-9ce08878e5439da6,libzeroize-9a051d26cbde2415,libasend_kernel-2c123d44143befe5,libblake3-2d7891de480fdd5e,libconstant_time_eq-e600d61a0ff5d5f4,libcpufeatures-62cb3e703ecb3da6,libarrayvec-8d3777a205459877,libgetrandom-e4ad41a59de16683,liblibc-90051b12ee211b84,libcfg_if-896e4ddc4c880786,libserde-f2574fd0a115f843,libasend_protocol-09d512965c4bc19d,libserde_json-11e0a0fa0a38f5a4,libmemchr-e6215d9636c24a80,libitoa-49e0d29092d55c0a,libzmij-903071458ada82f7,libserde_core-2ede3a380fbc232e}.rlib" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/mnt/e/projects/asend/target/debug/examples/rustcnlhfhv/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "/mnt/e/projects/asend/target/debug/build/blake3-6678d826e2e01229/out" "-L" "/mnt/e/projects/asend/target/debug/build/ring-8b2065c5df2dcb0a/out" "-L" "/mnt/e/projects/asend/target/debug/build/libsqlite3-sys-596297d723aabfd6/out" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/mnt/e/projects/asend/target/debug/examples/snapshot-186435c956f92932" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: collect2: fatal error: ld terminated with signal 7 [Bus error], core dumped
+          compilation terminated.
+          
+
+error: could not compile `asend-mobile` (example "snapshot") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: linking with `cc` failed: exit status: 1
+  |
+  = note:  "cc" "-m64" "/mnt/e/projects/asend/target/debug/deps/rustcYK5LSj/symbols.o" "<58 object files omitted>" "-Wl,--as-needed" "-Wl,-Bstatic" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libtest-*,libgetopts-*,librustc_std_workspace_std-*}.rlib" "/mnt/e/projects/asend/target/debug/deps/{libasend_store_sqlite-ce45f84d4d68f7cb,librusqlite-f3edff155bdcba11,libbitflags-2ed311a447d8dc89,libsmallvec-3d0b610ef104c780,libhashlink-a1f1064d08b6fd87,libhashbrown-d2eb9fce3e6b85b8,libfoldhash-d9b6229ab5a89bf5,liblibsqlite3_sys-339c558175646cfc,libfallible_streaming_iterator-fc7aff26759a6edf,libfallible_iterator-bb421ff50ddf8903,libasend_core-6b6a6f9ef6c917af,libx509_parser-638a795886f6090e,libdata_encoding-a03506ccc437a9ba,liblazy_static-123e86bcf22fb137,liboid_registry-cfc7ac5631e45655,libder_parser-674cc227a1cdbac3,libnum_bigint-dddefcbce4f4e760,libnum_integer-48bf12f9c080de6a,libasn1_rs-b51ee09e74f24754,librusticata_macros-d00b26f4b54c8a50,libnom-e23bfba1e9fd1947,libthiserror-6de42f7b7bc961ef,libnum_traits-e0a0f0bde550b690,libsha2-3b78fb8dd906c99d,libcpufeatures-671994f2f7b9f08d,libdigest-d3bf742bfa212448,libblock_buffer-6f34f2852269a643,libcrypto_common-d840ff4961277d1c,libgeneric_array-b78276f3e2bc763d,libtypenum-4389457b45f47e2b,librcgen-c9c90a8245e7b531,libyasna-ae20e1e0bf72d94b,libtime-68bdcbbc22f3f580,libpowerfmt-15282f36ce2b0944,libnum_conv-e12313df374b4d9a,libderanged-5a56f2fe652cd3dd,libtime_core-56a825ee79df4d93,libtokio_rustls-91eca4c33d4b85c6,libtokio-80d7597da3448ad6,libsignal_hook_registry-8345ad3e7e86612f,liberrno-101157ab169efb75,libsocket2-97320e3907dbf5cc,libbytes-01fd1e2216502628,libmio-4e6d1126aef239f0,libpin_project_lite-2da37bfe1686939a,librustls-702544b3c28baff4,libsubtle-04511f1e1e9063d0,libwebpki-f8f92b79ce56458c,libring-440f824f6f99ae27,libgetrandom-b988233640aaf6d1,libuntrusted-135b14a8f1471052,librustls_pki_types-9ce08878e5439da6,libzeroize-9a051d26cbde2415,libasend_kernel-2c123d44143befe5,libblake3-2d7891de480fdd5e,libconstant_time_eq-e600d61a0ff5d5f4,libcpufeatures-62cb3e703ecb3da6,libarrayvec-8d3777a205459877,libgetrandom-e4ad41a59de16683,liblibc-90051b12ee211b84,libcfg_if-896e4ddc4c880786,libserde_json-11e0a0fa0a38f5a4,libmemchr-e6215d9636c24a80,libitoa-49e0d29092d55c0a,libzmij-903071458ada82f7,libserde-f2574fd0a115f843,libserde_core-2ede3a380fbc232e,libasend_protocol-09d512965c4bc19d}.rlib" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libcfg_if-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,liblibc-*,librustc_std_workspace_core-*,liballoc-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/mnt/e/projects/asend/target/debug/deps/rustcYK5LSj/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "/mnt/e/projects/asend/target/debug/build/blake3-6678d826e2e01229/out" "-L" "/mnt/e/projects/asend/target/debug/build/ring-8b2065c5df2dcb0a/out" "-L" "/mnt/e/projects/asend/target/debug/build/libsqlite3-sys-596297d723aabfd6/out" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/mnt/e/projects/asend/target/debug/deps/hosting_files101_cli-836b191bb692fa65" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-nodefaultlibs"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: collect2: fatal error: ld terminated with signal 7 [Bus error], core dumped
+          compilation terminated.
+          
+
+error: could not compile `asend-cli` (test "hosting_files101_cli") due to 1 previous error

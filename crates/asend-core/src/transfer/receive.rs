@@ -107,25 +107,54 @@ pub(super) async fn receive_file_transfer_io(
     policy: Option<&dyn ManifestPolicy>,
     confirmation: Option<&dyn ManifestConfirmation>,
 ) -> Result<CommitEcho, FileError> {
-    let offer = match receive_control(control).await? {
-        Message::Offer(o) => o,
-        _ => return Err(FileError::InvalidState),
-    };
-    receive_file_transfer_from_offer_io(
-        control,
-        offer,
-        data_router,
-        receiver_identity,
-        expected_sender_pin,
-        mgr,
-        local,
-        now_ms,
-        timeouts,
-        load,
-        policy,
-        confirmation,
-    )
-    .await
+    loop {
+        match receive_control(control).await? {
+            Message::Offer(offer) => {
+                return receive_file_transfer_from_offer_io(
+                    control,
+                    offer,
+                    data_router,
+                    receiver_identity,
+                    expected_sender_pin,
+                    mgr,
+                    local,
+                    now_ms,
+                    timeouts,
+                    load,
+                    policy,
+                    confirmation,
+                )
+                .await
+            }
+            Message::Resume(resume) => {
+                return resume_file_transfer_from_io(
+                    control,
+                    resume,
+                    data_router,
+                    receiver_identity,
+                    expected_sender_pin,
+                    mgr,
+                    local,
+                    now_ms,
+                    timeouts,
+                    load,
+                )
+                .await
+            }
+            Message::Status(status) => {
+                let transfer_id = to16(&status.transfer_id)?;
+                let origin = {
+                    let hello = control.peer_hello();
+                    Subject::new(to16(&hello.domain_id)?, to16(&hello.peer_id)?)
+                };
+                let key =
+                    TransferKey::new(local, origin, receiver_identity.endpoint_id(), transfer_id);
+                let manifest = mgr.manifest_async(&key).await?;
+                reply_status(control, mgr, &key, manifest.manifest_id).await?;
+            }
+            _ => return Err(FileError::InvalidState),
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

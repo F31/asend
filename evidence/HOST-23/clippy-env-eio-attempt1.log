@@ -1,0 +1,10 @@
+    Checking asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Checking asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Checking asend-mobile v0.1.0 (/mnt/e/projects/asend/crates/asend-mobile)
+    Checking asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Checking asend-bench v0.1.0 (/mnt/e/projects/asend/crates/asend-bench)
+    Checking asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+error: failed to write file /mnt/e/projects/asend/target/debug/incremental/m0_4_file_wait_d-2c32x87bzp37z/s-hpgdsk190a-1gvsubo-working/dep-graph.part.bin: Input/output error (os error 5)"
+
+error: could not compile `asend-core` (test "m0_4_file_wait_d") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

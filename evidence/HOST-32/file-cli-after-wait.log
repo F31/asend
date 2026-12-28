@@ -1,0 +1,17 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.36s
+     Running tests/file_cli.rs (target/debug/deps/file_cli-7ac55421b1ed18e7)
+
+running 6 tests
+test saved_trust_rejects_missing_binding ... ok
+test auto_trust_rejects_multiple_saved_bindings ... ok
+test resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection ... ok
+test send_file_and_receive_file_transfer_loopback_with_saved_evidence ... ok
+test send_file_discovery_reports_no_receiver ... ok
+test send_file_discovers_receiver_and_uses_explicit_trust ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s
+

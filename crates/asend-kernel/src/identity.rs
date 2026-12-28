@@ -3,6 +3,7 @@ use std::fmt;
 pub const PAIR_ALPN: &[u8] = b"asend-pair/1";
 pub const BUSINESS_ALPN: &[u8] = b"asend/1";
 pub const DATA_ALPN: &[u8] = b"asend-data/1";
+pub const HOSTING_OPS_ALPN: &[u8] = b"asend-hosting/1";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdentityError {

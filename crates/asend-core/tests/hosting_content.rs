@@ -15,7 +15,8 @@ use asend_core::operations::OperationRepository;
 use asend_kernel::config::{HOSTING_CONTENT_DIR, HOSTING_MAX_OBJECT_BYTES};
 use asend_kernel::{
     blake3_32, compute_final_digest, Clock, HostingAssignmentState, HostingHealthState,
-    HostingObjectState, HostingProviderKind, HostingReplicaState, HostingRepository, Subject,
+    HostingObjectState, HostingProviderKind, HostingReplicaState, HostingRepository,
+    HostingTenantScope, Subject,
 };
 use asend_store_sqlite::{HostingManager, SqliteMessageStoreFactory, SqliteTransferFactory};
 
@@ -594,4 +595,104 @@ fn file_import_flow_publishes_real_file_and_retry_after_missing_source_is_idempo
     let events = fx.app.hosting_events(200).unwrap();
     assert!(events.iter().any(|event| event.result_code == "PUBLISHED"));
     assert!(!events.iter().any(|event| event.result_code == "SAVED"));
+}
+
+#[test]
+fn content_read_io_failure_degrades_health_and_recovers_through_verified_copy() {
+    let fx = fixture();
+    let bytes = b"hosted content becomes unreadable directory";
+    let source_path = fx.dir.join("read-failure-source.bin");
+    std::fs::write(&source_path, bytes).unwrap();
+    let object = prepare(&fx, "content-read-failure-prepare", bytes, 500_000);
+    copy(
+        &fx,
+        "content-read-failure-copy",
+        object.object_id,
+        &source_path,
+    );
+    let published = publish(&fx, "content-read-failure-publish", object.object_id);
+    assert_eq!(published.state, HostingObjectState::Published);
+    let replica = fx
+        .hosting
+        .list_replicas(HostingTenantScope::SelfHosted, Some(object.object_id))
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let hosted_path = fx.dir.join(HOSTING_CONTENT_DIR).join(&replica.storage_ref);
+    let healthy = fx.app.hosting_health().unwrap();
+    assert_eq!(
+        healthy.items[0].checks["replica_verification"].state,
+        HostingHealthState::Healthy
+    );
+
+    // Replace the verified hosted bytes with a directory: the real local read
+    // fails with an IO error rather than NotFound. This must not leave the
+    // projection claiming healthy/available while content cannot be read.
+    std::fs::remove_file(&hosted_path).unwrap();
+    std::fs::create_dir(&hosted_path).unwrap();
+    let failed = fx
+        .app
+        .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+            caller: caller(&fx, fx.operator),
+            object_id: object.object_id,
+        })
+        .unwrap_err();
+    assert_eq!(failed.code, "HOSTING_CONTENT_READ_FAILED");
+    let degraded_object = fx.hosting.load_object(object.object_id).unwrap().unwrap();
+    assert_eq!(degraded_object.state, HostingObjectState::Degraded);
+    let degraded_replica = fx
+        .hosting
+        .load_replica(replica.replica_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(degraded_replica.state, HostingReplicaState::Degraded);
+    assert_eq!(degraded_replica.verified_at_ms, None);
+    let events = fx.app.hosting_events(200).unwrap();
+    assert!(events
+        .iter()
+        .any(|event| event.target_id == replica.replica_id && event.result_code == "READ_FAILED"));
+    assert!(events
+        .iter()
+        .any(|event| event.target_id == object.object_id && event.result_code == "DEGRADED"));
+    let degraded_health = fx.app.hosting_health().unwrap();
+    assert_eq!(
+        degraded_health.items[0].checks["replica_verification"].state,
+        HostingHealthState::Degraded
+    );
+    assert_eq!(
+        degraded_health.items[0].checks["replica_verification"].reason_code,
+        "HOSTING_REPLICA_UNVERIFIED"
+    );
+
+    // Restore the local filesystem and recover through a real verified copy and
+    // re-publish instead of pretending the failed read never happened.
+    std::fs::remove_dir(&hosted_path).unwrap();
+    let copied = copy(
+        &fx,
+        "content-read-failure-recovery-copy",
+        object.object_id,
+        &source_path,
+    );
+    assert_eq!(copied.object.state, HostingObjectState::Hosted);
+    let republished = publish(
+        &fx,
+        "content-read-failure-recovery-publish",
+        object.object_id,
+    );
+    assert_eq!(republished.state, HostingObjectState::Published);
+    let recovered = fx
+        .app
+        .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+            caller: caller(&fx, fx.operator),
+            object_id: object.object_id,
+        })
+        .unwrap();
+    assert_eq!(recovered.bytes, bytes);
+    assert_eq!(recovered.object.state, HostingObjectState::Published);
+    let recovered_health = fx.app.hosting_health().unwrap();
+    assert_eq!(
+        recovered_health.items[0].checks["replica_verification"].state,
+        HostingHealthState::Healthy
+    );
 }

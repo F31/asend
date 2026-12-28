@@ -275,7 +275,7 @@ fn desktop_hosting_projection_exposes_public_files101_objects_and_contributions_
             "object_id": object_id,
             "device_owner_consent": true,
             "max_bandwidth_bps": 100000,
-            "expires_at_ms": retention_until_ms
+            "expires_at_ms": expires
         })
         .to_string(),
     ));
@@ -303,7 +303,7 @@ fn desktop_hosting_projection_exposes_public_files101_objects_and_contributions_
     assert_eq!(active[0]["member_domain"], member_domain);
     assert_eq!(active[0]["member_peer"], member_peer);
     assert_eq!(active[0]["max_bandwidth_bps"], 100000);
-    assert_eq!(active[0]["expires_at_ms"], retention_until_ms);
+    assert_eq!(active[0]["expires_at_ms"], expires);
     assert_eq!(active[0]["uploaded_bytes"], 64);
     assert_eq!(active[0]["state"], "ACTIVE");
     assert_eq!(active[0]["revision"], 2);

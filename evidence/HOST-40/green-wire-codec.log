@@ -1,0 +1,21 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.14s
+     Running tests/hosting_remote_contract.rs (target/debug/deps/hosting_remote_contract-3696803207a5e13a)
+
+running 4 tests
+test logical_deadline_writer_generation_and_takeover_proof_are_enforced ... ok
+test logical_member_request_requires_active_binding_generation_and_revision ... ok
+test logical_response_unknown_is_never_success_and_requires_authoritative_query ... ok
+test logical_platform_request_validates_and_rejects_bad_boundaries ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/hosting_wire_codec.rs (target/debug/deps/hosting_wire_codec-7123261575d32098)
+
+running 3 tests
+test wire_request_roundtrip_and_strict_rejections ... ok
+test golden_vectors_match_independent_field_layout ... ok
+test wire_response_roundtrip_and_negative_vectors ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

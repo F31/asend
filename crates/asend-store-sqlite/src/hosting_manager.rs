@@ -15,12 +15,12 @@ use asend_kernel::{
     blake3_32, HostNode, HostedObject, HostedReplica, HostingAssignment, HostingAssignmentState,
     HostingContribution, HostingContributionState, HostingError, HostingEvent, HostingEventKind,
     HostingGrant, HostingGrantKind, HostingGrantState, HostingLease, HostingLeaseState,
-    HostingNodeState, HostingObjectState, HostingProviderKind, HostingReplicaState,
-    HostingRepository, HostingResourceLedger, HostingResourceScope, HostingTargetKind,
-    HostingTenantScope, Subject,
+    HostingNodeState, HostingObjectState, HostingProviderKind, HostingRemoteRequestRecord,
+    HostingRemoteResultClass, HostingReplicaState, HostingRepository, HostingResourceLedger,
+    HostingResourceScope, HostingTargetKind, HostingTenantScope, Subject,
 };
 
-use crate::schema::{self, SchemaError};
+use crate::schema::{self, SchemaError, SchemaMigration};
 use crate::sqlite_io::{SqliteQueueError, SqliteReader, SqliteWriter};
 
 struct HostingDatabase {
@@ -76,11 +76,12 @@ impl HostingManager {
             .map_err(storage)?;
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")
             .map_err(storage)?;
-        schema::initialize_fresh(
+        schema::initialize_or_migrate(
             &mut conn,
             HOSTING_SCHEMA_VERSION,
             HOSTING_SCHEMA_SQL,
             HOSTING_TABLES,
+            HOSTING_MIGRATIONS,
         )
         .map_err(map_schema_error)?;
         let reader = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -282,6 +283,20 @@ CREATE TABLE hosting_contributions (
     created_ms INTEGER NOT NULL,
     updated_ms INTEGER NOT NULL
 );
+CREATE TABLE hosting_remote_requests (
+    tenant_id BLOB NOT NULL,
+    operation_id TEXT NOT NULL,
+    request_id BLOB NOT NULL,
+    request_digest BLOB NOT NULL,
+    replay_nonce BLOB NOT NULL,
+    result_class TEXT NOT NULL,
+    result_code TEXT NOT NULL,
+    revision INTEGER,
+    state TEXT,
+    created_ms INTEGER NOT NULL,
+    expires_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, operation_id)
+);
 CREATE INDEX idx_hosting_nodes_tenant ON hosting_nodes(tenant_id);
 CREATE INDEX idx_hosting_grants_tenant_node_group
     ON hosting_grants(tenant_id, subject_node, group_id);
@@ -300,7 +315,22 @@ CREATE INDEX idx_hosting_resource_ledger_tenant
     ON hosting_resource_ledger(tenant_id, scope_kind);
 CREATE INDEX idx_hosting_contributions_tenant_object
     ON hosting_contributions(tenant_id, object_id);
+CREATE UNIQUE INDEX idx_hosting_remote_requests_nonce
+    ON hosting_remote_requests(tenant_id, replay_nonce);
 ";
+
+const HOSTING_V1_TABLES: &[&str] = &[
+    "hosting_nodes",
+    "hosting_grants",
+    "hosting_assignments",
+    "hosting_leases",
+    "hosted_objects",
+    "hosted_replicas",
+    "hosting_events",
+    "hosting_operations",
+    "hosting_resource_ledger",
+    "hosting_contributions",
+];
 
 const HOSTING_TABLES: &[&str] = &[
     "hosting_nodes",
@@ -313,7 +343,34 @@ const HOSTING_TABLES: &[&str] = &[
     "hosting_operations",
     "hosting_resource_ledger",
     "hosting_contributions",
+    "hosting_remote_requests",
 ];
+
+const HOSTING_MIGRATION_V1_TO_V2_SQL: &str = "
+CREATE TABLE IF NOT EXISTS hosting_remote_requests (
+    tenant_id BLOB NOT NULL,
+    operation_id TEXT NOT NULL,
+    request_id BLOB NOT NULL,
+    request_digest BLOB NOT NULL,
+    replay_nonce BLOB NOT NULL,
+    result_class TEXT NOT NULL,
+    result_code TEXT NOT NULL,
+    revision INTEGER,
+    state TEXT,
+    created_ms INTEGER NOT NULL,
+    expires_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (tenant_id, operation_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hosting_remote_requests_nonce
+    ON hosting_remote_requests(tenant_id, replay_nonce);
+";
+
+const HOSTING_MIGRATIONS: &[SchemaMigration] = &[SchemaMigration {
+    from: 1,
+    to: 2,
+    required_source_tables: HOSTING_V1_TABLES,
+    sql: HOSTING_MIGRATION_V1_TO_V2_SQL,
+}];
 
 fn map_schema_error(error: SchemaError) -> HostingError {
     match error {
@@ -1254,6 +1311,92 @@ fn load_contribution_conn(
         .optional()
         .map_err(storage)?;
     raw.map(contribution_from_raw).transpose()
+}
+
+type RemoteRequestRaw = (
+    Vec<u8>,
+    String,
+    Vec<u8>,
+    Vec<u8>,
+    Vec<u8>,
+    String,
+    String,
+    Option<i64>,
+    Option<String>,
+    i64,
+    i64,
+);
+
+fn remote_request_from_raw(
+    raw: RemoteRequestRaw,
+) -> Result<HostingRemoteRequestRecord, HostingError> {
+    let (
+        tenant_id,
+        operation_id,
+        request_id,
+        request_digest,
+        replay_nonce,
+        result_class,
+        result_code,
+        revision,
+        state,
+        created_ms,
+        expires_at_ms,
+    ) = raw;
+    let result = HostingRemoteResultClass::parse(&result_class)
+        .ok_or_else(|| HostingError::Storage("invalid remote request result class".into()))?;
+    let record = HostingRemoteRequestRecord {
+        tenant_id: parse_id16(tenant_id, "remote request tenant_id")?,
+        operation_id,
+        request_id: parse_id16(request_id, "remote request request_id")?,
+        request_digest: parse_id32(request_digest, "remote request digest")?,
+        replay_nonce: parse_id16(replay_nonce, "remote request nonce")?,
+        result,
+        result_code,
+        revision: revision
+            .map(|value| parse_u64(value, "remote request revision"))
+            .transpose()?,
+        state,
+        created_ms: parse_u64(created_ms, "remote request created_ms")?,
+        expires_at_ms: parse_u64(expires_at_ms, "remote request expires_at_ms")?,
+    };
+    record
+        .validate()
+        .map_err(|_| HostingError::Storage("invalid hosting remote request record".into()))?;
+    Ok(record)
+}
+
+fn load_remote_request_conn(
+    conn: &Connection,
+    tenant_id: [u8; 16],
+    operation_id: &str,
+) -> Result<Option<HostingRemoteRequestRecord>, HostingError> {
+    let raw: Option<RemoteRequestRaw> = conn
+        .query_row(
+            "SELECT tenant_id, operation_id, request_id, request_digest, replay_nonce,
+                    result_class, result_code, revision, state, created_ms, expires_at_ms
+             FROM hosting_remote_requests
+             WHERE tenant_id=?1 AND operation_id=?2",
+            params![tenant_id.as_slice(), operation_id],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
+                    row.get(8)?,
+                    row.get(9)?,
+                    row.get(10)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(storage)?;
+    raw.map(remote_request_from_raw).transpose()
 }
 
 impl HostingRepository for HostingManager {
@@ -2586,5 +2729,144 @@ impl HostingRepository for HostingManager {
             tx.commit().map_err(storage)?;
             Ok(())
         })
+    }
+
+    fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError> {
+        record.validate()?;
+        let record = record.clone();
+        self.db.write(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            if let Some(existing) =
+                load_remote_request_conn(&tx, record.tenant_id, &record.operation_id)?
+            {
+                existing.verify_replay(&record)?;
+                tx.commit().map_err(storage)?;
+                return Ok(());
+            }
+            let nonce_used: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM hosting_remote_requests
+                     WHERE tenant_id=?1 AND replay_nonce=?2",
+                    params![record.tenant_id.as_slice(), record.replay_nonce.as_slice()],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage)?;
+            if nonce_used.is_some() {
+                return Err(HostingError::OperationConflict);
+            }
+            tx.execute(
+                "INSERT INTO hosting_remote_requests (
+                     tenant_id, operation_id, request_id, request_digest, replay_nonce,
+                     result_class, result_code, revision, state, created_ms, expires_at_ms
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                params![
+                    record.tenant_id.as_slice(),
+                    record.operation_id,
+                    record.request_id.as_slice(),
+                    record.request_digest.as_slice(),
+                    record.replay_nonce.as_slice(),
+                    record.result.as_str(),
+                    record.result_code,
+                    record.revision.map(|value| value as i64),
+                    record.state,
+                    record.created_ms as i64,
+                    record.expires_at_ms as i64,
+                ],
+            )
+            .map_err(storage)?;
+            tx.commit().map_err(storage)?;
+            Ok(())
+        })
+    }
+
+    fn save_remote_request_with_event(
+        &self,
+        record: &HostingRemoteRequestRecord,
+        event: &HostingEvent,
+    ) -> Result<Option<u64>, HostingError> {
+        record.validate()?;
+        event.validate_draft()?;
+        let record = record.clone();
+        let event = event.clone();
+        self.db.write(move |conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            if let Some(existing) =
+                load_remote_request_conn(&tx, record.tenant_id, &record.operation_id)?
+            {
+                existing.verify_replay(&record)?;
+                tx.commit().map_err(storage)?;
+                return Ok(None);
+            }
+            let nonce_used: Option<i64> = tx
+                .query_row(
+                    "SELECT 1 FROM hosting_remote_requests
+                     WHERE tenant_id=?1 AND replay_nonce=?2",
+                    params![record.tenant_id.as_slice(), record.replay_nonce.as_slice()],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage)?;
+            if nonce_used.is_some() {
+                return Err(HostingError::OperationConflict);
+            }
+            tx.execute(
+                "INSERT INTO hosting_events (
+                     kind, actor_domain, actor_peer, service_domain, service_peer,
+                     target_kind, target_id, result_code, revision, tenant_id, at_ms
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                params![
+                    event.kind.as_str(),
+                    event.actor.domain_id.as_slice(),
+                    event.actor.peer_id.as_slice(),
+                    event.service_subject.map(|s| s.domain_id.to_vec()),
+                    event.service_subject.map(|s| s.peer_id.to_vec()),
+                    event.target_kind.as_str(),
+                    event.target_id.as_slice(),
+                    event.result_code,
+                    event.revision as i64,
+                    event.tenant_id.map(|id| id.to_vec()),
+                    event.at_ms as i64,
+                ],
+            )
+            .map_err(storage)?;
+            let event_id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO hosting_remote_requests (
+                     tenant_id, operation_id, request_id, request_digest, replay_nonce,
+                     result_class, result_code, revision, state, created_ms, expires_at_ms
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                params![
+                    record.tenant_id.as_slice(),
+                    record.operation_id,
+                    record.request_id.as_slice(),
+                    record.request_digest.as_slice(),
+                    record.replay_nonce.as_slice(),
+                    record.result.as_str(),
+                    record.result_code,
+                    record.revision.map(|value| value as i64),
+                    record.state,
+                    record.created_ms as i64,
+                    record.expires_at_ms as i64,
+                ],
+            )
+            .map_err(storage)?;
+            tx.commit().map_err(storage)?;
+            parse_u64(event_id, "event_id").map(Some)
+        })
+    }
+
+    fn load_remote_request(
+        &self,
+        tenant_id: [u8; 16],
+        operation_id: &str,
+    ) -> Result<Option<HostingRemoteRequestRecord>, HostingError> {
+        let operation_id = operation_id.to_string();
+        self.db
+            .read(move |conn| load_remote_request_conn(conn, tenant_id, &operation_id))
     }
 }

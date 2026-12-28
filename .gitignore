@@ -5,3 +5,4 @@
 /docs/*
 !/docs/adr/
 !/docs/architecture.md
+!/docs/contracts/

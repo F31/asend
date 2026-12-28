@@ -1,0 +1,22 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.77s
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-439244146fbccd0a)
+
+running 1 test
+test member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed ... FAILED
+
+failures:
+
+---- member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed stdout ----
+
+thread 'member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed' (503602) panicked at crates/asend-core/tests/hosting_files101.rs:532:60:
+called `Result::unwrap()` on an `Err` value: AppError { kind: Conflict, code: "HOSTING_LOCAL_SAVE_CONFLICT", message: "existing local save transfer is incomplete or mismatched" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.21s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_files101`

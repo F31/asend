@@ -1,0 +1,9 @@
+# Source: Windows laptop 192.168.124.18 cmd window output / user confirmation 2026-12-27
+# Interrupted transfer receiver error (expected after sender SIGKILL):
+asend-receive-file ready control_addr=192.168.124.18:40410 data_addr=192.168.124.18:40411
+asend-receive-file failed: file io error: io error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof
+# Resume receiver:
+asend-receive-file ready control_addr=192.168.124.18:40410 data_addr=192.168.124.18:40411
+# User confirmed after sender resume output: receiver displayed expected saved route_epoch=2 line and
+# certutil -hashfile C:\asend-acceptance\node-b\files\output\resume-large.bin SHA256 matched
+# 9acca8e8c22201155389f65abbf6bc9723edc7384ead80503839f49dcc56d767.

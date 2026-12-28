@@ -1,0 +1,2 @@
+PASS host42 object_id=8cbd2b50bf799a8f530f09be3c7156e8 local_listen=127.0.0.1:45677 remote_addr=127.0.0.1:45931
+FAIL case=host42: remote identity endpoint helper failed: /mnt/e/projects/asend/evidence/HOST-50/run-4/remote-identity-member.log

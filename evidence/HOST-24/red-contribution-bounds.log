@@ -1,0 +1,22 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.01s
+     Running tests/hosting_contribution_bounds.rs (target/debug/deps/hosting_contribution_bounds-5b7b551a094fb29f)
+
+running 1 test
+test contribution_expiry_cannot_outlive_the_narrowest_active_grant_and_expires_at_the_boundary ... FAILED
+
+failures:
+
+---- contribution_expiry_cannot_outlive_the_narrowest_active_grant_and_expires_at_the_boundary stdout ----
+
+thread 'contribution_expiry_cannot_outlive_the_narrowest_active_grant_and_expires_at_the_boundary' (554413) panicked at crates/asend-core/tests/hosting_contribution_bounds.rs:217:10:
+called `Result::unwrap_err()` on an `Ok` value: HostingContribution { contribution_id: [233, 202, 46, 192, 192, 35, 182, 70, 72, 122, 245, 231, 81, 209, 8, 146], object_id: [102, 157, 118, 141, 69, 152, 52, 141, 66, 32, 139, 115, 198, 15, 178, 72], assignment_id: [24, 39, 24, 224, 216, 107, 125, 240, 143, 29, 231, 131, 244, 32, 185, 17], group_id: [193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193], node_id: [204, 87, 101, 158, 179, 42, 112, 124, 199, 38, 181, 182, 30, 195, 57, 102], member: Subject { domain_id: [33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33, 33], peer_id: [34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34] }, tenant_id: None, max_bandwidth_bps: 100000, expires_at_ms: 1300001, uploaded_bytes: 0, state: Active, revision: 1, operation_id: "bounds-enable-too-long", created_ms: 1000000, updated_ms: 1000000 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    contribution_expiry_cannot_outlive_the_narrowest_active_grant_and_expires_at_the_boundary
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_contribution_bounds`

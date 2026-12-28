@@ -473,3 +473,89 @@ fn nd47_stopping_member_contribution_invalidates_new_uploads_and_keeps_local_ori
     }
     let _ = fx.assignment_id;
 }
+
+#[test]
+fn member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed() {
+    let fx = fixture("hosting-files101-save-retry");
+    let bytes = b"local save failure recovery hosted bytes";
+    let source = fx.dir.join("save-retry-source.bin");
+    std::fs::write(&source, bytes).unwrap();
+    let object = fx.import("save-retry-import", &source);
+    assert_eq!(object.state, HostingObjectState::Published);
+    // The hosted bytes remain the only source after the original is removed.
+    std::fs::remove_file(&source).unwrap();
+
+    let output_dir = fx.dir.join("files").join("output");
+    std::fs::create_dir_all(&output_dir).unwrap();
+    let blocked = output_dir.join("retry-copy.bin");
+    let blocking_bytes = b"existing local file must not be overwritten";
+    std::fs::write(&blocked, blocking_bytes).unwrap();
+
+    let request = HostingLocalSaveRequest {
+        operation_id: "save-retry-operation".into(),
+        caller: fx.caller(fx.member),
+        object_id: object.object_id,
+        file_name: "retry-copy.bin".into(),
+        conversation_id: None,
+    };
+    let failed = fx.app.save_hosting_object_local(&request).unwrap_err();
+    assert_eq!(failed.code, "HOSTING_LOCAL_SAVE_FAILED");
+    assert_eq!(std::fs::read(&blocked).unwrap(), blocking_bytes);
+    let store = fx.app.transfer_store().unwrap();
+    let failed_transfers = store.sanitized_transfers().unwrap();
+    assert_eq!(failed_transfers.len(), 1);
+    assert_eq!(failed_transfers[0].state, TransferState::Failed);
+    assert!(!failed_transfers[0].saved_evidence);
+    assert!(!store
+        .list_file_events(20)
+        .unwrap()
+        .iter()
+        .any(|event| event.state == "SAVED"));
+    assert!(!fx
+        .app
+        .hosting_events(200)
+        .unwrap()
+        .iter()
+        .any(|event| event.result_code == "SAVED"));
+
+    // The same operation id cannot be silently rebound to another file name.
+    let mut mismatched_request = request.clone();
+    mismatched_request.file_name = "different-name.bin".into();
+    let mismatched = fx
+        .app
+        .save_hosting_object_local(&mismatched_request)
+        .unwrap_err();
+    assert_eq!(mismatched.code, "HOSTING_LOCAL_SAVE_CONFLICT");
+    assert!(!output_dir.join("different-name.bin").exists());
+
+    std::fs::remove_file(&blocked).unwrap();
+    let saved = fx.app.save_hosting_object_local(&request).unwrap();
+    assert_eq!(saved.state, "SAVED");
+    assert!(saved.member_saved);
+    assert!(saved.saved_evidence);
+    assert_eq!(saved.saved_barrier, "FILE_COMMIT_BARRIER_COMPLETED");
+    assert_eq!(saved.delivered_bytes, bytes.len() as u64);
+    let (manifest, final_digest) = expected_local_save(saved.transfer_id, "retry-copy.bin", bytes);
+    assert_eq!(saved.manifest_id, manifest.manifest_id);
+    assert_eq!(saved.final_digest, final_digest);
+    assert_eq!(std::fs::read(&blocked).unwrap(), bytes);
+    let transfers = store.sanitized_transfers().unwrap();
+    assert_eq!(transfers.len(), 1);
+    assert_eq!(transfers[0].state, TransferState::Saved);
+    assert!(transfers[0].saved_evidence);
+    assert_eq!(transfers[0].final_digest, Some(final_digest));
+
+    let replay = fx.app.save_hosting_object_local(&request).unwrap();
+    assert_eq!(replay.transfer_id, saved.transfer_id);
+    assert_eq!(replay.final_digest, saved.final_digest);
+    assert_eq!(std::fs::read(&blocked).unwrap(), bytes);
+    assert_eq!(
+        store
+            .list_file_events(20)
+            .unwrap()
+            .iter()
+            .filter(|event| event.state == "SAVED")
+            .count(),
+        1
+    );
+}

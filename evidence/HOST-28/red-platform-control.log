@@ -1,0 +1,58 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved imports `asend_core::app::HostingPlatformControlAction`, `asend_core::app::HostingPlatformControlRequest`
+ --> crates/asend-core/tests/hosting_platform_ops.rs:9:5
+  |
+9 |     HostingPlatformControlAction, HostingPlatformControlRequest, OPERATIONS_FILE,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformControlRequest` in `app`
+  |     |
+  |     no `HostingPlatformControlAction` in `app`
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingPlatformControlAction, HostingPlatformControlRequest, OPERATIONS_FILE,
+9 +     HostingPlatformAccessAction, HostingPlatformControlRequest, OPERATIONS_FILE,
+  |
+
+error[E0599]: no method named `request_platform_control` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:420:14
+    |
+419 |           let denied = app
+    |  ______________________-
+420 | |             .request_platform_control(&HostingPlatformControlRequest {
+    | |             -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_____________|
+    |
+
+error[E0599]: no method named `request_platform_control` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:475:10
+    |
+474 |       let unauthorized = app
+    |  ________________________-
+475 | |         .request_platform_control(&HostingPlatformControlRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `request_platform_control` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:486:10
+    |
+485 |       let wrong_tenant = app
+    |  ________________________-
+486 | |         .request_platform_control(&HostingPlatformControlRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+error[E0599]: no method named `request_platform_control` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:506:10
+    |
+505 |       let disabled_denied = disabled
+    |  ___________________________-
+506 | |         .request_platform_control(&HostingPlatformControlRequest {
+    | |         -^^^^^^^^^^^^^^^^^^^^^^^^ method not found in `AppService`
+    | |_________|
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_platform_ops") due to 5 previous errors

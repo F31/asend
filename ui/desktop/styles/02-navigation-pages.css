@@ -1,0 +1,115 @@
+/* —— 对齐原型 2026-12-24：78px 图标导航、白底主区、渐变 hero、chip —— */
+#app{background:#fff}
+.rail{width:78px;background:#f4f5fc;padding:22px 0;gap:12px}
+.brand{margin-bottom:16px;width:40px;height:40px;border-radius:13px}
+.rail nav{gap:4px;align-items:center}
+.rail nav a{width:56px;height:62px;border-radius:16px;padding:6px 2px;font-size:10.5px;font-weight:500;color:#69748b;gap:2px}
+.rail nav a .nav-icon{display:grid;place-items:center;height:22px}
+.rail nav a small{font-size:9px;color:#9098ab}
+.rail nav a:hover{background:#efefff;color:#4f51cf}
+.rail nav a.active{background:#e3e4ff;color:#474bd7;font-weight:700;box-shadow:none}
+.rail .hint{color:#8a92a8}
+.list .status,.list .counts{background:#f4f5fc;border-radius:12px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{padding:5px 12px;border-radius:9px;font-size:13px;color:#657187}
+.chip:hover{background:#efefff;color:#4f51cf}
+.chip.on{background:#efefff;color:#5858df;font-weight:650}
+.detail{background:#fff;padding:0 22px 22px}
+.topbar{background:rgba(255,255,255,.96);top:0;margin:0 -22px 0;padding:22px 26px 16px;border-bottom:1px solid #e9ebf2;align-items:center}
+.topbar h2{font-size:22px;letter-spacing:-.5px}
+.hero{background:linear-gradient(110deg,#f2f1ff,#eef6ff);padding:22px;border-radius:17px;color:#424590;margin:18px 0 4px;border:0;box-shadow:none}
+.hero small{font-size:12px;color:#5f65ad}
+.hero h2{font-size:21px;margin:6px 0 8px;color:#30357f}
+.hero p{margin:0;font-size:13px;line-height:1.65;color:#4e5793;max-width:760px}
+.content-grid{gap:16px}
+.panel{border:1px solid #e9ebf2;border-radius:16px;padding:18px 19px;box-shadow:none;background:#fff}
+.panel>h3::before{background:#5858df}
+.panel input[type=text],.panel input[type=search],.panel input[type=number],.panel select,.panel textarea{background:#f8f9fd;border-color:#e7e9f3}
+.panel input:focus,.panel select:focus,.panel textarea:focus{outline:2px solid #918cef;outline-offset:1px;background:#fff}
+.delivery,.notice-card{background:#fff;border-color:#e9ebf2}
+.delivery .state{background:#efefff;color:#5858df}
+@media (max-width:1100px){.rail{width:66px;padding:16px 0}.topbar{padding:18px 16px 12px;margin:0 -14px 0}.detail{padding:0 14px 14px}}
+
+/* —— P0/P1 五主导航 + 页面切换 + 消息页三栏 —— */
+.rail nav.nav-primary{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.nav-btn{width:56px;height:62px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:500;color:#69748b;background:transparent;padding:0}
+.nav-btn .nav-icon{display:grid;place-items:center;height:24px}
+.nav-btn:hover{background:#efefff;color:#4f51cf}
+.nav-btn.active{background:#e3e4ff;color:#474bd7;font-weight:700}
+.nav-bottom{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:10px}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#69748b;background:transparent}
+.icon-btn:hover,.icon-btn.active{background:#efefff;color:#4f51cf}
+.avatar-btn{width:39px;height:39px;border-radius:32%;border:0;display:grid;place-items:center;background:linear-gradient(135deg,#d9d6ff,#bfe8ff);color:#474bd7;font-weight:700;font-size:14px}
+.avatar-btn:hover,.avatar-btn.active{outline:2px solid #5858df;outline-offset:2px}
+.page{display:flex;flex-direction:column;gap:16px}
+.page[hidden]{display:none!important}
+.page>.content-grid{width:100%}
+.message-main{min-width:0}
+.info-panel h3{font-size:14px}
+.info-links{display:grid;gap:6px;margin-top:2px}
+.info-links a{padding:9px 10px;border-radius:10px;background:#f7f8fd;color:#4c5670;font-size:13px}
+.info-links a:hover{background:#efefff;color:#4f51cf}
+.list[hidden]{display:none!important}
+.list .panel{border:0;box-shadow:none;border-radius:0;padding:0;background:transparent;gap:8px}
+.list .panel>h3::before{display:none}
+.list .panel>h3{font-size:13px;color:#7c859c;font-weight:600}
+.list .notice-form{grid-template-columns:1fr}
+.list #inbox{max-height:none}
+
+/* —— P2/P3 各页 hero / 页签 / 快捷入口 —— */
+.page>.hero{margin:0}
+.hero-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.hero-chips .chip{background:rgba(255,255,255,.65);color:#4e5793;font-size:12px;padding:4px 10px}
+.hero-chips .chip.on{background:#5858df;color:#fff}
+.hero-actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.hero-actions button{padding:9px 15px;border-radius:10px;font-size:13px;font-weight:550}
+.hero-actions .primary{background:#5858df;color:#fff}
+.hero-actions .primary:hover{background:#4844cf}
+.hero-actions .ghost{background:rgba(255,255,255,.72);color:#424590}
+.hero-actions .ghost:hover{background:#fff}
+.page-tabs{padding:0 2px}
+.page-tabs .chip{background:#f4f5fc;color:#657187}
+.page-tabs .chip.on{background:#efefff;color:#5858df}
+.hero-profile{display:flex;flex-direction:row;align-items:center;gap:16px}
+.hero-profile .hero-avatar{width:60px;height:60px;border-radius:28%;background:linear-gradient(135deg,#d9d6ff,#bfe8ff);color:#474bd7;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none}
+.hero-profile h2{margin:4px 0 4px}
+.hero-files h2::before{content:"";display:inline-block;width:26px;height:26px;margin-right:8px;vertical-align:-5px;background:#5858df;border-radius:8px;opacity:.18}
+@media (max-width:760px){.hero-profile{flex-direction:column;align-items:flex-start}.page-tabs{overflow:auto;flex-wrap:nowrap}}
+
+/* —— P4 渐进披露：折叠分组 —— */
+.sub-panel{grid-column:1/-1;border:1px solid #e9ebf2;border-radius:12px;background:#fbfcff;padding:10px 12px}
+.sub-panel>summary{cursor:pointer;font-size:13px;font-weight:600;color:#4c5670;list-style:none;display:flex;align-items:center;gap:8px}
+.sub-panel>summary::before{content:"";width:6px;height:6px;border-right:1.8px solid #7c859c;border-bottom:1.8px solid #7c859c;transform:rotate(-45deg);transition:transform .15s}
+.sub-panel[open]>summary::before{transform:rotate(45deg)}
+.sub-panel-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:12px}
+.sub-panel-body label{display:grid;gap:4px;font-size:12px;color:#4c5670;min-width:0}
+.sub-panel-body label.full{grid-column:1/-1}
+.sub-panel-body [role=status]{grid-column:1/-1;font-size:12px;color:#737e94}
+.sub-panel-body input,.sub-panel-body select,.sub-panel-body textarea{border:1px solid #dce1ef;border-radius:10px;padding:9px 10px;background:#fff;width:100%;min-width:0;font-size:13px}
+.sub-panel-body button{justify-self:start}
+@media (max-width:760px){.sub-panel-body{grid-template-columns:1fr}}
+
+/* —— P5 响应式与最终视觉收口 —— */
+html{scroll-behavior:smooth}
+.detail,.list{scrollbar-width:thin;scrollbar-color:#dce0ec transparent}
+h3[id],.panel,.hero{scroll-margin-top:92px}
+button{transition:background-color .15s ease,color .15s ease,outline-color .15s ease}
+.panel button:active,.hero-actions button:active{transform:scale(.98)}
+@media (max-width:760px){
+  #app{height:100dvh}
+  .rail{position:fixed;left:0;right:0;bottom:0;width:100%;height:66px;flex-direction:row;align-items:center;padding:6px 8px;gap:2px;border-right:0;border-top:1px solid #e6e9f3;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);z-index:30;overflow:visible}
+  .rail .brand,.rail .hint{display:none}
+  .rail nav.nav-primary{flex-direction:row;flex:1;justify-content:space-around;gap:0}
+  .nav-btn{width:52px;height:50px;font-size:10px;border-radius:12px}
+  .nav-btn .nav-icon{height:20px}
+  .nav-btn .nav-icon svg{width:19px;height:19px}
+  .nav-bottom{flex-direction:row;margin-top:0;gap:2px}
+  .icon-btn{width:34px;height:38px;border-radius:10px}
+  .icon-btn svg{width:19px;height:19px}
+  .avatar-btn{width:34px;height:34px;font-size:12px}
+  .detail{padding-bottom:82px}
+  .topbar{top:0}
+  .hero{padding:18px;border-radius:15px}
+  .content-grid{gap:12px}
+  .panel{padding:14px;border-radius:14px}
+}

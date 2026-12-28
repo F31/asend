@@ -1,0 +1,89 @@
+/* —— V01 统一弹窗（原型 overlay/dialog/entry/tile 尺寸与层级） —— */
+dialog.app-dialog{width:440px;max-width:calc(100vw - 32px);max-height:91%;padding:22px;border:0;border-radius:20px;background:#fff;color:#192136;box-shadow:0 16px 65px #19213622;overflow:auto;scrollbar-width:thin;scrollbar-color:#dce0ec transparent}
+dialog.app-dialog::backdrop{background:#1720414a}
+.app-dialog .dialog-head{display:flex;align-items:center;gap:12px}
+.app-dialog .dialog-head h2{flex:1;margin:0;font-size:17px;line-height:1.55;letter-spacing:normal}
+.app-dialog .dialog-close{width:34px;height:34px;color:#606c82;border-radius:10px;position:relative;display:grid;place-items:center;background:transparent;padding:0;flex:none}
+.app-dialog .dialog-close:hover{background:#efefff;color:#5858df}
+.app-dialog .dialog-body{margin-top:10px;display:flex;flex-direction:column}
+.app-dialog .entry{width:100%;padding:11px 7px;text-align:left;justify-content:flex-start;gap:12px;border-radius:9px;min-height:46px;display:flex;align-items:center;background:transparent;color:inherit}
+.app-dialog .entry:hover:not(:disabled){background:#f7f8fc;color:#5858df}
+.app-dialog .entry:disabled{cursor:not-allowed;color:inherit}
+.app-dialog .entry .a{flex:1;min-width:0}
+.app-dialog .entry .a>div{font-size:14px;line-height:1.55}
+.app-dialog .entry .sub{display:block;margin-top:3px;font-size:12px;line-height:1.55;color:#737e94}
+.app-dialog .entry:disabled .a>div{color:#737e94}
+.app-dialog .entry .entry-status{font-size:11px;line-height:1.55;color:#737e94;background:#f3f4fa;border-radius:6px;padding:2px 7px;flex:none}
+.app-dialog .entry svg{flex-shrink:0}
+.app-dialog .tile{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#eeefff;color:#5556d7;flex:none}
+.app-dialog .tile.c1{background:#e0f6f1;color:#078477}
+.app-dialog .tile.c2{background:#e5efff;color:#3675c6}
+.app-dialog .tile.c3{background:#f2eafe;color:#8246cd}
+.app-dialog .tile.c4{background:#fff0df;color:#b87119}
+.app-dialog :focus-visible{outline:2px solid #918cef;outline-offset:1px}
+
+/* —— V02 消息列表、时间线、文件卡与编辑器 —— */
+.object-avatar{display:grid;place-items:center;flex:none;font-weight:650;overflow:hidden;border-radius:28%;font-size:13px;line-height:1;user-select:none}
+.object-avatar svg{display:block}
+.object-avatar.avatar-contact{border-radius:50%;font-size:12px}
+.object-avatar.avatar-group,.object-avatar.avatar-device,.object-avatar.avatar-assistant{border-radius:28%}
+.thread .object-avatar{margin-right:1px}
+.list .thread small{display:block;margin-top:5px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#thread-icon.object-avatar{font-size:13px}
+.thread-head .object-avatar{margin-right:2px}
+#timeline .timeline-day{text-align:center;color:#949cb0;font-size:12px;margin:2px 0 14px}
+#timeline .message-row{display:flex;align-items:flex-start;gap:12px;margin-bottom:20px;overflow-wrap:normal}
+#timeline .message-row.outgoing{flex-direction:row-reverse}
+#timeline .message-row>.message-cloud{min-width:0;max-width:81%;display:flex;flex-direction:column;align-items:flex-start}
+#timeline .message-row.outgoing>.message-cloud{align-items:flex-end}
+#timeline .message-row .object-avatar{flex:none}
+.message-meta{display:flex;align-items:center;gap:8px;font-size:12px;color:#758096;margin:0 0 5px}
+.outgoing .message-meta{flex-direction:row-reverse}
+.message-sender{font-weight:500;color:#69748b}
+.message-time{font:12px "Segoe UI",sans-serif;color:#8b93a7}
+.message-body{display:block;background:#f3f5f9;padding:11px 15px;border-radius:4px 15px 15px 15px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;line-height:1.7;font-size:15px;max-width:100%;text-align:left}
+.outgoing .message-body{background:#5b5ce2;color:white;border-radius:15px 4px 15px 15px}
+.message-status{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin-top:5px;font-size:11px;color:#7b83a1;line-height:1.5}
+.outgoing .message-status{justify-content:flex-end}
+.message-status .status-sep{color:#aab0c2}
+.message-unread{color:#5858df;font-weight:600}
+.message-actions{width:24px;height:24px;padding:4px;border-radius:7px;display:inline-grid;place-items:center;color:#7b8599;background:transparent;align-self:flex-end;margin-top:4px}
+.outgoing .message-actions{align-self:flex-start}
+.message-actions:hover{background:#efefff;color:#5858df}
+.message-media{max-width:345px;width:100%}
+.media-placeholder{display:flex;align-items:center;gap:11px;border:1px dashed #cbd1e3;background:#f8f9fd;border-radius:12px;padding:14px;color:#53617a;min-height:64px}
+.media-icon{width:38px;height:38px;border-radius:11px;background:#e8ecff;color:#5b5ed7;display:grid;place-items:center;flex:none}
+.media-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.media-copy strong{font-size:13px}
+.media-copy small{font-size:12px;color:#7c859c}
+.file-card{width:100%;max-width:347px;border:1px solid #e2e5ef;background:#fff;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.file-card-body{display:flex;align-items:center;gap:11px;min-width:0}
+.file-card-icon{width:40px;height:44px;border-radius:10px;background:#fff0df;color:#b87119;display:grid;place-items:center;flex:none}
+.file-card-info{min-width:0;display:flex;flex-direction:column;gap:3px}
+.file-card-info strong{font-size:13px;overflow-wrap:anywhere}
+.file-card-info small{font-size:12px;color:#737e94}
+.file-open{align-self:flex-start;padding:6px 10px;border-radius:8px;background:#eef0ff;color:#484aca;font-size:12px}
+.file-open:hover{background:#e3e6ff}
+.file-diagnostics{font-size:11px;color:#737e94;max-width:100%}
+.file-diagnostics summary{cursor:pointer}
+.file-diagnostics .meta{display:block;word-break:break-all}
+.info-object{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--divider)}
+.info-object-meta{min-width:0}
+.info-object-meta strong{display:block;overflow-wrap:anywhere}
+.info-object-meta .meta{margin-top:4px}
+.composer .tools{gap:4px}
+.composer .tools > button{width:32px;height:32px;padding:6px;display:grid;place-items:center;border-radius:9px;color:#53617a}
+.composer .tools > button svg{margin:0}
+@media(max-width:760px){
+  #timeline .message-row>.message-cloud{max-width:calc(100% - 44px)}
+  .message-body{font-size:14px}
+}
+
+/* —— V03 会话列表分页与筛选 —— */
+#inbox-search-scope{margin:-4px 6px 0;font-size:12px;color:#737e94;line-height:1.5}
+#inbox-load-more{width:100%;padding:8px 12px;border-radius:10px;background:#f4f5fc;color:#5858df;font-size:12px;border:1px solid #e5e8f3;flex:none}
+#inbox-load-more:hover:not(:disabled){background:#efefff}
+#inbox-load-more:disabled{opacity:.6}
+#inbox-load-more-status{display:block;margin:0 6px;font-size:12px;color:#737e94;line-height:1.5}
+#inbox-load-more-status.error{color:#b03040}
+

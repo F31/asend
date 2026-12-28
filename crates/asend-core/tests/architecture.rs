@@ -1,3 +1,51 @@
+use std::path::PathBuf;
+
+fn ui_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../ui")
+}
+
+fn ui_manifest_parts(kind: &str) -> Vec<String> {
+    std::fs::read_to_string(ui_root().join("manifest.txt"))
+        .expect("read ui manifest")
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                return None;
+            }
+            let mut parts = line.split_whitespace();
+            let entry_kind = parts.next().expect("manifest kind");
+            let path = parts.next().expect("manifest path");
+            (entry_kind == kind).then(|| path.to_string())
+        })
+        .collect()
+}
+
+fn ui_asset_text(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|part| {
+            std::fs::read_to_string(ui_root().join(part))
+                .unwrap_or_else(|e| panic!("read ui asset part {part}: {e}"))
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn ui_app_js() -> String {
+    ui_asset_text(&ui_manifest_parts("app"))
+}
+
+fn ui_style_css() -> String {
+    ui_asset_text(&ui_manifest_parts("style"))
+}
+
+fn ui_index_html() -> String {
+    let index = ui_manifest_parts("index");
+    assert_eq!(index.len(), 1);
+    std::fs::read_to_string(ui_root().join(&index[0])).expect("read ui index")
+}
+
 #[test]
 fn storage_domain_types_do_not_depend_on_sqlite() {
     let types = include_str!("../../asend-kernel/src/domain.rs");
@@ -127,7 +175,7 @@ fn hosting_application_service_and_desktop_adapter_keep_authorization_centralize
         "hosting_storage_adapter_decision",
         "ensure_hosting_storage_adapter_eligible",
         "HostingStorageRequirement::StrictRevocation",
-        "evaluate_hosting_storage_candidate",
+        "evaluate_hosting_external_storage_candidate",
         "save_hosting_object_local",
         "HostingLocalSaveRequest",
         "HostingLocalSaveOutcome",
@@ -150,6 +198,12 @@ fn hosting_application_service_and_desktop_adapter_keep_authorization_centralize
         "PLATFORM_EVENTS_READ",
         "authorize_platform_operator",
         "reject_platform_service_subject",
+        "request_platform_control",
+        "HostingPlatformControlAction",
+        "HOSTING_PLATFORM_CONTROL_NOT_FROZEN",
+        "PLATFORM_LEASE_RECOVERY_REFUSED",
+        "PLATFORM_FORCE_TAKEOVER_REFUSED",
+        "PLATFORM_REMOTE_WRITE_REFUSED",
         "HostingFileImportRequest",
         "HostingGrantSummary",
         "HOSTING_PLATFORM_DISABLED",
@@ -299,7 +353,9 @@ fn hosting_application_service_and_desktop_adapter_keep_authorization_centralize
         "hosting-contribute-enable",
         "hosting-contribute-upload",
         "hosting-contribute-stop",
-        "hosting_health",
+        "hosting_workspace",
+        "asend-hosting object object_id=",
+        "asend-hosting contribution contribution_id=",
         "hosting_events",
         "HostingPlatformOverrides",
         "open_app_with_platform",
@@ -343,7 +399,7 @@ fn hosting_application_service_and_desktop_adapter_keep_authorization_centralize
     ] {
         assert!(cli_main.contains(command), "cli dispatch missing {command}");
     }
-    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    let app_js = ui_app_js();
     for needle in [
         "openHostingWizard",
         "/api/v1/hosting/assignments",
@@ -402,6 +458,9 @@ fn hosting_platform_ops_and_remote_control_contract_stay_local_and_unfrozen() {
         "content_access=false",
         "bypasses_user_grants=false",
         "force_takeover=false",
+        "platform-object object_id=",
+        "platform-contribution contribution_id=",
+        "objects={} contributions={}",
     ] {
         assert!(cli.contains(needle), "platform ops cli missing {needle}");
     }
@@ -515,7 +574,7 @@ fn hosting_files101_local_save_and_contribution_are_default_off_and_reversible()
             "desktop hosting workspace projection summary must stay public: {forbidden}"
         );
     }
-    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    let app_js = ui_app_js();
     for needle in [
         "hosting-files101",
         "hosting-member-domain",
@@ -523,6 +582,7 @@ fn hosting_files101_local_save_and_contribution_are_default_off_and_reversible()
         "hosting-contribute-consent",
         "hosting-contribute-bandwidth",
         "hosting-contribute-expiry-ms",
+        "hostingDefaultContributionExpiry",
         "/api/v1/hosting/objects/save",
         "/api/v1/hosting/contributions",
         "/api/v1/hosting/contributions/stop",
@@ -531,6 +591,9 @@ fn hosting_files101_local_save_and_contribution_are_default_off_and_reversible()
         "hosting-stop-",
         "真实文件提交屏障",
         "不会删除本机原件或已保存副本",
+        "assignmentStates",
+        "仅 ACTIVE 分配下的已发布对象显示保存/协传入口",
+        "保存/协传入口已关闭",
     ] {
         assert!(
             app_js.contains(needle),
@@ -598,7 +661,7 @@ fn hosting_cleanup_erases_only_controlled_bytes_and_reports_failures_honestly() 
     assert!(adapter.contains("\"controlled_replicas_erased\""));
     let cli = include_str!("../../asend-cli/src/hosting_cli.rs");
     assert!(cli.contains("controlled_replicas_erased="));
-    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    let app_js = ui_app_js();
     assert!(app_js.contains("cleanup.controlled_replicas_erased"));
 }
 
@@ -629,7 +692,7 @@ fn hosting_contribution_lifecycle_expiry_is_honest_and_retains_bytes() {
     ] {
         assert!(app.contains(needle), "hosting app missing {needle}");
     }
-    let app_js = include_str!("../../asend-desktop/assets/app.js");
+    let app_js = ui_app_js();
     for needle in [
         "contribution.state === \"EXPIRED\"",
         "协传已过期或随托管撤销/清理失效",
@@ -1824,4 +1887,1024 @@ fn tests_use_portable_temp_paths() {
             path.display()
         );
     }
+}
+
+#[test]
+fn hosting_cross_machine_contract_proposal_stays_unfrozen_and_separate_from_r2() {
+    let adr = include_str!("../../../docs/adr/ADR-011-hosting-cross-machine-contract-proposal.md");
+    for needle in [
+        "PROPOSED_NOT_FROZEN",
+        "DRAFT_NOT_FROZEN",
+        "NOT_RUN",
+        "asend-hosting/1",
+        "r2",
+        "X101",
+        "mTLS",
+        "service_subject",
+        "tenant_id",
+        "operation_id",
+        "replay",
+        "old_writer_isolated",
+        "SAVED",
+        "FILE_COMMIT_BARRIER_COMPLETED",
+        "loopback",
+        "默认关闭",
+        "独立审批",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "cross-machine hosting contract proposal missing guard {needle}"
+        );
+    }
+    let kernel_config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(
+        kernel_config.contains("HOSTING_REMOTE_CONTROL_STATE: &str = \"NOT_FROZEN\""),
+        "remote control state must stay NOT_FROZEN until review approves the contract"
+    );
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("asend-hosting/1") && !protocol.contains("HostingCrossMachine"),
+        "proposal must not inject a hosting transport into the frozen r2 protocol crate"
+    );
+}
+
+#[test]
+fn hosting_cross_machine_contract_review_records_blockers_and_phased_cards() {
+    let review =
+        include_str!("../../../openspec/changes/m1-hosting-grant/cross-machine-contract-review.md");
+    for needle in [
+        "HOST-38",
+        "APPROVED_FOR_PHASE0_IMPLEMENTATION",
+        "PROPOSED_NOT_FROZEN",
+        "DRAFT_NOT_FROZEN",
+        "NOT_RUN",
+        "HOST-39",
+        "HOST-40",
+        "HOST-41",
+        "HOST-42",
+        "HOST-43",
+        "HOST-44",
+        "HOST-45",
+        "HOST-46",
+        "replay",
+        "schema",
+        "SAVED",
+        "FILE_COMMIT_BARRIER_COMPLETED",
+        "old_writer_isolated",
+        "独立审批",
+    ] {
+        assert!(
+            review.contains(needle),
+            "cross-machine contract review missing guard {needle}"
+        );
+    }
+    let adr = include_str!("../../../docs/adr/ADR-011-hosting-cross-machine-contract-proposal.md");
+    assert!(
+        adr.contains("HOST-38 评审修订结论"),
+        "ADR-011 must record the HOST-38 review revisions"
+    );
+    assert!(
+        adr.contains("Phase 0"),
+        "ADR-011 must define the Phase 0 logical contract boundary"
+    );
+}
+
+#[test]
+fn hosting_remote_logical_contract_stays_pure_and_transport_free() {
+    let remote = include_str!("../../asend-kernel/src/hosting_remote.rs");
+    for forbidden in [
+        "std::net",
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "tokio",
+        "rustls",
+        "rusqlite",
+        "std::fs",
+        "serde",
+        "asend-hosting/1",
+    ] {
+        assert!(
+            !remote.contains(forbidden),
+            "phase 0 remote logical contract must stay pure; found {forbidden:?}"
+        );
+    }
+    for needle in [
+        "validate_hosting_remote_request",
+        "validate_hosting_remote_response",
+        "HostingRemoteRequest",
+        "HostingRemoteResponse",
+        "HostingRemoteValidationError",
+        "old_writer_isolated",
+        "ControlNotFrozen",
+        "HOSTING_REMOTE_RESULT_UNKNOWN",
+        "authoritative_query_required",
+    ] {
+        assert!(
+            remote.contains(needle),
+            "phase 0 remote logical contract missing {needle}"
+        );
+    }
+    let kernel_lib = include_str!("../../asend-kernel/src/lib.rs");
+    assert!(kernel_lib.contains("pub use hosting_remote::*;"));
+}
+
+#[test]
+fn hosting_wire_codec_stays_pure_and_unwired() {
+    let wire = include_str!("../../asend-kernel/src/hosting_wire.rs");
+    for forbidden in [
+        "std::net",
+        "TcpStream",
+        "TcpListener",
+        "UdpSocket",
+        "tokio",
+        "rustls",
+        "rusqlite",
+        "std::fs",
+        "serde",
+        "asend_protocol",
+        "asend-hosting/1",
+    ] {
+        assert!(
+            !wire.contains(forbidden),
+            "hosting wire codec must stay pure and unwired; found {forbidden:?}"
+        );
+    }
+    for needle in [
+        "encode_hosting_remote_request",
+        "decode_hosting_remote_request",
+        "encode_hosting_remote_response",
+        "decode_hosting_remote_response",
+        "MAX_HOSTING_WIRE_FRAME",
+        "UnsupportedVersion",
+        "UnknownField",
+        "OutOfOrderField",
+        "WrongWireType",
+    ] {
+        assert!(wire.contains(needle), "hosting wire codec missing {needle}");
+    }
+    let contract =
+        include_str!("../../../openspec/changes/m1-hosting-grant/cross-machine-wire-contract.md");
+    for needle in [
+        "PROPOSED_NOT_FROZEN",
+        "APPROVED_FOR_PURE_CODEC_ONLY",
+        "NOT_RUN",
+        "16384",
+        "canonical",
+        "r2",
+        "X101",
+        "asend-hosting/1",
+        "hosting_wire",
+    ] {
+        assert!(
+            contract.contains(needle),
+            "cross-machine wire contract missing guard {needle}"
+        );
+    }
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("hosting_wire") && !protocol.contains("HostingWire"),
+        "r2 protocol crate must not include the hosting wire module"
+    );
+    let protocol_src = workspace_root().join("crates/asend-protocol/src");
+    let mut files = Vec::new();
+    walk_rust_sources(&protocol_src, &mut files);
+    for path in files {
+        let source = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !source.contains("hosting_wire") && !source.contains("HostingWire"),
+            "r2 protocol sources must not include hosting wire codec: {}",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn hosting_remote_replay_and_schema_v2_migration_stay_explicit_and_scoped() {
+    let config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(config.contains("HOSTING_SCHEMA_VERSION: u32 = 2"));
+    let remote = include_str!("../../asend-kernel/src/hosting_remote.rs");
+    for needle in [
+        "HostingRemoteRequestRecord",
+        "verify_replay",
+        "ClockUntrusted",
+        "OperationConflict",
+    ] {
+        assert!(
+            remote.contains(needle),
+            "kernel replay contract missing {needle}"
+        );
+    }
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    for needle in [
+        "save_remote_request",
+        "load_remote_request",
+        "ClockUntrusted",
+    ] {
+        assert!(
+            domain.contains(needle),
+            "kernel hosting port missing {needle}"
+        );
+    }
+    let schema = include_str!("../../asend-store-sqlite/src/schema.rs");
+    for needle in [
+        "SchemaMigration",
+        "initialize_or_migrate",
+        "required_source_tables",
+        "pragma_update(None, \"user_version\"",
+    ] {
+        assert!(
+            schema.contains(needle),
+            "schema migration helper missing {needle}"
+        );
+    }
+    assert!(!schema.contains("ALTER TABLE"));
+    let adapter = include_str!("../../asend-store-sqlite/src/hosting_manager.rs");
+    for needle in [
+        "CREATE TABLE hosting_remote_requests",
+        "CREATE TABLE IF NOT EXISTS hosting_remote_requests",
+        "HOSTING_MIGRATION_V1_TO_V2_SQL",
+        "initialize_or_migrate",
+        "save_remote_request",
+        "load_remote_request",
+        "verify_replay",
+        "idx_hosting_remote_requests_nonce",
+    ] {
+        assert!(adapter.contains(needle), "hosting adapter missing {needle}");
+    }
+    assert!(!adapter.contains("ALTER TABLE"));
+    assert!(!adapter.contains("PRAGMA table_info"));
+    let app = include_str!("../src/app/hosting.rs");
+    assert!(app.contains("HostingError::ClockUntrusted"));
+    assert!(app.contains("\"CLOCK_UNTRUSTED\""));
+}
+
+#[test]
+fn hosting_remote_ops_channel_is_explicit_mtls_and_read_only() {
+    let identity = include_str!("../../asend-kernel/src/identity.rs");
+    assert!(identity.contains("HOSTING_OPS_ALPN: &[u8] = b\"asend-hosting/1\""));
+    let config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(config.contains("DEFAULT_HOSTING_REMOTE_OPS_TIMEOUT"));
+    let remote_ops = include_str!("../src/hosting_remote_ops.rs");
+    for forbidden in [
+        "asend_protocol",
+        "Envelope",
+        "FrameStream",
+        "X-Asend-Token",
+        "loopback_token",
+        "runtime_token",
+    ] {
+        assert!(
+            !remote_ops.contains(forbidden),
+            "remote ops channel must not reuse r2/loopback token: found {forbidden:?}"
+        );
+    }
+    for needle in [
+        "HostingRemoteOpsServerConfig",
+        "HostingRemoteOpsClientConfig",
+        "pairing_server_config",
+        "pairing_client_config",
+        "HOSTING_OPS_ALPN",
+        "validate_hosting_remote_request",
+        "validate_hosting_remote_response",
+        "save_hosting_platform_access_and_request",
+        "hosting_platform_ops_snapshot",
+        "hosting_platform_events",
+        "HostingRemoteResponse::unknown",
+        "HOSTING_REMOTE_ACTION_UNSUPPORTED",
+        "content_bytes_accessible",
+        "authoritative_query_required",
+    ] {
+        assert!(
+            remote_ops.contains(needle),
+            "remote ops module missing {needle}"
+        );
+    }
+    assert!(remote_ops.contains("PlatformStatusRead"));
+    assert!(remote_ops.contains("PlatformEventsRead"));
+    assert!(!remote_ops.contains("PlatformRemoteWrite =>"));
+    let cli_main = include_str!("../../asend-cli/src/main.rs");
+    for command in [
+        "hosting-platform-remote-serve",
+        "hosting-platform-remote-status",
+        "hosting-platform-remote-events",
+    ] {
+        assert!(cli_main.contains(command), "cli dispatch missing {command}");
+    }
+    let cli = include_str!("../../asend-cli/src/hosting_remote_cli.rs");
+    assert!(cli.contains(
+        "hosting platform remote serve requires explicit enabled platform configuration"
+    ));
+    assert!(cli.contains("DEFAULT_HOSTING_REMOTE_OPS_TIMEOUT"));
+    let local_hosting_cli = include_str!("../../asend-cli/src/hosting_cli.rs");
+    assert!(
+        !local_hosting_cli.contains("TcpListener") && !local_hosting_cli.contains("TcpStream"),
+        "local platform ops CLI must remain network-free"
+    );
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HOSTING_OPS_ALPN") && !protocol.contains("asend-hosting/1"),
+        "r2 protocol crate must not include hosting ops ALPN"
+    );
+}
+
+#[test]
+fn hosting_member_retrieval_content_stream_requires_local_commit_barrier() {
+    let wire = include_str!("../../asend-kernel/src/hosting_wire.rs");
+    for needle in [
+        "MAX_HOSTING_CONTENT_CHUNK_BYTES",
+        "MAX_HOSTING_CONTENT_FRAME",
+        "HostingContentChunk",
+        "HostingContentEnd",
+        "HostingContentFrame",
+        "encode_hosting_content_chunk",
+        "encode_hosting_content_end",
+        "decode_hosting_content_frame",
+    ] {
+        assert!(
+            wire.contains(needle),
+            "content stream codec missing {needle}"
+        );
+    }
+    let remote = include_str!("../src/hosting_remote_ops.rs");
+    for needle in [
+        "HostingMemberServerConfig",
+        "HostingMemberRetrieved",
+        "process_hosting_remote_member_request",
+        "serve_hosting_remote_member",
+        "retrieve_hosting_member_object",
+        "member_binding_from_group",
+        "HostingRemoteMemberBinding",
+        "HostingObjectRetrieveRequest",
+        "HostingContentFrame::Chunk",
+        "compute_final_digest",
+        "blake3_32",
+        "\"member_saved\": false",
+        "\"saved_barrier\": outcome.saved_barrier",
+        "FILE_COMMIT_BARRIER_REQUIRED",
+    ] {
+        assert!(
+            remote.contains(needle),
+            "member retrieval module missing {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "HostingRemoteLocalSaveRequest",
+        "save_hosting_object_remote_local",
+        "HOSTING_LOCAL_SAVE_FAILED",
+        "HOSTING_LOCAL_SAVE_CONFLICT",
+        "HOSTING_CONTENT_DIGEST_MISMATCH",
+        "FILE_COMMIT_BARRIER_COMPLETED",
+        "save_local_object",
+    ] {
+        assert!(app.contains(needle), "member local save missing {needle}");
+    }
+    let cli_main = include_str!("../../asend-cli/src/main.rs");
+    for command in ["hosting-member-serve", "hosting-member-retrieve"] {
+        assert!(cli_main.contains(command), "cli dispatch missing {command}");
+    }
+    let remote_cli = include_str!("../../asend-cli/src/hosting_remote_cli.rs");
+    assert!(remote_cli.contains("save_hosting_object_remote_local"));
+    assert!(remote_cli.contains("retrieve_hosting_member_object"));
+    assert!(remote_cli.contains("member_saved={}"));
+    assert!(remote_cli.contains("saved_barrier={}"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HostingContentChunk") && !protocol.contains("hosting-member"),
+        "r2 protocol crate must not include hosting member content streaming"
+    );
+}
+
+#[test]
+fn hosting_member_contribution_network_enforces_consent_bandwidth_and_stop() {
+    let remote = include_str!("../../asend-kernel/src/hosting_remote.rs");
+    for needle in [
+        "device_owner_consent",
+        "byte_count",
+        "max_bandwidth_bps",
+        "missing max_bandwidth_bps",
+        "missing byte_count",
+    ] {
+        assert!(
+            remote.contains(needle),
+            "logical contribution contract missing {needle}"
+        );
+    }
+    let wire = include_str!("../../asend-kernel/src/hosting_wire.rs");
+    for needle in [
+        "device_owner_consent",
+        "byte_count",
+        "max_bandwidth_bps",
+        "push_bool(&mut body, 24,",
+        "push_u64(&mut body, 25,",
+        "push_u64(&mut body, 26,",
+    ] {
+        assert!(
+            wire.contains(needle),
+            "wire contribution fields missing {needle}"
+        );
+    }
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    for needle in [
+        "process_hosting_remote_contribution_request",
+        "send_hosting_remote_member_request",
+        "HOSTING_CONTRIBUTION_CONSENT_REQUIRED",
+        "record_hosting_contribution_upload",
+        "stop_hosting_contribution",
+        "\"kind\": \"contribution\"",
+    ] {
+        assert!(
+            ops.contains(needle),
+            "member contribution transport missing {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    assert!(app.contains("Some(contribution.max_bandwidth_bps)"));
+    assert!(app.contains("HOSTING_BANDWIDTH_LIMIT_EXCEEDED"));
+    assert!(app.contains("HOSTING_CONTRIBUTION_STOPPED"));
+    assert!(app.contains("charge_hosting_bandwidth"));
+    let main = include_str!("../../asend-cli/src/main.rs");
+    for command in [
+        "hosting-member-contribute-enable",
+        "hosting-member-contribute-upload",
+        "hosting-member-contribute-stop",
+    ] {
+        assert!(main.contains(command), "cli dispatch missing {command}");
+    }
+    let cli = include_str!("../../asend-cli/src/hosting_remote_cli.rs");
+    assert!(cli.contains("send_hosting_remote_member_request"));
+    assert!(cli.contains("hosting-member-contribute"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HostingContribution"),
+        "r2 protocol crate must not include contribution transport"
+    );
+}
+
+#[test]
+fn hosting_external_storage_review_gate_is_default_off_and_adds_no_dependency() {
+    let adr = include_str!("../../../docs/adr/ADR-012-hosting-external-storage-review-gate.md");
+    for needle in [
+        "ND39",
+        "HostingExternalStorageReview",
+        "dependency",
+        "license",
+        "platforms",
+        "binary_size_impact_bytes",
+        "HOSTING_EXTERNAL_STORAGE_DISABLED",
+        "HOSTING_STORAGE_REVIEW_UNPROVEN",
+        "默认关闭",
+        "不自动降级",
+        "SAVED",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "external storage review ADR missing guard {needle}"
+        );
+    }
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    for needle in [
+        "HostingExternalStorageReview",
+        "evaluate_hosting_external_storage_candidate",
+        "ExternalStorageDisabled",
+        "ExternalReviewUnproven",
+        "HOSTING_EXTERNAL_STORAGE_DISABLED",
+        "HOSTING_STORAGE_REVIEW_UNPROVEN",
+        "binary_size_impact_bytes",
+    ] {
+        assert!(domain.contains(needle), "storage domain missing {needle}");
+    }
+    let app_mod = include_str!("../src/app/mod.rs");
+    assert!(app_mod.contains("hosting_external_storage_enabled: false"));
+    assert!(app_mod.contains("hosting_external_storage_review: None"));
+    assert!(app_mod.contains("with_hosting_external_storage_enabled"));
+    assert!(app_mod.contains("with_hosting_external_storage_review"));
+    let app = include_str!("../src/app/hosting.rs");
+    assert!(app.contains("evaluate_hosting_external_storage_candidate"));
+    let kernel_manifest = include_str!("../../asend-kernel/Cargo.toml");
+    let core_manifest = include_str!("../Cargo.toml");
+    for manifest in [kernel_manifest, core_manifest] {
+        for forbidden in [
+            "aws-sdk",
+            "opendal",
+            "object_store",
+            "reqwest",
+            "google-cloud",
+            "azure_storage",
+        ] {
+            assert!(
+                !manifest.contains(forbidden),
+                "external storage card must not add dependency {forbidden}"
+            );
+        }
+    }
+    let kernel_test = include_str!("../../asend-kernel/tests/hosting_external_storage_review.rs");
+    let core_test = include_str!("../tests/hosting_external_storage_gate.rs");
+    assert!(kernel_test.contains("ExternalStorageDisabled"));
+    assert!(kernel_test.contains("ExternalReviewUnproven"));
+    assert!(core_test.contains("HOSTING_EXTERNAL_STORAGE_DISABLED"));
+    assert!(core_test.contains("HOSTING_STORAGE_REVIEW_UNPROVEN"));
+}
+
+#[test]
+fn hosting_platform_control_independent_approval_stays_pure_and_not_frozen() {
+    let adr =
+        include_str!("../../../docs/adr/ADR-013-hosting-platform-control-independent-approval.md");
+    for needle in [
+        "HOST-46",
+        "HostingPlatformControlApproval",
+        "独立审批",
+        "SELF_APPROVAL",
+        "SCOPE_MISMATCH",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_TIME_INVALID",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_EXPIRED",
+        "old_writer_isolated",
+        "HOSTING_TAKEOVER_BLOCKED",
+        "HOSTING_PLATFORM_CONTROL_NOT_FROZEN",
+        "NOT_FROZEN",
+        "权威查询",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "platform control approval ADR missing guard {needle}"
+        );
+    }
+    let approval = include_str!("../../asend-kernel/src/hosting_platform_approval.rs");
+    for forbidden in [
+        "std::net",
+        "TcpStream",
+        "std::fs",
+        "rusqlite",
+        "serde_json",
+        "tokio",
+    ] {
+        assert!(
+            !approval.contains(forbidden),
+            "platform approval kernel module must stay pure without {forbidden}"
+        );
+    }
+    for needle in [
+        "HostingPlatformControlApproval",
+        "HostingPlatformControlApprovalContext",
+        "HostingPlatformControlApprovalError",
+        "validate_hosting_platform_control_approval",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_REQUIRED",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_SELF_APPROVAL",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_SCOPE_MISMATCH",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_EXPIRED",
+        "HOSTING_PLATFORM_CONTROL_APPROVAL_TIME_INVALID",
+        "HOSTING_TAKEOVER_BLOCKED",
+        "PLATFORM_CONTROL_TAKEOVER_BLOCKED",
+    ] {
+        assert!(
+            approval.contains(needle),
+            "platform approval module missing {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "HostingPlatformControlApprovalRequest",
+        "request_platform_control_with_approval",
+        "validate_hosting_platform_control_approval",
+        "HostingPlatformControlApprovalError",
+        "HOSTING_PLATFORM_CONTROL_NOT_FROZEN",
+        "HOSTING_TAKEOVER_BLOCKED",
+        "PlatformAccess",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting app missing approval guard {needle}"
+        );
+    }
+    let app_mod = include_str!("../src/app/mod.rs");
+    assert!(app_mod.contains("HostingPlatformControlApprovalRequest"));
+    let kernel_config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(kernel_config.contains("HOSTING_REMOTE_CONTROL_STATE: &str = \"NOT_FROZEN\""));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HostingPlatformControlApproval"),
+        "protocol crate must not include platform control approval execution"
+    );
+    let kernel_test = include_str!("../../asend-kernel/tests/hosting_platform_approval.rs");
+    let core_test = include_str!("../tests/hosting_platform_ops.rs");
+    assert!(kernel_test.contains("HostingPlatformControlApprovalError::SelfApproval"));
+    assert!(kernel_test.contains("HostingPlatformControlApprovalError::TakeoverBlocked"));
+    assert!(core_test.contains("request_platform_control_with_approval"));
+    assert!(core_test.contains("HOSTING_PLATFORM_CONTROL_APPROVAL_SCOPE_MISMATCH"));
+    assert!(core_test.contains("HOSTING_PLATFORM_CONTROL_NOT_FROZEN"));
+}
+
+#[test]
+fn hosting_member_retrieval_replay_audit_is_persisted_and_does_not_bypass_revocation() {
+    let adr = include_str!("../../../docs/adr/ADR-014-hosting-member-retrieval-replay-audit.md");
+    for needle in [
+        "HOST-48",
+        "hosting_remote_requests",
+        "MemberAccess",
+        "MEMBER_RETRIEVE_DELIVERED",
+        "MEMBER_RETRIEVE_REPLAYED",
+        "OPERATION_CONFLICT",
+        "CLOCK_UNTRUSTED",
+        "retrieve_hosting_object_for_replay",
+        "HOSTING_ASSIGNMENT_REVOKED",
+        "SAVED",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "member retrieval replay ADR missing guard {needle}"
+        );
+    }
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    for needle in [
+        "MemberAccess",
+        "\"member_access\"",
+        "\"member_access\" => Some(Self::MemberAccess)",
+    ] {
+        assert!(domain.contains(needle), "hosting domain missing {needle}");
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "retrieve_hosting_object_mode",
+        "retrieve_hosting_object_for_replay",
+        "if charge_bandwidth",
+        "record_hosting_member_access",
+        "MEMBER_RETRIEVE_DELIVERED",
+        "MEMBER_RETRIEVE_REPLAYED",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting app missing replay guard {needle}"
+        );
+    }
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    for needle in [
+        "load_hosting_remote_request",
+        "verify_replay",
+        "CLOCK_UNTRUSTED",
+        "OPERATION_CONFLICT",
+        "retrieve_hosting_object_for_replay",
+        "record_hosting_member_access",
+    ] {
+        assert!(
+            ops.contains(needle),
+            "member remote ops missing replay guard {needle}"
+        );
+    }
+    let core_test = include_str!("../tests/hosting_remote_member.rs");
+    assert!(core_test
+        .contains("member_retrieval_replay_is_persisted_audited_no_double_bandwidth_and_still_checks_revocation"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("MemberAccess") && !protocol.contains("member_access"),
+        "r2 protocol crate must not include member retrieval audit/replay events"
+    );
+}
+
+#[test]
+fn hosting_member_replay_and_delivery_audit_commit_in_one_transaction() {
+    let adr = include_str!("../../../docs/adr/ADR-015-hosting-member-replay-audit-transaction.md");
+    for needle in [
+        "HOST-53",
+        "save_remote_request_with_event",
+        "hosting_remote_requests",
+        "hosting_events",
+        "OPERATION_CONFLICT",
+        "TransactionBehavior::Immediate",
+        "save_hosting_member_retrieval",
+        "MEMBER_RETRIEVE_DELIVERED",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "member replay/audit transaction ADR missing guard {needle}"
+        );
+    }
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    assert!(domain.contains("fn save_remote_request_with_event("));
+    let store = include_str!("../../asend-store-sqlite/src/hosting_manager.rs");
+    for needle in [
+        "fn save_remote_request_with_event(",
+        "TransactionBehavior::Immediate",
+        "INSERT INTO hosting_events",
+        "INSERT INTO hosting_remote_requests",
+        "existing.verify_replay(&record)?",
+    ] {
+        assert!(
+            store.contains(needle),
+            "sqlite store missing atomic guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "save_hosting_member_retrieval",
+        "save_remote_request_with_event",
+        "MEMBER_RETRIEVE_DELIVERED",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting app missing atomic guard {needle}"
+        );
+    }
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    assert!(ops.contains("save_hosting_member_retrieval"));
+    let contract_test = include_str!("../../asend-store-sqlite/tests/hosting_contract.rs");
+    assert!(contract_test.contains("memory_and_sqlite_remote_request_with_event_are_atomic"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("save_remote_request_with_event"),
+        "r2 protocol crate must not include hosting replay transaction detail"
+    );
+}
+
+#[test]
+fn hosting_platform_remote_replay_and_audit_commit_in_one_transaction() {
+    let adr =
+        include_str!("../../../docs/adr/ADR-016-hosting-platform-ops-replay-audit-transaction.md");
+    for needle in [
+        "HOST-54",
+        "save_remote_request_with_event",
+        "save_hosting_platform_access_and_request",
+        "PlatformAccess",
+        "PLATFORM_STATUS_READ",
+        "PLATFORM_EVENTS_READ",
+        "OPERATION_CONFLICT",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "platform ops replay/audit transaction ADR missing guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "save_hosting_platform_access_and_request",
+        "save_remote_request_with_event",
+        "HostingEventKind::PlatformAccess",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting app missing platform atomic guard {needle}"
+        );
+    }
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    assert!(ops.contains("save_hosting_platform_access_and_request"));
+    assert!(
+        !ops.contains("record_platform_operator_access("),
+        "platform remote ops must use the atomic audit+replay method"
+    );
+    let store = include_str!("../../asend-store-sqlite/src/hosting_manager.rs");
+    assert!(store.contains("fn save_remote_request_with_event("));
+    let contract_test = include_str!("../../asend-store-sqlite/tests/hosting_contract.rs");
+    assert!(contract_test.contains("memory_and_sqlite_remote_request_with_event_are_atomic"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("save_hosting_platform_access_and_request"),
+        "r2 protocol crate must not include hosting platform transaction detail"
+    );
+}
+
+#[test]
+fn hosting_remote_channels_limit_concurrent_connections() {
+    let adr = include_str!("../../../docs/adr/ADR-017-hosting-remote-bounded-connections.md");
+    for needle in [
+        "HOST-56",
+        "HOSTING_REMOTE_MAX_CONNECTIONS",
+        "16",
+        "Semaphore",
+        "try_acquire_owned",
+        "serve_hosting_remote_ops",
+        "serve_hosting_remote_member",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "bounded remote connections ADR missing guard {needle}"
+        );
+    }
+    let config = include_str!("../../asend-kernel/src/config.rs");
+    assert!(config.contains("HOSTING_REMOTE_MAX_CONNECTIONS: usize = 16"));
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    assert!(ops.contains("Semaphore::new(HOSTING_REMOTE_MAX_CONNECTIONS)"));
+    assert_eq!(
+        ops.matches("try_acquire_owned()").count(),
+        2,
+        "both remote serve loops must enforce bounded connection permits"
+    );
+    assert_eq!(
+        ops.matches("let _slot = slot;").count(),
+        2,
+        "both spawned connection tasks must hold their permit"
+    );
+    let test = include_str!("../tests/hosting_remote_ops.rs");
+    assert!(test.contains("remote_ops_bounds_concurrent_connections_and_recovers"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HOSTING_REMOTE_MAX_CONNECTIONS")
+            && !protocol.contains("Semaphore::new"),
+        "r2 protocol crate must not include hosting remote connection limit"
+    );
+}
+
+#[test]
+fn hosting_remote_operations_serialize_concurrent_replay_checks() {
+    let adr = include_str!(
+        "../../../docs/adr/ADR-018-hosting-remote-concurrent-operation-serialization.md"
+    );
+    for needle in [
+        "HOST-57",
+        "hosting_remote_lock",
+        "lock_hosting_remote_operation",
+        "process_hosting_remote_ops_request",
+        "process_hosting_remote_member_request",
+        "HOSTING_VERSION_CONFLICT",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "concurrent remote operation ADR missing guard {needle}"
+        );
+    }
+    let app = include_str!("../src/app/mod.rs");
+    assert!(app.contains("hosting_remote_lock: Arc<Mutex<()>>"));
+    assert_eq!(
+        app.matches("hosting_remote_lock: Arc::new(Mutex::new(()))")
+            .count(),
+        2,
+        "both feature compositions must initialize the shared remote operation lock"
+    );
+    assert!(app.contains("pub(crate) fn lock_hosting_remote_operation"));
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    assert_eq!(
+        ops.matches("app.lock_hosting_remote_operation()").count(),
+        2,
+        "both remote serve processors must hold the operation lock around replay checks"
+    );
+    let test = include_str!("../tests/hosting_remote_member.rs");
+    assert!(
+        test.contains("member_retrieval_concurrent_same_operation_is_idempotent_and_charged_once")
+    );
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("hosting_remote_lock")
+            && !protocol.contains("lock_hosting_remote_operation"),
+        "r2 protocol crate must not include hosting remote operation lock"
+    );
+}
+
+#[test]
+fn hosting_platform_events_payload_avoids_post_commit_event_read_window() {
+    let adr = include_str!("../../../docs/adr/ADR-019-hosting-remote-events-precheck-payload.md");
+    for needle in [
+        "HOST-58",
+        "save_remote_request_with_event",
+        "Option<u64>",
+        "PlatformEventsRead",
+        "PLATFORM_EVENTS_READ",
+        "HOSTING_REMOTE_EVENT_NOT_PERSISTED",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "events precheck ADR missing guard {needle}"
+        );
+    }
+    let domain = include_str!("../../asend-kernel/src/hosting.rs");
+    assert!(domain.contains("Result<Option<u64>, HostingError>"));
+    let store = include_str!("../../asend-store-sqlite/src/hosting_manager.rs");
+    for needle in [
+        "let event_id = tx.last_insert_rowid();",
+        "parse_u64(event_id, \"event_id\").map(Some)",
+        "return Ok(None);",
+    ] {
+        assert!(
+            store.contains(needle),
+            "sqlite events contract missing {needle}"
+        );
+    }
+    let app = include_str!("../src/app/hosting.rs");
+    for needle in [
+        "AppResult<Option<HostingEvent>>",
+        "event.validate_stored()",
+        "save_hosting_platform_access_and_request",
+    ] {
+        assert!(
+            app.contains(needle),
+            "hosting app missing events guard {needle}"
+        );
+    }
+    let ops = include_str!("../src/hosting_remote_ops.rs");
+    let precheck = ops
+        .find("app.hosting_platform_events(&caller, config.tenant_id, config.event_limit)")
+        .expect("events read must be pre-read before atomic save");
+    let save = ops
+        .find("app.save_hosting_platform_access_and_request(")
+        .expect("platform events must use atomic save");
+    assert!(
+        precheck < save,
+        "events payload pre-read must happen before atomic replay/audit save"
+    );
+    assert!(ops.contains("HOSTING_REMOTE_EVENT_NOT_PERSISTED"));
+    let test = include_str!("../tests/hosting_remote_ops.rs");
+    assert!(test.contains(
+        "remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit"
+    ));
+    assert!(test.contains("remote_events_read_precheck_failure_persists_neither_replay_nor_audit"));
+    let protocol = include_str!("../../asend-protocol/src/lib.rs");
+    assert!(
+        !protocol.contains("HOSTING_REMOTE_EVENT_NOT_PERSISTED"),
+        "r2 protocol crate must not include hosting remote event persistence errors"
+    );
+}
+
+#[test]
+fn desktop_ui_sources_live_in_split_ui_tree_and_are_composed_by_manifest() {
+    assert!(
+        !PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../crates/asend-desktop/assets")
+            .exists(),
+        "desktop crate must not contain a second frontend asset tree"
+    );
+    assert!(ui_root().join("README.md").is_file());
+    assert!(ui_root().join("loader.mjs").is_file());
+    assert!(ui_root().join("manifest.txt").is_file());
+    let adr = include_str!("../../../docs/adr/ADR-020-ui-multi-platform-source-layout.md");
+    for needle in [
+        "HOST-59",
+        "ui/manifest.txt",
+        "build.rs",
+        "apiRequest",
+        "apps/desktop",
+        "NOT_RUN",
+        "可逆退出",
+    ] {
+        assert!(adr.contains(needle), "UI layout ADR missing guard {needle}");
+    }
+    let app_parts = ui_manifest_parts("app");
+    let style_parts = ui_manifest_parts("style");
+    let index_parts = ui_manifest_parts("index");
+    assert_eq!(index_parts, vec!["desktop/index.html"]);
+    assert_eq!(app_parts.len(), 11);
+    assert!(app_parts.contains(&"shared/js/01-dom-dialog.js".to_string()));
+    assert!(app_parts.contains(&"desktop/js/01-http-client.js".to_string()));
+    assert!(!style_parts.is_empty());
+    let loader = std::fs::read_to_string(ui_root().join("loader.mjs")).unwrap();
+    assert!(loader.contains("manifest.txt"));
+    assert!(
+        !loader.contains("00-bootstrap.js"),
+        "loader must not hardcode part lists"
+    );
+    let assets = include_str!("../../asend-desktop/src/assets.rs");
+    assert!(assets.contains("include!(concat!(env!(\"OUT_DIR\"), \"/ui_assets.rs\"))"));
+    let build = include_str!("../../asend-desktop/build.rs");
+    assert!(build.contains("ui/manifest.txt"));
+    assert!(build.contains("cargo:rerun-if-changed"));
+    let app = ui_app_js();
+    assert!(app.starts_with("(function () {\n"));
+    assert!(app.trim_end().ends_with("})();"));
+    assert_eq!(
+        app.matches("apiRequest(").count(),
+        58,
+        "all desktop API calls must pass through the HTTP adapter boundary"
+    );
+    assert_eq!(
+        app.matches("fetch(").count(),
+        1,
+        "only the desktop HTTP adapter may call fetch directly"
+    );
+    assert!(
+        !app.contains("\"X-Asend-Token\": token"),
+        "token header must be injected once in the HTTP adapter"
+    );
+    let css = ui_style_css();
+    assert!(css.contains("#app{display:flex"));
+    assert!(css.contains("settings-dialog-actions") || css.contains("settings-prefs"));
+    let index = ui_index_html();
+    assert!(index.contains("__ASEND_TOKEN__"));
+    assert_eq!(
+        std::fs::read_dir(ui_root().join("desktop/js"))
+            .unwrap()
+            .count(),
+        10,
+        "desktop JS should remain split by responsibility"
+    );
+    assert_eq!(
+        std::fs::read_dir(ui_root().join("shared/js"))
+            .unwrap()
+            .count(),
+        1,
+        "only verified shared JS modules belong in shared/js"
+    );
 }

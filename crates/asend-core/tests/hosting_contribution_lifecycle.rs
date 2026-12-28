@@ -7,14 +7,16 @@ use asend_core::app::{
     HostingCleanupRequest, HostingContributionEnableRequest, HostingContributionStopRequest,
     HostingContributionUploadRequest, HostingDeviceGrantRequest, HostingFileImportRequest,
     HostingGroupGrantRequest, HostingLeaseAcquireRequest, HostingLocalSaveRequest,
-    HostingNodeRegisterRequest, HostingPermitRequest, OPERATIONS_FILE,
+    HostingNodeRegisterRequest, HostingObjectRetrieveRequest, HostingPermitRequest,
+    OPERATIONS_FILE,
 };
 use asend_core::binding_repository::JsonBindingRepository;
 use asend_core::data_dir::DataDir;
 use asend_core::operations::OperationRepository;
+use asend_kernel::config::HOSTING_CONTENT_DIR;
 use asend_kernel::{
     Clock, HostingAssignmentState, HostingContributionState, HostingEventKind, HostingObjectState,
-    HostingProviderKind, HostingRepository, HostingTargetKind, Subject,
+    HostingProviderKind, HostingRepository, HostingTargetKind, HostingTenantScope, Subject,
 };
 use asend_store_sqlite::{HostingManager, SqliteMessageStoreFactory, SqliteTransferFactory};
 
@@ -406,4 +408,66 @@ fn assignment_revocation_expires_contribution_and_preserves_upload_and_local_cop
     );
     let _ = fx.lease_id;
     fx.clock.advance(Duration::from_millis(1));
+}
+
+#[test]
+fn degrading_hosted_content_immediately_expires_active_member_contribution() {
+    let fx = fixture("hosting-contribution-degrade");
+    let contribution_id = enable_and_upload(&fx, 1_400_000, 64);
+    let replica = fx
+        .hosting
+        .list_replicas(HostingTenantScope::SelfHosted, Some(fx.object_id))
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    let hosted_path = fx.dir.join(HOSTING_CONTENT_DIR).join(&replica.storage_ref);
+    std::fs::remove_file(&hosted_path).unwrap();
+    std::fs::create_dir(&hosted_path).unwrap();
+
+    let failed = fx
+        .app
+        .retrieve_hosting_object(&HostingObjectRetrieveRequest {
+            caller: caller(&fx, fx.operator),
+            object_id: fx.object_id,
+        })
+        .unwrap_err();
+    assert_eq!(failed.code, "HOSTING_CONTENT_READ_FAILED");
+    let object = fx.hosting.load_object(fx.object_id).unwrap().unwrap();
+    assert_eq!(object.state, HostingObjectState::Degraded);
+    let contribution = fx
+        .hosting
+        .load_contribution(contribution_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(contribution.state, HostingContributionState::Expired);
+    assert_eq!(contribution.uploaded_bytes, 64);
+    let workspace = fx.app.hosting_workspace().unwrap();
+    assert_eq!(
+        workspace.contributions[0].state,
+        HostingContributionState::Expired
+    );
+    assert_eq!(workspace.contributions[0].uploaded_bytes, 64);
+    let events = fx.app.hosting_events(200).unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event.kind == HostingEventKind::ContributionUpdated
+                && event.target_id == contribution_id
+                && event.result_code == "CONTRIBUTION_EXPIRED")
+            .count(),
+        1,
+        "{events:?}"
+    );
+
+    let upload = fx
+        .app
+        .record_hosting_contribution_upload(&HostingContributionUploadRequest {
+            operation_id: "lifecycle-upload-after-degrade".into(),
+            caller: caller(&fx, fx.member),
+            contribution_id,
+            bytes: 1,
+        })
+        .unwrap_err();
+    assert_eq!(upload.code, "HOSTING_CONTRIBUTION_EXPIRED");
 }

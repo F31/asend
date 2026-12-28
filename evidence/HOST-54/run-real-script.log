@@ -1,0 +1,2 @@
+INFO: preparing remote Windows client package in C:\asend-acceptance\dual-machine\run-host54-platform-atomic (SSH reverse tunnel HTTP port 44711)
+FAIL: remote directory creation failed: /mnt/e/projects/asend/evidence/HOST-54/run-real/remote-mkdir.log

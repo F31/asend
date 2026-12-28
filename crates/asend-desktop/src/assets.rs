@@ -1,5 +1,13 @@
-pub(crate) const INDEX_HTML: &str = include_str!("../assets/index.html");
+use std::sync::OnceLock;
 
-pub(crate) const STYLE_CSS: &str = include_str!("../assets/style.css");
+include!(concat!(env!("OUT_DIR"), "/ui_assets.rs"));
 
-pub(crate) const APP_JS: &str = include_str!("../assets/app.js");
+pub(crate) fn style_css() -> &'static str {
+    static STYLE_CSS: OnceLock<String> = OnceLock::new();
+    STYLE_CSS.get_or_init(|| STYLE_CSS_PARTS.concat()).as_str()
+}
+
+pub(crate) fn app_js() -> &'static str {
+    static APP_JS: OnceLock<String> = OnceLock::new();
+    APP_JS.get_or_init(|| APP_JS_PARTS.concat()).as_str()
+}

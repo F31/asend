@@ -40,6 +40,79 @@ fn user_object_count(conn: &Connection) -> Result<i64, SchemaError> {
     )?)
 }
 
+pub(crate) struct SchemaMigration {
+    pub(crate) from: u32,
+    pub(crate) to: u32,
+    pub(crate) required_source_tables: &'static [&'static str],
+    pub(crate) sql: &'static str,
+}
+
+pub(crate) fn initialize_or_migrate(
+    conn: &mut Connection,
+    expected: u32,
+    schema_sql: &str,
+    required_tables: &[&'static str],
+    migrations: &[SchemaMigration],
+) -> Result<(), SchemaError> {
+    let found = read_user_version(conn)?;
+    if found == expected {
+        return verify_tables(conn, required_tables);
+    }
+    if found == 0 {
+        if user_object_count(conn)? != 0 {
+            return Err(SchemaError::Unsupported { found: 0, expected });
+        }
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let found_tx = read_user_version(&tx)?;
+        if found_tx == expected {
+            verify_tables(&tx, required_tables)?;
+            tx.commit()?;
+            return Ok(());
+        }
+        if found_tx != 0 || user_object_count(&tx)? != 0 {
+            return Err(SchemaError::Unsupported {
+                found: found_tx,
+                expected,
+            });
+        }
+        tx.execute_batch(schema_sql)?;
+        tx.pragma_update(None, "user_version", expected)?;
+        verify_tables(&tx, required_tables)?;
+        tx.commit()?;
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let found_tx = read_user_version(&tx)?;
+    if found_tx == expected {
+        verify_tables(&tx, required_tables)?;
+        tx.commit()?;
+        return Ok(());
+    }
+    let mut current = found_tx;
+    while current != expected {
+        let Some(migration) = migrations.iter().find(|item| item.from == current) else {
+            return Err(SchemaError::Unsupported {
+                found: found_tx,
+                expected,
+            });
+        };
+        if migration.to <= current || migration.to > expected {
+            return Err(SchemaError::Unsupported {
+                found: found_tx,
+                expected,
+            });
+        }
+        verify_tables(&tx, migration.required_source_tables)?;
+        tx.execute_batch(migration.sql)?;
+        tx.pragma_update(None, "user_version", migration.to)?;
+        current = migration.to;
+    }
+    verify_tables(&tx, required_tables)?;
+    tx.commit()?;
+    Ok(())
+}
+
 pub(crate) fn verify_existing(
     conn: &Connection,
     expected: u32,

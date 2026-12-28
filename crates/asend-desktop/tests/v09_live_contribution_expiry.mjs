@@ -165,6 +165,8 @@ try {
   check("revoked_assignment_ui_renders_contribution_expired", await cdp.waitFor(`(() => { const c = document.querySelector('.hosting-contribution-card[data-contribution-id="${contributionId}"]'); return !!c && c.innerText.includes('EXPIRED') && c.innerText.includes('协传已过期或随托管撤销/清理失效') && c.innerText.includes('已上传：32 字节'); })()`, 8000));
   const noStop = await cdp.evaluate(`!document.getElementById('hosting-stop-${contributionId}')`);
   check("expired_contribution_has_no_stop_button", noStop === true, noStop);
+  const revokedObject = await cdp.evaluate(`(() => { const card = document.querySelector('.hosting-object-card[data-object-id="${objectId}"]'); return { save: !!document.getElementById('hosting-save-${objectId}'), contribute: !!document.getElementById('hosting-contribute-enable-${objectId}'), text: card ? card.innerText : '' }; })()`);
+  check("revoked_assignment_hides_object_save_and_contribute_entry", !revokedObject.save && !revokedObject.contribute && revokedObject.text.includes("所属托管分配为 REVOKED") && revokedObject.text.includes("入口已关闭"), revokedObject);
 
   const afterRevoke = await apiB("GET", "/api/v1/hosting");
   const expired = afterRevoke.contributions.find(c => c.contribution_id === contributionId);

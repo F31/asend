@@ -314,6 +314,36 @@ fn nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle() {
         assert!(events_out.contains(code), "missing {code} in {events_out}");
     }
 
+    let status = run(&["hosting-status", "--data-dir", dir_str]);
+    assert!(
+        status.status.success(),
+        "status stderr={}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    let status_out = String::from_utf8_lossy(&status.stdout).to_string();
+    assert!(status_out.contains("objects=1"), "{status_out}");
+    assert!(status_out.contains("contributions=1"), "{status_out}");
+    assert!(
+        status_out.contains(&format!("asend-hosting object object_id={object_id}")),
+        "{status_out}"
+    );
+    assert!(status_out.contains("state=PUBLISHED"), "{status_out}");
+    assert!(
+        status_out.contains(&format!(
+            "asend-hosting contribution contribution_id={contribution_id}"
+        )),
+        "{status_out}"
+    );
+    assert!(status_out.contains("state=STOPPED"), "{status_out}");
+    assert!(status_out.contains("uploaded_bytes=100"), "{status_out}");
+    assert!(
+        status_out.contains("member_domain=11111111111111111111111111111111"),
+        "{status_out}"
+    );
+    assert!(!status_out.contains("storage_ref"), "{status_out}");
+    assert!(!status_out.contains("cli-files101-source"), "{status_out}");
+    assert!(!status_out.contains("saved-files101.bin"), "{status_out}");
+
     let bad = run(&["hosting-download", "--unknown", "x"]);
     assert_eq!(bad.status.code(), Some(2));
     let _ = std::fs::remove_dir_all(&dir);

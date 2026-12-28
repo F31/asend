@@ -1,0 +1,1 @@
+asend-hosting remote-serve ready listen=192.168.124.5:46303 endpoint=ce0765c40c16f684bda1e98b808562fe6d09f5a5509846b7b407490ccef81d52 tenant=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1 service=51515151515151515151515151515151:52525252525252525252525252525252 instance_generation=1 remote_control=NOT_FROZEN content_access=false

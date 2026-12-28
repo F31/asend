@@ -6,14 +6,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::net::UdpSocket;
 
 use asend_core::app::{
-    CallerContext, CallerKind, FileSendRequest, ReceiveFileRequest, TargetSelector, TrustPolicy,
+    CallerContext, CallerKind, FileResumeSendRequest, FileSendRequest, ReceiveFileRequest,
+    TargetSelector, TrustPolicy,
 };
 use asend_core::business::{BusinessConfig, ProviderPolicy};
 use asend_core::data_dir::DataDir;
 use asend_core::discovery::{browse_once, DiscoveryResponder};
 use asend_core::runtime::NodeRuntime;
 use asend_kernel::config::{
-    RuntimeConfig, CAPABILITY_FILE_TRANSFER, DEFAULT_DISCOVERY_BROWSE_TIMEOUT, FILES_ROOT_DIR,
+    RuntimeConfig, CAPABILITY_FILE_TRANSFER, DEFAULT_DISCOVERY_BROWSE_TIMEOUT,
+    DEFAULT_FILE_RECEIVE_WAIT, FILES_ROOT_DIR,
 };
 use asend_kernel::Subject;
 
@@ -29,6 +31,19 @@ struct SendFileArgs {
     trust: Option<FileTrust>,
     file: PathBuf,
     transfer_id: Option<[u8; 16]>,
+}
+
+struct ResumeSendFileArgs {
+    data_dir: PathBuf,
+    addr: Option<SocketAddr>,
+    data_addr: Option<SocketAddr>,
+    discover: Option<SocketAddr>,
+    domain: [u8; 16],
+    peer: [u8; 16],
+    trust: Option<FileTrust>,
+    transfer_id: [u8; 16],
+    last_epoch: u64,
+    file: PathBuf,
 }
 
 struct ReceiveFileArgs {
@@ -146,6 +161,23 @@ pub async fn run(args: &[String]) -> i32 {
                 }
             }
         }
+        Some("resume-file-send") => match parse_resume_send_file_args(&args[1..]) {
+            Ok(args) => match run_resume_send_file(args).await {
+                Ok(line) => {
+                    println!("{line}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("asend-resume-file-send failed: {error}");
+                    1
+                }
+            },
+            Err(error) => {
+                eprintln!("{error}");
+                eprintln!("usage: asend-cli resume-file-send --data-dir DIR ( --addr ADDR --data-addr ADDR | --discover UDP_ADDR ) --domain HEX --peer HEX [--trust DOMAIN:PEER[:ENDPOINT]] --transfer-id HEX --last-epoch N --file PATH");
+                2
+            }
+        },
         Some("receive-file") => match parse_receive_file_args(&args[1..]) {
             Ok(args) => match run_receive_file(args).await {
                 Ok(line) => {
@@ -164,7 +196,7 @@ pub async fn run(args: &[String]) -> i32 {
             }
         },
         _ => {
-            eprintln!("usage: asend-cli send-file|receive-file|discover");
+            eprintln!("usage: asend-cli send-file|resume-file-send|receive-file|discover");
             2
         }
     }
@@ -247,6 +279,60 @@ fn parse_send_file_args(args: &[String]) -> Result<SendFileArgs, String> {
         trust,
         file: file.ok_or_else(|| "missing --file".to_string())?,
         transfer_id,
+    })
+}
+
+fn parse_resume_send_file_args(args: &[String]) -> Result<ResumeSendFileArgs, String> {
+    let mut data_dir = None;
+    let mut addr = None;
+    let mut data_addr = None;
+    let mut discover = None;
+    let mut domain = None;
+    let mut peer = None;
+    let mut trust = None;
+    let mut transfer_id = None;
+    let mut last_epoch = None;
+    let mut file = None;
+    let mut index = 0;
+    while index < args.len() {
+        let flag = args[index].as_str();
+        let value = next_value(args, &mut index, flag)?;
+        match flag {
+            "--data-dir" if !value.is_empty() => data_dir = Some(PathBuf::from(value)),
+            "--addr" => addr = Some(parse_addr(value, "--addr")?),
+            "--data-addr" => data_addr = Some(parse_addr(value, "--data-addr")?),
+            "--discover" => discover = Some(parse_addr(value, "--discover")?),
+            "--domain" => domain = Some(parse_hex_arg::<16>(value, "--domain")?),
+            "--peer" => peer = Some(parse_hex_arg::<16>(value, "--peer")?),
+            "--trust" => {
+                if trust.is_some() {
+                    return Err("duplicate --trust".to_string());
+                }
+                trust = Some(parse_file_trust(value)?);
+            }
+            "--transfer-id" => transfer_id = Some(parse_hex_arg::<16>(value, "--transfer-id")?),
+            "--last-epoch" => last_epoch = value.parse::<u64>().ok().filter(|epoch| *epoch >= 1),
+            "--file" if !value.is_empty() => file = Some(PathBuf::from(value)),
+            _ => return Err(format!("invalid resume-file-send flag: {flag}")),
+        }
+    }
+    if discover.is_some() && (addr.is_some() || data_addr.is_some()) {
+        return Err("--discover cannot be combined with --addr/--data-addr".to_string());
+    }
+    if discover.is_none() && (addr.is_none() || data_addr.is_none()) {
+        return Err("missing --addr/--data-addr or --discover".to_string());
+    }
+    Ok(ResumeSendFileArgs {
+        data_dir: data_dir.ok_or_else(|| "missing --data-dir".to_string())?,
+        addr,
+        data_addr,
+        discover,
+        domain: domain.ok_or_else(|| "missing --domain".to_string())?,
+        peer: peer.ok_or_else(|| "missing --peer".to_string())?,
+        trust,
+        transfer_id: transfer_id.ok_or_else(|| "missing --transfer-id".to_string())?,
+        last_epoch: last_epoch.ok_or_else(|| "missing or invalid --last-epoch".to_string())?,
+        file: file.ok_or_else(|| "missing --file".to_string())?,
     })
 }
 
@@ -420,6 +506,56 @@ async fn run_send_file(args: SendFileArgs) -> Result<String, String> {
     ))
 }
 
+async fn run_resume_send_file(args: ResumeSendFileArgs) -> Result<String, String> {
+    let _data_dir_guard =
+        DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
+    let app = crate::open_app(&_data_dir_guard)?;
+    let sender = Subject::new(args.domain, args.peer);
+    let caller = app
+        .caller(CallerKind::Cli, sender)
+        .map_err(|error| error.to_string())?;
+    let (addr, data_addr) = if let Some(target) = args.discover {
+        discover_receiver(target).await?
+    } else {
+        (
+            args.addr.ok_or_else(|| "missing --addr".to_string())?,
+            args.data_addr
+                .ok_or_else(|| "missing --data-addr".to_string())?,
+        )
+    };
+    let runtime =
+        NodeRuntime::start(RuntimeConfig::default()).map_err(|error| error.to_string())?;
+    let context = runtime.context();
+    let request = FileResumeSendRequest {
+        operation_id: format!("cli-file-resume-send-{}", hex(&local_id(8))),
+        caller,
+        conversation_id: None,
+        addr,
+        data_addr,
+        target_selector: selector_for_trust(&args.trust),
+        transfer_id: args.transfer_id,
+        last_epoch: args.last_epoch,
+        path: args.file,
+        trust_policy: TrustPolicy::RegisterPending,
+        require_conversation: false,
+        record_local_commit: false,
+        activate_binding_after_success: true,
+    };
+    let result = app.resume_file_send(&request, &context).await;
+    runtime
+        .shutdown(SystemTime::now())
+        .await
+        .map_err(|error| error.to_string())?;
+    let echo = result.map_err(|error| error.to_string())?.value;
+    Ok(format!(
+        "asend-resume-file-send saved transfer_id={} manifest_id={} final_digest={} route_epoch={}",
+        hex(&echo.transfer_id),
+        hex(&echo.manifest_id),
+        hex(&echo.final_digest),
+        echo.route_epoch
+    ))
+}
+
 async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     let _data_dir_guard =
         DataDir::open_writable(&args.data_dir).map_err(|error| error.to_string())?;
@@ -478,18 +614,29 @@ async fn run_receive_file(args: ReceiveFileArgs) -> Result<String, String> {
     println!("asend-receive-file ready control_addr={control_addr} data_addr={data_addr}");
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let revoked = bindings.store.revoked().to_vec();
-    let mut connection = runtime
-        .accept_one(
-            &ProviderPolicy::default(),
-            &identity,
-            &config,
-            Some(target.endpoint_id),
-            &revoked,
-            &mut bindings.store,
-            started,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
+    let accept_deadline = started + DEFAULT_FILE_RECEIVE_WAIT;
+    let mut connection = loop {
+        match runtime
+            .accept_one(
+                &ProviderPolicy::default(),
+                &identity,
+                &config,
+                Some(target.endpoint_id),
+                &revoked,
+                &mut bindings.store,
+                SystemTime::now(),
+            )
+            .await
+        {
+            Ok(connection) => break connection,
+            Err(error) => {
+                if SystemTime::now() >= accept_deadline {
+                    return Err(format!("receive wait timed out: {error}"));
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+    };
     let endpoint_key: [u8; 16] = target.endpoint_id[..16].try_into().unwrap_or([0u8; 16]);
     let request = ReceiveFileRequest {
         caller,

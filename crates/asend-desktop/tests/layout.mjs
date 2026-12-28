@@ -3,6 +3,7 @@ import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
+import { readUiAsset } from "../../../ui/loader.mjs";
 const chrome=process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe";
 const winPath=p=>{
   const m=resolve(p).match(/^\/mnt\/([a-z])\/(.*)$/i);
@@ -61,7 +62,7 @@ setTimeout(()=>{
  document.title=JSON.stringify([innerWidth,innerHeight,...sizes,ok]);
 },100);
 `;
-writeFileSync(page,read("assets/index.html").replace('<link rel="stylesheet" href="/style.css">',()=>"<style>"+read("assets/style.css")+"</style>").replace('<script src="/app.js"></script>',()=>"<script>"+setup+"\n"+read("assets/app.js")+"\n"+verify+"</script>"));
+writeFileSync(page,readUiAsset("index").replace('<link rel="stylesheet" href="/style.css">',()=>"<style>"+readUiAsset("style")+"</style>").replace('<script src="/app.js"></script>',()=>"<script>"+setup+"\n"+readUiAsset("app")+"\n"+verify+"</script>"));
 for(const [w,h] of [[1440,900],[1180,800],[1024,768],[760,700]]){
  const args=["--headless","--disable-gpu","--no-first-run","--disable-background-networking","--user-data-dir="+winPath(dir+"/profile"),"--force-device-scale-factor=1","--virtual-time-budget=1200","--window-size="+w+","+h];
  const run=flags=>spawnSync(chrome,[...args,...flags,chromeUrl(page)],{encoding:"utf8",timeout:20000,maxBuffer:2000000});

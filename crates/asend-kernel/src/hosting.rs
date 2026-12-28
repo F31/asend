@@ -12,6 +12,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::domain::Subject;
+use crate::hosting_remote::HostingRemoteRequestRecord;
 
 pub const HOSTING_MAX_EVENT_PAGE: usize = 200;
 
@@ -33,6 +34,7 @@ pub enum HostingError {
     ReadOnly,
     Busy,
     SchemaUnsupported { found: u32, expected: u32 },
+    ClockUntrusted,
     Storage(String),
 }
 
@@ -68,6 +70,9 @@ impl fmt::Display for HostingError {
                 f,
                 "unsupported hosting storage schema version: found {found}, expected {expected}"
             ),
+            Self::ClockUntrusted => {
+                f.write_str("hosting clock rollback detected while replaying request")
+            }
             Self::Storage(error) => write!(f, "hosting storage error: {error}"),
         }
     }
@@ -283,6 +288,39 @@ impl HostingStorageCapabilities {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostingExternalStorageReview {
+    pub adapter_label: String,
+    pub dependency: String,
+    pub license: String,
+    pub platforms: Vec<String>,
+    pub binary_size_impact_bytes: u64,
+}
+
+fn valid_external_review_field(text: &str, max_len: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= max_len && !text.chars().any(char::is_control)
+}
+
+impl HostingExternalStorageReview {
+    pub fn validate(&self) -> Result<(), HostingStorageDecisionDenial> {
+        if !valid_external_review_field(&self.adapter_label, 128)
+            || !valid_external_review_field(&self.dependency, 128)
+            || !valid_external_review_field(&self.license, 64)
+            || self.platforms.is_empty()
+            || self.platforms.len() > 16
+            || self
+                .platforms
+                .iter()
+                .any(|platform| !valid_external_review_field(platform, 64))
+            || self.binary_size_impact_bytes == 0
+        {
+            return Err(HostingStorageDecisionDenial::ExternalReviewUnproven);
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostingStorageRequirement {
     StrictRevocation,
@@ -296,6 +334,8 @@ pub enum HostingStorageDecisionDenial {
     CacheTtlUnbounded,
     RegionUnspecified,
     PlaintextExposed,
+    ExternalStorageDisabled,
+    ExternalReviewUnproven,
 }
 
 impl HostingStorageDecisionDenial {
@@ -307,6 +347,8 @@ impl HostingStorageDecisionDenial {
             Self::CacheTtlUnbounded => "HOSTING_STORAGE_CACHE_TTL_UNBOUNDED",
             Self::RegionUnspecified => "HOSTING_STORAGE_REGION_UNSPECIFIED",
             Self::PlaintextExposed => "HOSTING_STORAGE_PLAINTEXT_EXPOSED",
+            Self::ExternalStorageDisabled => "HOSTING_EXTERNAL_STORAGE_DISABLED",
+            Self::ExternalReviewUnproven => "HOSTING_STORAGE_REVIEW_UNPROVEN",
         }
     }
 }
@@ -355,6 +397,29 @@ pub fn evaluate_hosting_storage_candidate(
         return Err(HostingStorageDecisionDenial::PlaintextExposed);
     }
     Ok(())
+}
+
+/// External object storage/CDN admission gate for HOST-45 (ND39). Strict
+/// revocation hard conditions are always checked first; a non-external local
+/// store is unaffected. An external adapter additionally requires an explicit
+/// deployment opt-in (default off) and a complete dependency/license/platform/
+/// binary-size review declaration. This is a local admission decision only and
+/// does not replace real revocation-propagation/cache/region evidence.
+pub fn evaluate_hosting_external_storage_candidate(
+    capabilities: &HostingStorageCapabilities,
+    requirement: HostingStorageRequirement,
+    review: Option<&HostingExternalStorageReview>,
+    explicitly_enabled: bool,
+) -> Result<(), HostingStorageDecisionDenial> {
+    evaluate_hosting_storage_candidate(capabilities, requirement)?;
+    if !capabilities.external_object_storage {
+        return Ok(());
+    }
+    if !explicitly_enabled {
+        return Err(HostingStorageDecisionDenial::ExternalStorageDisabled);
+    }
+    let review = review.ok_or(HostingStorageDecisionDenial::ExternalReviewUnproven)?;
+    review.validate()
 }
 
 /// Selects the first eligible candidate, recording every rejected candidate.
@@ -572,6 +637,7 @@ impl HostingAssignmentState {
 pub enum HostingLeaseState {
     Held,
     Frozen,
+    Expired,
     Staged,
     Activated,
     Reconciling,
@@ -583,6 +649,7 @@ impl HostingLeaseState {
         match self {
             Self::Held => "HELD",
             Self::Frozen => "FROZEN",
+            Self::Expired => "EXPIRED",
             Self::Staged => "STAGED",
             Self::Activated => "ACTIVATED",
             Self::Reconciling => "RECONCILING",
@@ -594,6 +661,7 @@ impl HostingLeaseState {
         match text {
             "HELD" => Some(Self::Held),
             "FROZEN" => Some(Self::Frozen),
+            "EXPIRED" => Some(Self::Expired),
             "STAGED" => Some(Self::Staged),
             "ACTIVATED" => Some(Self::Activated),
             "RECONCILING" => Some(Self::Reconciling),
@@ -868,6 +936,7 @@ pub enum HostingEventKind {
     CleanupRecorded,
     ContributionUpdated,
     PlatformAccess,
+    MemberAccess,
 }
 
 impl HostingEventKind {
@@ -886,6 +955,7 @@ impl HostingEventKind {
             Self::CleanupRecorded => "cleanup_recorded",
             Self::ContributionUpdated => "contribution_updated",
             Self::PlatformAccess => "platform_access",
+            Self::MemberAccess => "member_access",
         }
     }
 
@@ -904,6 +974,7 @@ impl HostingEventKind {
             "cleanup_recorded" => Some(Self::CleanupRecorded),
             "contribution_updated" => Some(Self::ContributionUpdated),
             "platform_access" => Some(Self::PlatformAccess),
+            "member_access" => Some(Self::MemberAccess),
             _ => None,
         }
     }
@@ -1608,6 +1679,22 @@ pub trait HostingRepository: Send + Sync {
         ledger_id: [u8; 16],
     ) -> Result<Option<HostingResourceLedger>, HostingError>;
     fn save_resource_ledger(&self, ledger: &HostingResourceLedger) -> Result<(), HostingError>;
+
+    fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+    /// Atomically appends the audit event and saves a new remote request
+    /// record, returning the stored audit event id. If the record already
+    /// exists, replay verification runs, no duplicate event is appended and
+    /// `None` is returned; conflicts or validation failures write neither row.
+    fn save_remote_request_with_event(
+        &self,
+        record: &HostingRemoteRequestRecord,
+        event: &HostingEvent,
+    ) -> Result<Option<u64>, HostingError>;
+    fn load_remote_request(
+        &self,
+        tenant_id: [u8; 16],
+        operation_id: &str,
+    ) -> Result<Option<HostingRemoteRequestRecord>, HostingError>;
 }
 
 pub trait HostingFactory: Send + Sync {

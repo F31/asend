@@ -1,0 +1,108 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_core::app::HostingRemoteLocalSaveRequest`
+  --> crates/asend-core/tests/hosting_remote_member.rs:11:5
+   |
+11 |     HostingRemoteLocalSaveRequest, OPERATIONS_FILE,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingRemoteLocalSaveRequest` in `app`
+   |
+help: a similar name exists in the module
+   |
+11 -     HostingRemoteLocalSaveRequest, OPERATIONS_FILE,
+11 +     HostingLocalSaveRequest, OPERATIONS_FILE,
+   |
+
+error[E0432]: unresolved imports `asend_core::hosting_remote_ops::retrieve_hosting_member_object`, `asend_core::hosting_remote_ops::serve_hosting_remote_member`, `asend_core::hosting_remote_ops::HostingMemberServerConfig`
+  --> crates/asend-core/tests/hosting_remote_member.rs:16:5
+   |
+16 |     retrieve_hosting_member_object, serve_hosting_remote_member, HostingMemberServerConfig,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingMemberServerConfig` in `hosting_remote_ops`
+   |     |                               |
+   |     |                               no `serve_hosting_remote_member` in `hosting_remote_ops`
+   |     no `retrieve_hosting_member_object` in `hosting_remote_ops`
+   |
+help: a similar name exists in the module
+   |
+16 -     retrieve_hosting_member_object, serve_hosting_remote_member, HostingMemberServerConfig,
+16 +     retrieve_hosting_member_object, serve_hosting_remote_ops, HostingMemberServerConfig,
+   |
+help: a similar name exists in the module
+   |
+16 -     retrieve_hosting_member_object, serve_hosting_remote_member, HostingMemberServerConfig,
+16 +     retrieve_hosting_member_object, serve_hosting_remote_member, HostingRemoteOpsServerConfig,
+   |
+
+warning: unused import: `HostingRemoteResultClass`
+  --> crates/asend-core/tests/hosting_remote_member.rs:24:49
+   |
+24 |     HostingRemoteChannel, HostingRemoteRequest, HostingRemoteResultClass, Subject, SystemClock,
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0599]: no method named `save_hosting_object_remote_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:344:10
+    |
+342 |       let saved = member
+    |  _________________-
+343 | |         .app
+344 | |         .save_hosting_object_remote_local(&save_request)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `save_hosting_object_local` with a similar name
+    |
+344 -         .save_hosting_object_remote_local(&save_request)
+344 +         .save_hosting_object_local(&save_request)
+    |
+
+error[E0599]: no method named `save_hosting_object_remote_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:358:10
+    |
+356 |       let replay = member
+    |  __________________-
+357 | |         .app
+358 | |         .save_hosting_object_remote_local(&save_request)
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `save_hosting_object_local` with a similar name
+    |
+358 -         .save_hosting_object_remote_local(&save_request)
+358 +         .save_hosting_object_local(&save_request)
+    |
+
+error[E0599]: no variant, associated function, or constant named `Rejected` found for enum `HostingRemoteOpsError` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:397:52
+    |
+397 |     assert!(matches!(error, HostingRemoteOpsError::Rejected(code) if code == "HOSTING_NOT_AUTHORIZED"));
+    |                                                    ^^^^^^^^ variant, associated function, or constant not found in `HostingRemoteOpsError`
+
+error[E0599]: no variant, associated function, or constant named `Rejected` found for enum `HostingRemoteOpsError` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:413:32
+    |
+413 |         HostingRemoteOpsError::Rejected(_)
+    |                                ^^^^^^^^ variant, associated function, or constant not found in `HostingRemoteOpsError`
+
+error[E0599]: no variant, associated function, or constant named `Rejected` found for enum `HostingRemoteOpsError` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:463:48
+    |
+463 |         matches!(error, HostingRemoteOpsError::Rejected(code) if code == "HOSTING_ASSIGNMENT_REVOKED"),
+    |                                                ^^^^^^^^ variant, associated function, or constant not found in `HostingRemoteOpsError`
+
+error[E0599]: no method named `save_hosting_object_remote_local` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:482:10
+    |
+480 |       let error = member
+    |  _________________-
+481 | |         .app
+482 | |         .save_hosting_object_remote_local(&HostingRemoteLocalSaveRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `save_hosting_object_local` with a similar name
+    |
+482 -         .save_hosting_object_remote_local(&HostingRemoteLocalSaveRequest {
+482 +         .save_hosting_object_local(&HostingRemoteLocalSaveRequest {
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+warning: `asend-core` (test "hosting_remote_member") generated 1 warning
+error: could not compile `asend-core` (test "hosting_remote_member") due to 8 previous errors; 1 warning emitted

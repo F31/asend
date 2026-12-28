@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>asend · 桌面体验对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fb;color:#18223b;font:15px/1.6 "Microsoft YaHei",sans-serif}header{padding:22px 3vw;background:#fff}h1{font-size:23px;margin:0}small{color:#566582}nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}button{border:0;border-radius:8px;background:#eff1fa;color:#415071;font:inherit;padding:6px 15px;cursor:pointer}button[aria-pressed=true]{background:#5152d6;color:white}main{padding:12px 2vw}article{margin-bottom:18px}h2{font-size:18px;margin:8px 0}section{display:grid;grid-template-columns:1fr 1fr;gap:14px}a{color:#414bc0;text-decoration:none;font-weight:bold}img{width:100%;display:block;margin-top:6px;border-radius:8px;border:1px solid #e2e5f3}p{background:#fff;border-left:3px solid #5858df;padding:12px;margin:10px 0}body.grid header,body.grid p,body.grid h2{display:none}body.grid main{padding:0}body.grid article{margin:0}body.grid section{gap:0}body.grid a{font-size:0}@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header><h1>asend　桌面体验对照</h1><small>V0.10.2 原型与 f98a3c1 · 1440 × 900 · 当前前端使用合成数据，演示内容不同。点击图片看原尺寸。</small><nav></nav></header><main></main>
+<script>
+const pages=[
+["messages","消息","优先区分对象类型、正文和投递状态。原型展示群聊，当前测试为单聊。群公告和成员区须另用同类型群聊验收。"],
+["plus","＋ 新建","原型展开操作菜单，当前直接进入设备配对。先提供可执行的创建入口，关闭后保留草稿、滚动位置和焦点。"],
+["directory","通讯录","用有图标、说明和动作的分类行替代标签与说明卡。附近设备与已绑定设备分开，未接入的分类不编造条目。"],
+["devices","我的设备","导航以设备列表、接力记录、文件传输、同步设置为主。把运行时与诊断收进高级设置。"],
+["files","文件","让文件名、方向、进度与可执行动作成为首屏主体。通过共享文件入口展开选择和确认流程。"],
+["notifications","通知","按事件呈现待办，点击返回对应对象。公告发布属于群管理流程。"],
+["settings","设置","恢复分层偏好设置和通知与声音详情。关闭后返回原工作区，不丢失输入。"]];
+const nav=document.querySelector("nav"),main=document.querySelector("main");
+for(const [id,name,note] of pages){
+ const row=document.createElement("article");row.id=id;
+ row.innerHTML='<h2>'+name+'</h2><section>'+["target","current"].map((type,i)=>'<a href="'+id+'-'+type+'.png">'+(i?'当前前端':'设计原型')+' ↗<img alt="'+name+(i?' 当前前端':' 设计原型')+'" src="'+id+'-'+type+'.png"></a>').join("")+'</section><p>'+note+'</p>';
+ main.append(row);
+}
+function show(id){for(const el of main.children)el.hidden=id!=="all"&&el.id!==id;for(const b of nav.children)b.setAttribute("aria-pressed",String(b.value===id))}
+for(const [id,name] of [["all","全部"],...pages]){const b=document.createElement("button");b.value=id;b.textContent=name;b.onclick=()=>show(id);nav.append(b)}
+show("all");if(location.hash==="#grid")document.body.className="grid";
+</script></html>

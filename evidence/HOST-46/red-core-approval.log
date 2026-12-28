@@ -1,0 +1,148 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_core::app::HostingPlatformControlApprovalRequest`
+ --> crates/asend-core/tests/hosting_platform_ops.rs:9:35
+  |
+9 |     HostingPlatformControlAction, HostingPlatformControlApprovalRequest,
+  |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformControlApprovalRequest` in `app`
+  |
+help: a similar name exists in the module
+  |
+9 -     HostingPlatformControlAction, HostingPlatformControlApprovalRequest,
+9 +     HostingPlatformControlAction, HostingPlatformControlRequest,
+  |
+
+error[E0432]: unresolved import `asend_kernel::HostingPlatformControlApproval`
+  --> crates/asend-core/tests/hosting_platform_ops.rs:17:49
+   |
+17 |     Clock, HostingEventKind, HostingLeaseState, HostingPlatformControlApproval,
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformControlApproval` in the root
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:583:10
+    |
+582 |       let required = app
+    |  ____________________-
+583 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+583 -         .request_platform_control_with_approval(&control_request(
+583 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:602:10
+    |
+601 |       let self_denied = app
+    |  _______________________-
+602 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+602 -         .request_platform_control_with_approval(&control_request(
+602 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:619:10
+    |
+618 |       let scope_denied = app
+    |  ________________________-
+619 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+619 -         .request_platform_control_with_approval(&control_request(
+619 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:634:10
+    |
+633 |       let stale_denied = app
+    |  ________________________-
+634 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+634 -         .request_platform_control_with_approval(&control_request(
+634 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:651:10
+    |
+650 |       let expired_denied = app
+    |  __________________________-
+651 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+651 -         .request_platform_control_with_approval(&control_request(
+651 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:668:10
+    |
+667 |       let blocked = app
+    |  ___________________-
+668 | |         .request_platform_control_with_approval(&control_request(
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+668 -         .request_platform_control_with_approval(&control_request(
+668 +         .request_platform_control(&control_request(
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:684:10
+    |
+683 |       let unauthorized = app
+    |  ________________________-
+684 | |         .request_platform_control_with_approval(&HostingPlatformControlApprovalRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+684 -         .request_platform_control_with_approval(&HostingPlatformControlApprovalRequest {
+684 +         .request_platform_control(&HostingPlatformControlApprovalRequest {
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:694:10
+    |
+693 |       let wrong_tenant = app
+    |  ________________________-
+694 | |         .request_platform_control_with_approval(&HostingPlatformControlApprovalRequest {
+    | |_________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+694 -         .request_platform_control_with_approval(&HostingPlatformControlApprovalRequest {
+694 +         .request_platform_control(&HostingPlatformControlApprovalRequest {
+    |
+
+error[E0599]: no method named `request_platform_control_with_approval` found for struct `AppService` in the current scope
+   --> crates/asend-core/tests/hosting_platform_ops.rs:733:14
+    |
+732 |           let denied = app
+    |  ______________________-
+733 | |             .request_platform_control_with_approval(&control_request(
+    | |_____________-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: there is a method `request_platform_control` with a similar name
+    |
+733 -             .request_platform_control_with_approval(&control_request(
+733 +             .request_platform_control(&control_request(
+    |
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_platform_ops") due to 11 previous errors

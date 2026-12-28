@@ -1,0 +1,2 @@
+missing required member contribution arguments
+usage: asend-cli hosting-member-contribute-enable --data-dir DIR --addr ADDR --domain HEX --peer HEX --group-id HEX --group-epoch N --tenant HEX --node-endpoint HEX --instance-generation N [--operation-id ID] [--object-id HEX] [--consent true|false] [--max-bandwidth-bps N] [--contribution-id HEX] [--bytes N] [--expected-revision N] [--replay-nonce HEX] [--deadline-ms MS] [--expires-at-ms MS] [--timeout-ms MS]

@@ -1,0 +1,28 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.40s
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-c335d800278f0f44)
+
+running 2 tests
+test contribution_expiry_sweep_marks_expired_keeps_bytes_and_rejects_new_upload_or_stop ... ok
+test assignment_revocation_expires_contribution_and_preserves_upload_and_local_copies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/hosting_files101.rs (target/debug/deps/hosting_files101-439244146fbccd0a)
+
+running 4 tests
+test nd47_stopping_member_contribution_invalidates_new_uploads_and_keeps_local_original ... ok
+test nd46_download_does_not_enable_member_sharing_or_create_upload_logs ... ok
+test nd45_source_offline_member_download_commits_real_local_saved_evidence ... ok
+test member_local_save_failure_is_not_saved_and_retries_same_operation_after_obstruction_removed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/hosting_revocation_recovery.rs (target/debug/deps/hosting_revocation_recovery-7c064a9e2a35a3b0)
+
+running 2 tests
+test already_revoked_assignment_retry_expires_contributions_and_freezes_lease ... ok
+test already_revoked_grant_retry_with_new_operation_still_cascades_children_and_assignment ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+

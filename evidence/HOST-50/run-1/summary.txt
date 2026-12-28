@@ -1,0 +1,1 @@
+FAIL case=setup: remote upload failed rc=124: /mnt/e/projects/asend/target/hosting-plan-b-windows-x64.zip -> C:\asend-acceptance\dual-machine\run-real-42-43-44\hosting-plan-b-windows-x64.zip

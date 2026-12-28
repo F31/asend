@@ -1,0 +1,22 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.17s
+     Running tests/arc03_bindings.rs (target/debug/deps/arc03_bindings-1c1cb0dbdf828fd2)
+
+running 1 test
+test node_ready_trusted_count_excludes_expired_pending_binding ... FAILED
+
+failures:
+
+---- node_ready_trusted_count_excludes_expired_pending_binding stdout ----
+
+thread 'node_ready_trusted_count_excludes_expired_pending_binding' (50972) panicked at crates/asend-cli/tests/arc03_bindings.rs:171:5:
+ready="asend-node ready concurrency=8 sample_ms=1000 shutdown_ms=5000 extensions=false public=false uploads=false endpoint=f88844be6ff1b06ac66f8922da5fbb969d6116b8d08004e0e5ecb99f43481506 listen=127.0.0.1:45323 accept=on trusted=1\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    node_ready_trusted_count_excludes_expired_pending_binding
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.25s
+
+error: test failed, to rerun pass `-p asend-cli --test arc03_bindings`

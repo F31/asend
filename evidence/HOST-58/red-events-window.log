@@ -1,0 +1,33 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.32s
+     Running tests/hosting_remote_ops.rs (target/debug/deps/hosting_remote_ops-64239387fb11753e)
+
+running 2 tests
+test remote_events_read_precheck_failure_persists_neither_replay_nor_audit ... FAILED
+test remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit ... FAILED
+
+failures:
+
+---- remote_events_read_precheck_failure_persists_neither_replay_nor_audit stdout ----
+
+thread 'remote_events_read_precheck_failure_persists_neither_replay_nor_audit' (196573) panicked at crates/asend-core/tests/hosting_remote_ops.rs:935:5:
+assertion `left == right` failed
+  left: Some(HostingRemoteRequestRecord { tenant_id: [161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161, 161], operation_id: "events-precheck-failure", request_id: [17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17], request_digest: [98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98, 98], replay_nonce: [114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114, 114], result: Success, result_code: "HOSTING_REMOTE_OK", revision: Some(1), state: Some("EVENTS_READ"), created_ms: 1798424699373, expires_at_ms: 1798424759373 })
+ right: None
+
+---- remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit stdout ----
+
+thread 'remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit' (196572) panicked at crates/asend-core/tests/hosting_remote_ops.rs:889:5:
+assertion `left == right` failed
+  left: Unavailable
+ right: Success
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit
+    remote_events_read_precheck_failure_persists_neither_replay_nor_audit
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_remote_ops`

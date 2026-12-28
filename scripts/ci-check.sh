@@ -11,6 +11,7 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets --locked --offline
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
 cargo test -p asend-core --test architecture --locked --offline
+bash scripts/tests/dual-machine-acceptance-test.sh
 
 # Independent feature builds: do not build the whole workspace here, because
 # workspace feature unification would mask trimmed profiles.

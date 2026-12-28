@@ -1,0 +1,23 @@
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.20s
+     Running tests/file_cli.rs (target/debug/deps/file_cli-7ac55421b1ed18e7)
+
+running 1 test
+test resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection ... FAILED
+
+failures:
+
+---- resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection stdout ----
+
+thread 'resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection' (5895) panicked at crates/asend-cli/tests/file_cli.rs:597:5:
+sender stderr=usage: asend-cli node
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.42s
+
+error: test failed, to rerun pass `-p asend-cli --test file_cli`

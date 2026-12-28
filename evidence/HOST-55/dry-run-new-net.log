@@ -1,0 +1,15 @@
+mode=dry-run
+user=lenovo
+host=10.0.0.142
+port=22
+remote_run_dir=C:\asend-acceptance\dual-machine\run-net-10-0-0-142
+remote_bin=C:\asend-acceptance\dual-machine\run-net-10-0-0-142\extracted\hosting-plan-b-windows-x64\asend-cli.exe
+listen=127.0.0.1
+transport=ssh-reverse-tunnel
+cases=host42,host43,host44
+package=/mnt/e/projects/asend/target/hosting-plan-b-windows-x64.zip
+package_sha256=00227c21d57df19d54b2c382095005e01302bc66e53b806b4705e7ec6810d9c5
+expected_cli_sha256=fc91448cf4e81bc1b922a8d86039b2d2e77557a7ad915aaaf8722737c1159faa
+local_cli=/mnt/e/projects/asend/target/debug/asend-cli
+evidence_dir=evidence/HOST-55/run-10-0-0-142
+steps=upload_package,verify_hash,extract,verify_cli,run_selected_cases,verify_host48_replay_ledger,collect_logs

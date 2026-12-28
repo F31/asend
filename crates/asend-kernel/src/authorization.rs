@@ -579,6 +579,16 @@ impl BindingStore {
         self.bindings.is_empty()
     }
 
+    pub fn live_len(&self, now: SystemTime) -> usize {
+        let now_secs = to_secs(now);
+        self.bindings
+            .iter()
+            .filter(|binding| {
+                binding.state == BindingState::Active || binding.expires_at_secs > now_secs
+            })
+            .count()
+    }
+
     pub fn entries(&self, now: SystemTime) -> Vec<BindingEntry> {
         let now_secs = to_secs(now);
         let mut entries: Vec<BindingEntry> = self

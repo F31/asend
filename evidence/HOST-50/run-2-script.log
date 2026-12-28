@@ -1,0 +1,5 @@
+INFO: preparing remote Windows client package in C:\asend-acceptance\dual-machine\run-real-42-43-44b
+INFO: remote package SHA256 verified: 068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f
+INFO: remote asend-cli.exe SHA256 verified: 9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4
+INFO: running host42 (remote read-only platform status/events)
+./scripts/dual-machine-acceptance.sh: line 524: run_remote_cli_ok: command not found

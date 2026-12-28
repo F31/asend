@@ -1,0 +1,24 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.70s
+     Running tests/app_service.rs (target/debug/deps/app_service-d5b488618b87f371)
+
+running 1 test
+test binding_counts_exclude_expired_pending_entries ... FAILED
+
+failures:
+
+---- binding_counts_exclude_expired_pending_entries stdout ----
+
+thread 'binding_counts_exclude_expired_pending_entries' (50872) panicked at crates/asend-core/tests/app_service.rs:695:5:
+assertion `left == right` failed
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    binding_counts_exclude_expired_pending_entries
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p asend-core --test app_service`

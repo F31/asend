@@ -1,0 +1,10 @@
+$ sha256sum target/hosting-plan-b-windows-x64.zip
+00227c21d57df19d54b2c382095005e01302bc66e53b806b4705e7ec6810d9c5  target/hosting-plan-b-windows-x64.zip
+$ cat target/hosting-plan-b-windows-x64/SHA256SUMS.txt
+fc91448cf4e81bc1b922a8d86039b2d2e77557a7ad915aaaf8722737c1159faa  asend-cli.exe
+258f387b92dc267282464b21d2446fc099ebea924f3b9f2c624c633985813b82  asend-desktop.exe
+d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066  vcruntime140.dll
+$ stat target/native-win-release/release/asend-cli.exe crates/asend-kernel/src/hosting.rs
+2026-12-28 09:39:53.055873100 +0800 target/native-win-release/release/asend-cli.exe
+2026-12-27 22:44:29.629387800 +0800 crates/asend-kernel/src/hosting.rs
+2026-12-27 22:44:29.647084800 +0800 crates/asend-store-sqlite/src/hosting_manager.rs

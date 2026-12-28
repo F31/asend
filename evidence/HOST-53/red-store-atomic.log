@@ -1,0 +1,76 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1138:10
+     |
+1138 |     repo.save_remote_request_with_event(&record, &member_event)
+     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1150:10
+     |
+1150 |     repo.save_remote_request_with_event(&record, &member_event)
+     |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1170:14
+     |
+1170 |         repo.save_remote_request_with_event(&conflicting, &conflict_event),
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1195:14
+     |
+1195 |         repo.save_remote_request_with_event(&reused_nonce, &reused_event),
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1222:14
+     |
+1222 |         repo.save_remote_request_with_event(&third_record, &invalid_event),
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0599]: no method named `save_remote_request_with_event` found for reference `&dyn HostingRepository` in the current scope
+    --> crates/asend-store-sqlite/tests/hosting_contract.rs:1237:14
+     |
+1237 |         repo.save_remote_request_with_event(&invalid_record, &valid_event),
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+help: there is a method `save_remote_request` with a similar name, but with different arguments
+    --> crates/asend-kernel/src/hosting.rs:1683:5
+     |
+1683 |     fn save_remote_request(&self, record: &HostingRemoteRequestRecord) -> Result<(), HostingError>;
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `asend-store-sqlite` (test "hosting_contract") due to 6 previous errors

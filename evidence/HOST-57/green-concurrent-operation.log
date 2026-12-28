@@ -1,0 +1,10 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.23s
+     Running tests/hosting_remote_member.rs (target/debug/deps/hosting_remote_member-80957487fb2a52a0)
+
+running 1 test
+test member_retrieval_concurrent_same_operation_is_idempotent_and_charged_once ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.32s
+

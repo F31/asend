@@ -1,0 +1,11 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.27s
+     Running tests/hosting_remote_member.rs (target/debug/deps/hosting_remote_member-80957487fb2a52a0)
+
+running 3 tests
+test member_retrieval_content_missing_degrades_and_stops_new_tickets ... ok
+test member_retrieves_hosted_object_after_publisher_source_removed_and_commits_barrier ... ok
+test member_retrieval_rejects_unauthorized_and_revoked_and_local_failure_is_not_saved ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+

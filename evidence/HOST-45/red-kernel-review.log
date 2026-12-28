@@ -1,0 +1,54 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::evaluate_hosting_external_storage_candidate`, `asend_kernel::HostingExternalStorageReview`
+ --> crates/asend-kernel/tests/hosting_external_storage_review.rs:2:5
+  |
+2 |     evaluate_hosting_external_storage_candidate, HostingExternalStorageReview,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingExternalStorageReview` in the root
+  |     |
+  |     no `evaluate_hosting_external_storage_candidate` in the root
+  |
+help: a similar name exists in the module
+  |
+2 -     evaluate_hosting_external_storage_candidate, HostingExternalStorageReview,
+2 +     evaluate_hosting_storage_candidate, HostingExternalStorageReview,
+  |
+
+error[E0599]: no variant, associated function, or constant named `ExternalStorageDisabled` found for enum `HostingStorageDecisionDenial` in the current scope
+  --> crates/asend-kernel/tests/hosting_external_storage_review.rs:37:43
+   |
+37 |         Err(HostingStorageDecisionDenial::ExternalStorageDisabled)
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalStorageDisabled` found for enum `HostingStorageDecisionDenial` in the current scope
+  --> crates/asend-kernel/tests/hosting_external_storage_review.rs:41:43
+   |
+41 |         Err(HostingStorageDecisionDenial::ExternalStorageDisabled)
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalReviewUnproven` found for enum `HostingStorageDecisionDenial` in the current scope
+  --> crates/asend-kernel/tests/hosting_external_storage_review.rs:47:43
+   |
+47 |         Err(HostingStorageDecisionDenial::ExternalReviewUnproven)
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalReviewUnproven` found for enum `HostingStorageDecisionDenial` in the current scope
+  --> crates/asend-kernel/tests/hosting_external_storage_review.rs:82:47
+   |
+82 |             Err(HostingStorageDecisionDenial::ExternalReviewUnproven),
+   |                                               ^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalStorageDisabled` found for enum `HostingStorageDecisionDenial` in the current scope
+  --> crates/asend-kernel/tests/hosting_external_storage_review.rs:96:39
+   |
+96 |         HostingStorageDecisionDenial::ExternalStorageDisabled.as_reason_code(),
+   |                                       ^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+error[E0599]: no variant, associated function, or constant named `ExternalReviewUnproven` found for enum `HostingStorageDecisionDenial` in the current scope
+   --> crates/asend-kernel/tests/hosting_external_storage_review.rs:100:39
+    |
+100 |         HostingStorageDecisionDenial::ExternalReviewUnproven.as_reason_code(),
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingStorageDecisionDenial`
+
+Some errors have detailed explanations: E0432, E0599.
+For more information about an error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_external_storage_review") due to 7 previous errors

@@ -1,0 +1,10 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.83s
+     Running tests/hosting_contribution_bounds.rs (target/debug/deps/hosting_contribution_bounds-5b7b551a094fb29f)
+
+running 1 test
+test contribution_expiry_cannot_outlive_the_narrowest_active_grant_and_expires_at_the_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+

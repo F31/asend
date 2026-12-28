@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.15s
+     Running tests/hosting_remote_member.rs (target/debug/deps/hosting_remote_member-80957487fb2a52a0)
+
+running 6 tests
+test member_retrieval_concurrent_same_operation_is_idempotent_and_charged_once ... ok
+test member_retrieves_hosted_object_after_publisher_source_removed_and_commits_barrier ... ok
+test member_retrieval_content_missing_degrades_and_stops_new_tickets ... ok
+test member_retrieval_rejects_unauthorized_and_revoked_and_local_failure_is_not_saved ... ok
+test member_retrieval_replay_is_persisted_audited_no_double_bandwidth_and_still_checks_revocation ... ok
+test member_contribution_network_consent_bandwidth_stop_and_original_preserved ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+     Running tests/hosting_remote_ops.rs (target/debug/deps/hosting_remote_ops-64239387fb11753e)
+
+running 7 tests
+test remote_events_read_precheck_failure_persists_neither_replay_nor_audit ... ok
+test remote_ops_default_disabled_and_invalid_config_fail_closed ... ok
+test remote_events_read_fault_after_atomic_save_keeps_success_payload_and_single_audit ... ok
+test remote_status_and_events_are_public_audited_and_idempotent ... ok
+test remote_ops_rejects_wrong_tenant_subject_endpoint_control_and_plaintext ... ok
+test remote_client_timeout_is_reported_as_unknown_requiring_authoritative_query ... ok
+test remote_ops_bounds_concurrent_connections_and_recovers ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s
+

@@ -137,6 +137,12 @@ fn platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_
     );
     assert!(status_out.contains("items=1"), "{status_out}");
     assert!(status_out.contains("grants=3"), "{status_out}");
+    assert!(status_out.contains("objects=1"), "{status_out}");
+    assert!(status_out.contains("contributions=0"), "{status_out}");
+    assert!(
+        status_out.contains("platform-object object_id="),
+        "{status_out}"
+    );
     assert!(status_out.contains("leases=1"), "{status_out}");
     assert!(
         status_out.contains("remote_control=NOT_FROZEN"),
@@ -241,6 +247,12 @@ fn platform_ops_cli_exports_only_public_audited_tenant_data_and_never_writes_on_
         "{export_out}"
     );
     assert!(export_out.contains("items=1"), "{export_out}");
+    assert!(export_out.contains("objects=1"), "{export_out}");
+    assert!(export_out.contains("contributions=0"), "{export_out}");
+    assert!(
+        export_out.contains("platform-object object_id="),
+        "{export_out}"
+    );
     assert!(export_out.contains("leases=1"), "{export_out}");
     assert!(
         export_out.contains("remote_control=NOT_FROZEN"),

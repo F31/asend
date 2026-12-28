@@ -68,8 +68,8 @@ pub(crate) async fn handle_connection(
                 "text/html; charset=utf-8",
                 &INDEX_HTML.replace("__ASEND_TOKEN__", &state.token),
             ),
-            "/style.css" => respond("200 OK", "text/css; charset=utf-8", STYLE_CSS),
-            "/app.js" => respond("200 OK", "text/javascript; charset=utf-8", APP_JS),
+            "/style.css" => respond("200 OK", "text/css; charset=utf-8", style_css()),
+            "/app.js" => respond("200 OK", "text/javascript; charset=utf-8", app_js()),
             ROUTE_SNAPSHOT => {
                 if !token_matches(&state.token, token) {
                     api_error(&(

@@ -1,0 +1,54 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.73s
+     Running tests/hosting_acceptance.rs (target/debug/deps/hosting_acceptance-242ab22d87ea87b4)
+
+running 4 tests
+test nd06_device_allow_without_group_delegation_scope_is_rejected ... ok
+test nd08_old_instance_generation_is_unavailable_for_writes_and_health_until_revalidated ... ok
+test nd07_device_revocation_after_group_delegation_stops_new_permits_and_writes_without_fallback ... ok
+test nd13_after_switch_old_writer_restart_and_old_generation_are_rejected ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/hosting_contribution_lifecycle.rs (target/debug/deps/hosting_contribution_lifecycle-c335d800278f0f44)
+
+running 2 tests
+test contribution_expiry_sweep_marks_expired_keeps_bytes_and_rejects_new_upload_or_stop ... ok
+test assignment_revocation_expires_contribution_and_preserves_upload_and_local_copies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+     Running tests/hosting_platform.rs (target/debug/deps/hosting_platform-493d9ec763af9946)
+
+running 3 tests
+test platform_mode_defaults_disabled_and_requires_explicit_typed_cli_opt_in ... ok
+test platform_service_subject_cannot_use_group_owner_credentials_or_permits ... ok
+test tenant_isolation_scopes_health_events_cleanup_and_rejects_cross_tenant_access ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+     Running tests/hosting_platform_ops.rs (target/debug/deps/hosting_platform_ops-27fc1fd25ce03143)
+
+running 2 tests
+test platform_ops_cannot_bypass_group_owner_credentials_or_force_takeover ... ok
+test platform_ops_snapshot_is_public_tenant_scoped_and_access_is_audited ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+     Running tests/hosting_platform_workspace.rs (target/debug/deps/hosting_platform_workspace-61a2d009c9368918)
+
+running 1 test
+test platform_ops_and_self_hosted_workspace_stay_tenant_isolated_and_service_cannot_use_files101_actions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/hosting_revocation.rs (target/debug/deps/hosting_revocation-765e5aa49c827733)
+
+running 4 tests
+test grant_revocation_stops_new_permits_assignments_and_existing_submissions_without_fallback ... ok
+test assignment_revocation_and_cleanup_are_partial_honest_audited_and_idempotent ... ok
+test expiry_sweep_marks_grants_assignments_and_objects_expired_and_blocks_new_work ... ok
+test group_and_runtime_permit_revocation_cascade_and_write_audit_events ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+

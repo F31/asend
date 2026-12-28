@@ -1,0 +1,1 @@
+FAIL case=host42: missing 'result=rejected' in /mnt/e/projects/asend/evidence/HOST-50/run-7/remote-unauthorized42.log

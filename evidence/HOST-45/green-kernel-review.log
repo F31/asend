@@ -1,0 +1,10 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.41s
+     Running tests/hosting_external_storage_review.rs (target/debug/deps/hosting_external_storage_review-99bd7a970c27e986)
+
+running 2 tests
+test nd39_external_storage_requires_review_and_is_disabled_by_default ... ok
+test nd39_local_store_remains_admitted_without_external_review_or_opt_in ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

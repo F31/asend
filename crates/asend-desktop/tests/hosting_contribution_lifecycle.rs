@@ -218,7 +218,6 @@ fn desktop_assignment_revoke_expires_contribution_keeps_bytes_and_rejects_new_up
         .to_string(),
     ));
     let object_id = imported["object_id"].as_str().unwrap().to_string();
-    let retention_until_ms = imported["retention_until_ms"].as_u64().unwrap();
     std::fs::remove_file(&source_path).unwrap();
 
     let enabled = body_json(&post(
@@ -230,7 +229,7 @@ fn desktop_assignment_revoke_expires_contribution_keeps_bytes_and_rejects_new_up
             "object_id": object_id,
             "device_owner_consent": true,
             "max_bandwidth_bps": 100000,
-            "expires_at_ms": retention_until_ms
+            "expires_at_ms": expires
         })
         .to_string(),
     ));

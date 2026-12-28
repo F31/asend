@@ -1,0 +1,15 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::validate_hosting_platform_control_approval`, `asend_kernel::HostingPlatformControlApproval`, `asend_kernel::HostingPlatformControlApprovalContext`, `asend_kernel::HostingPlatformControlApprovalError`
+ --> crates/asend-kernel/tests/hosting_platform_approval.rs:2:5
+  |
+2 |     validate_hosting_platform_control_approval, HostingPlatformControlApproval,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformControlApproval` in the root
+  |     |
+  |     no `validate_hosting_platform_control_approval` in the root
+3 |     HostingPlatformControlApprovalContext, HostingPlatformControlApprovalError,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingPlatformControlApprovalError` in the root
+  |     |
+  |     no `HostingPlatformControlApprovalContext` in the root
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_platform_approval") due to 1 previous error

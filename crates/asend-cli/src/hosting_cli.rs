@@ -385,17 +385,20 @@ fn run_status(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let projection = match app.hosting_health() {
-        Ok(projection) => projection,
+    let workspace = match app.hosting_workspace() {
+        Ok(workspace) => workspace,
         Err(error) => return report_error("status", error),
     };
+    let projection = &workspace.health;
     println!(
-        "asend-hosting status available={} state={} reason_code={} items={} grants={}",
+        "asend-hosting status available={} state={} reason_code={} items={} grants={} objects={} contributions={}",
         projection.available,
         projection.state.as_str(),
         projection.reason_code,
         projection.items.len(),
-        projection.grants.len()
+        projection.grants.len(),
+        workspace.objects.len(),
+        workspace.contributions.len()
     );
     for item in &projection.items {
         let mut line = format!(
@@ -433,6 +436,42 @@ fn run_status(args: &[String]) -> i32 {
             grant.state.as_str(),
             grant.revision,
             grant.expires_at_ms
+        );
+    }
+    for object in &workspace.objects {
+        println!(
+            "asend-hosting object object_id={} manifest_id={} final_digest={} group_id={} assignment_id={} state={} size_bytes={} retention_until_ms={} replica_count={} verified_at_ms={} revision={}",
+            hex(&object.object_id),
+            hex(&object.manifest_id),
+            hex(&object.final_digest),
+            hex(&object.group_id),
+            hex(&object.assignment_id),
+            object.state.as_str(),
+            object.size_bytes,
+            object.retention_until_ms,
+            object.replica_count,
+            object
+                .verified_at_ms
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "-".to_string()),
+            object.revision
+        );
+    }
+    for contribution in &workspace.contributions {
+        println!(
+            "asend-hosting contribution contribution_id={} object_id={} assignment_id={} group_id={} node_id={} member_domain={} member_peer={} state={} max_bandwidth_bps={} expires_at_ms={} uploaded_bytes={} revision={}",
+            hex(&contribution.contribution_id),
+            hex(&contribution.object_id),
+            hex(&contribution.assignment_id),
+            hex(&contribution.group_id),
+            hex(&contribution.node_id),
+            hex(&contribution.member.domain_id),
+            hex(&contribution.member.peer_id),
+            contribution.state.as_str(),
+            contribution.max_bandwidth_bps,
+            contribution.expires_at_ms,
+            contribution.uploaded_bytes,
+            contribution.revision
         );
     }
     0
@@ -1099,6 +1138,39 @@ fn optional_subject_text(subject: Option<Subject>) -> String {
 }
 
 fn print_platform_snapshot_items(snapshot: &HostingPlatformOpsSnapshot) {
+    for object in &snapshot.objects {
+        println!(
+            "asend-hosting platform-object object_id={} assignment_id={} group_id={} state={} size_bytes={} retention_until_ms={} replica_count={} verified_at_ms={} revision={}",
+            hex(&object.object_id),
+            hex(&object.assignment_id),
+            hex(&object.group_id),
+            object.state.as_str(),
+            object.size_bytes,
+            object.retention_until_ms,
+            object.replica_count,
+            object
+                .verified_at_ms
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "-".to_string()),
+            object.revision,
+        );
+    }
+    for contribution in &snapshot.contributions {
+        println!(
+            "asend-hosting platform-contribution contribution_id={} object_id={} assignment_id={} group_id={} member_domain={} member_peer={} state={} max_bandwidth_bps={} expires_at_ms={} uploaded_bytes={} revision={}",
+            hex(&contribution.contribution_id),
+            hex(&contribution.object_id),
+            hex(&contribution.assignment_id),
+            hex(&contribution.group_id),
+            hex(&contribution.member.domain_id),
+            hex(&contribution.member.peer_id),
+            contribution.state.as_str(),
+            contribution.max_bandwidth_bps,
+            contribution.expires_at_ms,
+            contribution.uploaded_bytes,
+            contribution.revision,
+        );
+    }
     for item in &snapshot.health.items {
         let lease_state = item
             .lease_id
@@ -1217,7 +1289,7 @@ fn run_platform_status(args: &[String]) -> i32 {
         Err(error) => return report_error("platform-status", error),
     };
     println!(
-        "asend-hosting platform-status tenant={} service={} data_location={} state={} available={} items={} grants={} leases={} audit_events={} result_codes={} remote_control={} remote_control_enabled=false content_access=false bypasses_user_grants=false force_takeover=false",
+        "asend-hosting platform-status tenant={} service={} data_location={} state={} available={} items={} grants={} objects={} contributions={} leases={} audit_events={} result_codes={} remote_control={} remote_control_enabled=false content_access=false bypasses_user_grants=false force_takeover=false",
         hex(&snapshot.tenant_id),
         subject_text(snapshot.service_subject),
         snapshot.data_location,
@@ -1225,6 +1297,8 @@ fn run_platform_status(args: &[String]) -> i32 {
         snapshot.health.available,
         snapshot.health.items.len(),
         snapshot.health.grants.len(),
+        snapshot.objects.len(),
+        snapshot.contributions.len(),
         snapshot.leases.len(),
         snapshot.audit.events_included,
         snapshot.audit.result_codes.join(","),
@@ -1312,7 +1386,7 @@ fn run_platform_export(args: &[String]) -> i32 {
         Err(error) => return report_error("platform-export", error),
     };
     println!(
-        "asend-hosting platform-export format=1 write_performed=false tenant={} service={} data_location={} checked_at_ms={} state={} available={} items={} grants={} leases={} audit_events={} result_codes={} remote_control={} remote_control_enabled=false content_access=false bypasses_user_grants=false force_takeover=false",
+        "asend-hosting platform-export format=1 write_performed=false tenant={} service={} data_location={} checked_at_ms={} state={} available={} items={} grants={} objects={} contributions={} leases={} audit_events={} result_codes={} remote_control={} remote_control_enabled=false content_access=false bypasses_user_grants=false force_takeover=false",
         hex(&snapshot.tenant_id),
         subject_text(snapshot.service_subject),
         snapshot.data_location,
@@ -1321,6 +1395,8 @@ fn run_platform_export(args: &[String]) -> i32 {
         snapshot.health.available,
         snapshot.health.items.len(),
         snapshot.health.grants.len(),
+        snapshot.objects.len(),
+        snapshot.contributions.len(),
         snapshot.leases.len(),
         snapshot.audit.events_included,
         snapshot.audit.result_codes.join(","),

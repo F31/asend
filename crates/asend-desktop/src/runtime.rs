@@ -373,7 +373,7 @@ pub(crate) async fn runtime_trust(
         .app
         .trust_device_active(domain, peer, endpoint, now, DEFAULT_TRUST_TTL)
         .map_err(api_failure)?;
-    let trusted = bindings.store.entries(now).len();
+    let trusted = bindings.store.live_len(now);
     let revoked = bindings.store.revoked().len();
     let response = BindingsResponse {
         api_version: 1,
@@ -394,7 +394,7 @@ pub(crate) async fn runtime_revoke(
     let _host = state.runtime.lock().await;
     let bindings = state.app.revoke_device(endpoint).map_err(api_failure)?;
     let now = SystemTime::now();
-    let trusted = bindings.store.entries(now).len();
+    let trusted = bindings.store.live_len(now);
     let revoked = bindings.store.revoked().len();
     let response = BindingsResponse {
         api_version: 1,

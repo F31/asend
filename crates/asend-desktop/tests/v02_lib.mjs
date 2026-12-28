@@ -1,12 +1,17 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { readUiAsset } from "../../../ui/loader.mjs";
 
 export const V02_BASELINE_REF = "ffc26a9";
 
 function sourceAsset(file, ref) {
-  const path = "crates/asend-desktop/assets/" + file;
-  return ref ? execFileSync("git", ["show", `${ref}:${path}`], { encoding: "utf8" }) : readFileSync(path, "utf8");
+  const kind = file.replace(/\.(html|css|js)$/, "");
+  if (ref) {
+    const path = "crates/asend-desktop/assets/" + file;
+    return execFileSync("git", ["show", `${ref}:${path}`], { encoding: "utf8" });
+  }
+  return readUiAsset(kind === "index" ? "index" : kind);
 }
 
 export function buildV02Page(options = {}) {

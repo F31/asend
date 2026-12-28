@@ -11,11 +11,19 @@
 | `asend-core` | 应用服务、TLS 身份/配对、网络/调度/传输、JSON 仓储、文件 staging | protocol/kernel + 可选网络/TLS/文件依赖 | rusqlite、SQLite/SQL 记号、适配器 crate |
 | `asend-store-sqlite` | SQLite schema/事务/读写连接/有界单写队列、文件传输适配器 | kernel/protocol/core + rusqlite；`transfer` feature 带 tokio | 应用规则/网络/TLS |
 | `asend-cli` | 无头节点/CLI/文件命令启动入口 | protocol/kernel/core/store-sqlite（按 feature） | 直接 rusqlite |
-| `asend-desktop` | 桌面 HTTP/静态资源/运行时宿主启动入口 | protocol/kernel/core/store-sqlite（按 feature） | 直接 rusqlite |
+| `asend-desktop` | 桌面 HTTP/运行时宿主启动入口（前端源码来自根目录 `ui/`，构建期按 manifest 嵌入） | protocol/kernel/core/store-sqlite（按 feature） | 直接 rusqlite |
 | `asend-mobile` | 移动只读快照入口（库 + 示例） | protocol/kernel/core 基础/store-sqlite 消息适配器 | 网络/TLS/transfer 装配 |
 | `asend-bench` | 故障/文件/消息/RSS 基准入口 | protocol/kernel/core/store-sqlite + tokio | 产品运行默认路径 |
 
 入口 crate 是唯一 composition root：创建 `JsonBindingRepository`、`OperationRepository`、`SystemClock` 与 `SqliteMessageStoreFactory`/`SqliteTransferFactory` 并注入 `AppService`；业务组件不打开数据库、不直接读写绑定文件。
+
+## 1.1 UI 多平台源码与组装边界
+
+- `ui/shared/`：平台无关 DOM/弹窗辅助与基础样式；后续跨端共享 API client、组件与状态模块放在此。
+- `ui/desktop/`：桌面端 HTML 壳、按职责拆分的 JS 源文件与桌面布局样式；不放在 Rust crate 目录内。
+- `ui/manifest.txt`：唯一有序资源清单；`ui/loader.mjs` 用于 Node 浏览器测试组装，`crates/asend-desktop/build.rs` 据此生成 `include_str!` 资源并输出单一 `/app.js` 与 `/style.css`。
+- 桌面平台传输/认证集中在 `ui/desktop/js/01-http-client.js::apiRequest`；业务源文件不直接调用 `fetch` 或重复注入会话令牌。
+- 后续 Web/Android/iOS 目录规划为 `apps/{web,desktop,android,ios}` + 各自平台适配器/crate；Web 不复用桌面 loopback 令牌模型，移动端通过独立 FFI 桥接。当前仅完成桌面 Phase 1 拆分，其他平台壳/真机验收保持 `NOT_RUN`。
 
 ## 2. 构建能力矩阵与安全不变量
 

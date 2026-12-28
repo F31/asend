@@ -1,0 +1,5 @@
+# Source: Windows laptop 192.168.124.18 certutil output pasted by user 2026-12-27
+C:\asend>certutil -hashfile C:\asend-acceptance\node-b\files\output\dual-machine-file-a.bin SHA256
+SHA256 hash of C:\asend-acceptance\node-b\files\output\dual-machine-file-a.bin:
+3577208fbd52c50c9435ef7ace722b027a9f72be2b39717c0ff57ae9d7b830ee
+CertUtil: -hashfile command completed successfully.

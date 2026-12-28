@@ -1,0 +1,9 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0432]: unresolved import `asend_kernel::config::HOSTING_REMOTE_MAX_CONNECTIONS`
+  --> crates/asend-core/tests/hosting_remote_ops.rs:20:51
+   |
+20 | use asend_kernel::config::{HostingPlatformConfig, HOSTING_REMOTE_MAX_CONNECTIONS};
+   |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HOSTING_REMOTE_MAX_CONNECTIONS` in `config`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-core` (test "hosting_remote_ops") due to 1 previous error

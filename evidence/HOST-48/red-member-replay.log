@@ -1,0 +1,27 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0599]: no variant, associated function, or constant named `MemberAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:879:55
+    |
+879 |         .find(|event| event.kind == HostingEventKind::MemberAccess)
+    |                                                       ^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+error[E0599]: no variant, associated function, or constant named `MemberAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:912:61
+    |
+912 |             .filter(|event| event.kind == HostingEventKind::MemberAccess)
+    |                                                             ^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+error[E0599]: no variant, associated function, or constant named `MemberAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:920:59
+    |
+920 |             .find(|event| event.kind == HostingEventKind::MemberAccess)
+    |                                                           ^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+error[E0599]: no variant, associated function, or constant named `MemberAccess` found for enum `HostingEventKind` in the current scope
+   --> crates/asend-core/tests/hosting_remote_member.rs:983:61
+    |
+983 |             .filter(|event| event.kind == HostingEventKind::MemberAccess)
+    |                                                             ^^^^^^^^^^^^ variant, associated function, or constant not found in `HostingEventKind`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `asend-core` (test "hosting_remote_member") due to 4 previous errors

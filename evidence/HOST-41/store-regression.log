@@ -1,0 +1,83 @@
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.98s
+     Running unittests src/lib.rs (target/debug/deps/asend_store_sqlite-7591cd8929160fd5)
+
+running 1 test
+test schema::tests::schema_initialization_rolls_back_on_sql_error ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/baseline_pagination.rs (target/debug/deps/baseline_pagination-a8715bcc86139903)
+
+running 1 test
+test pagination_baseline_records_fixed_query_count_and_bounded_memory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+
+     Running tests/durability_contract.rs (target/debug/deps/durability_contract-6494456bf26c6567)
+
+running 2 tests
+test sanitized_transfer_summary_omits_paths_and_requires_saved_digest_evidence ... ok
+test receive_fails_without_receipt_when_commit_cannot_happen ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/hosting_contract.rs (target/debug/deps/hosting_contract-d2bb39a50fa5d4a9)
+
+running 4 tests
+test memory_remote_request_replay_matches_sqlite_contract ... ok
+test sqlite_hosting_read_only_reads_existing_and_rejects_writes ... ok
+test sqlite_hosting_schema_is_independent_versioned_and_rejects_corruption ... ok
+test memory_and_sqlite_hosting_repositories_share_contract ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/hosting_replay.rs (target/debug/deps/hosting_replay-ec23a0ff8cd2c999)
+
+running 2 tests
+test remote_request_replay_is_persistent_idempotent_and_clock_safe ... ok
+test hosting_schema_v1_migrates_explicitly_to_v2_preserving_data ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/ports_contract.rs (target/debug/deps/ports_contract-e931e4f780b94cc3)
+
+running 3 tests
+test binding_and_clock_ports_have_reference_implementations ... ok
+test conversation_and_delivery_ports_match_memory_and_sqlite_contracts ... ok
+test transfer_ports_match_memory_and_sqlite_contracts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running tests/schema_version.rs (target/debug/deps/schema_version-03ffcd6aa9a4d00e)
+
+running 9 tests
+test partial_unversioned_message_schema_is_rejected_without_fill_in ... ok
+test legacy_file_schema_without_version_is_rejected_and_unchanged ... ok
+test fresh_file_store_initializes_versioned_schema ... ok
+test read_only_legacy_database_is_rejected_without_modification ... ok
+test unknown_message_schema_version_is_rejected_by_read_and_read_only ... ok
+test legacy_message_schema_without_version_is_rejected_and_unchanged ... ok
+test unknown_file_schema_version_is_rejected_by_open_and_summary ... ok
+test fresh_message_store_initializes_versioned_schema ... ok
+test concurrent_message_store_initialization_produces_valid_versioned_db ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/storage_pagination_queue.rs (target/debug/deps/storage_pagination_queue-4179978173f140a5)
+
+running 5 tests
+test file_summary_read_paths_have_no_side_effects ... ok
+test conversation_messages_stable_same_timestamp_pagination ... ok
+test bounded_sqlite_writer_rejects_full_queue_and_rolls_back_failure ... ok
+test conversation_pages_are_stable_and_counts_filter_and_deduplicate_deliveries ... ok
+test read_only_store_has_no_side_effects_and_concurrent_read_write_is_safe ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+   Doc-tests asend_store_sqlite
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

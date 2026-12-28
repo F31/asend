@@ -54,14 +54,14 @@
    - `asend-kernel/src/hosting.rs`：纯领域类型、状态枚举、校验、端口 trait；禁止 SQLite/网络/文件系统/UI 依赖。
    - `asend-store-sqlite/src/hosting_manager.rs`：唯一持有 schema SQL/rusqlite/事务与有界写队列。
    - `asend-core/src/app/hosting.rs`：应用服务编排、授权交集、幂等、配额/健康/撤销；依赖端口，不直接访问数据库或网络。
-   - `asend-desktop/src/hosting_api.rs` 与 `crates/asend-desktop/assets/*`：严格 HTTP 解析/鉴权/投影与向导；`asend-cli` 提供受权运营命令。
+   - `asend-desktop/src/hosting_api.rs` 与 `ui/desktop/*`（由 `ui/manifest.txt` 组装嵌入）：严格 HTTP 解析/鉴权/投影与向导；`asend-cli` 提供受权运营命令。
    - 本阶段不新增外部 crate；如后续引入新依赖须另写 ADR 记录用途、替代、许可证、默认特性、平台和体积影响。
 
 6. **单写、租约与安全迁移**
    - 每存储域单写者由持久化租约、revision、writer_generation 约束；写入必须持当前代次租约。
    - 迁移状态采用 `ACTIVE → FROZEN → STAGED → ACTIVATED → RECONCILING → ACTIVE`；无法证明旧主隔离、结果未知或授权缺口时进入 `BLOCKED`。
    - 旧主冻结/冲刷并确认隔离前禁止强制接管；旧代次不能推进检查点；切换登记前且确认目标未激活时可显式解冻；登记后禁止从旧快照回切，回迁按新一轮迁移。
-   - 崩溃/重启先恢复租约和未决意图，再开放新写入；时钟回拨不能放宽 revision/代次约束。
+   - 崩溃/重启先恢复租约和未决意图，再开放新写入；时钟回拨不能放宽 revision/代次约束。租约到期在写入/续期/冻结观测或过期扫描时持久化 `Expired` 状态并记 `EXPIRED` 事件；时钟回拨不得静默复活旧写者或解冻过期租约，恢复必须经显式迁移、旧主隔离与对账流程。
 
 7. **撤销、过期与保留**
    - 撤销先停止签发新许可和新增提交，再按检查点暂停/取消旧任务；不自动改用其他服务。

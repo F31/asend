@@ -1,0 +1,24 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.79s
+     Running tests/hosting_content.rs (target/debug/deps/hosting_content-cee9a431a84b292d)
+
+running 1 test
+test content_read_io_failure_degrades_health_and_recovers_through_verified_copy ... FAILED
+
+failures:
+
+---- content_read_io_failure_degrades_health_and_recovers_through_verified_copy stdout ----
+
+thread 'content_read_io_failure_degrades_health_and_recovers_through_verified_copy' (524623) panicked at crates/asend-core/tests/hosting_content.rs:646:5:
+assertion `left == right` failed
+  left: Published
+ right: Degraded
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    content_read_io_failure_degrades_health_and_recovers_through_verified_copy
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.18s
+
+error: test failed, to rerun pass `-p asend-core --test hosting_content`

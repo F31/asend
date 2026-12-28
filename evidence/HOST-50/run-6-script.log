@@ -1,0 +1,9 @@
+INFO: preparing remote Windows client package in C:\asend-acceptance\dual-machine\run-real-43-44 (SSH reverse tunnel HTTP port 46069)
+INFO: remote package SHA256 verified: 068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f
+INFO: remote asend-cli.exe SHA256 verified: 9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4
+INFO: running host43 (member retrieve + SAVED hash + replay)
+INFO: remote saved hash verified: e6ee3d87a1f74acb38172652b84eadb14efb427d434616bcea74ec5cfdd2f0de
+PASS host43 object_id=9f6c19112670af409fba562b7962d838 transfer_id=4e4368e702ef6b0b8e1e2d336755115b hash=e6ee3d87a1f74acb38172652b84eadb14efb427d434616bcea74ec5cfdd2f0de
+INFO: running host44 (contribution consent, bandwidth, stop)
+PASS host44 object_id=9f6c19112670af409fba562b7962d838 contribution_id=1bcbc515560c852a312ecfbd17004861 original_hash=dd3cbecfd05fb1abf7c2cc46e8a57e0f2b6320086f2f8d3e982f81a36869f206
+dual-machine acceptance passed cases=host43,host44 evidence=/mnt/e/projects/asend/evidence/HOST-50/run-6

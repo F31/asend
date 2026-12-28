@@ -1,0 +1,12 @@
+$ sha256sum target/hosting-plan-b-windows-x64.zip
+068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f  target/hosting-plan-b-windows-x64.zip
+$ cat target/hosting-plan-b-windows-x64/SHA256SUMS.txt
+9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4  asend-cli.exe
+599196404b849d605215777f2b832c6088045cd34fed34c175e660a8eecb50db  asend-desktop.exe
+d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066  vcruntime140.dll
+$ ls -lh target/hosting-plan-b-windows-x64/*
+-rwxrwxrwx 1 jinfeng105 jinfeng105 1.4K Dec 27 10:56 target/hosting-plan-b-windows-x64/README-WINDOWS.txt
+-rwxrwxrwx 1 jinfeng105 jinfeng105  247 Dec 27 19:23 target/hosting-plan-b-windows-x64/SHA256SUMS.txt
+-rwxrwxrwx 1 jinfeng105 jinfeng105 8.9M Dec 27 19:23 target/hosting-plan-b-windows-x64/asend-cli.exe
+-rwxrwxrwx 1 jinfeng105 jinfeng105  11M Dec 27 19:23 target/hosting-plan-b-windows-x64/asend-desktop.exe
+-r-xr-xr-x 1 jinfeng105 jinfeng105 122K Dec 27 10:56 target/hosting-plan-b-windows-x64/vcruntime140.dll

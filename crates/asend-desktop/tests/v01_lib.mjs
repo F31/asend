@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn, execFileSync } from "node:child_process";
+import { readUiAsset } from "../../../ui/loader.mjs";
 
 export const chrome = process.env.CHROME_PATH || "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 
@@ -22,8 +23,12 @@ export function chromeUrl(path) {
 export const V01_BASELINE_REF = "ffc26a9";
 
 function sourceAsset(file, ref) {
-  const path = "crates/asend-desktop/assets/" + file;
-  return ref ? execFileSync("git", ["show", `${ref}:${path}`], { encoding: "utf8" }) : readFileSync(path, "utf8");
+  const kind = file.replace(/\.(html|css|js)$/, "");
+  if (ref) {
+    const path = "crates/asend-desktop/assets/" + file;
+    return execFileSync("git", ["show", `${ref}:${path}`], { encoding: "utf8" });
+  }
+  return readUiAsset(kind === "index" ? "index" : kind);
 }
 
 export function buildV01Page(options = {}) {
@@ -161,9 +166,13 @@ export function sweepStaleChrome(maxAgeMs = 30 * 60 * 1000) {
   try {
     const root = resolve("target");
     const now = Date.now();
+    // Age comes from the immutable `.asend-created-at` marker written at launch: a still-running
+    // orphan rewrites `Local State`, refreshing the profile directory mtime and hiding itself.
     const stale = readdirSync(root).filter(name => {
       if (!name.startsWith("v01-chrome-")) return false;
-      try { return now - statSync(resolve(root, name)).mtimeMs > maxAgeMs; } catch { return false; }
+      const dir = resolve(root, name);
+      try { return now - statSync(resolve(dir, ".asend-created-at")).mtimeMs > maxAgeMs; }
+      catch { try { return now - statSync(dir).mtimeMs > maxAgeMs; } catch { return false; } }
     });
     if (!stale.length) return;
     const pattern = stale.join("|");
@@ -182,6 +191,7 @@ export async function launchChrome(pagePath, width, height) {
   const url = /^https?:\/\//.test(pagePath) ? pagePath : chromeUrl(pagePath);
   sweepStaleChrome();
   const profile = mkdtempSync(resolve("target/v01-chrome-"));
+  try { writeFileSync(resolve(profile, ".asend-created-at"), new Date().toISOString()); } catch {}
   const args = [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run",
     "--disable-extensions", "--disable-background-networking", "--remote-debugging-port=0",

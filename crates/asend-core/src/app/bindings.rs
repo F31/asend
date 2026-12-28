@@ -37,7 +37,7 @@ impl AppService {
     pub fn binding_counts(&self, now: SystemTime) -> AppResult<BindingCounts> {
         let snapshot = self.binding_snapshot()?;
         Ok(BindingCounts {
-            trusted: snapshot.store.entries(now).len(),
+            trusted: snapshot.store.live_len(now),
             revoked: snapshot.store.revoked().len(),
         })
     }
@@ -49,7 +49,7 @@ impl AppService {
         let snapshot = self.binding_snapshot()?;
         let entries = snapshot.store.entries(now);
         let counts = BindingCounts {
-            trusted: entries.len(),
+            trusted: entries.iter().filter(|entry| !entry.expired).count(),
             revoked: snapshot.store.revoked().len(),
         };
         Ok((snapshot, entries, counts))

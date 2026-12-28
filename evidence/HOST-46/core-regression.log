@@ -1,0 +1,19 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.11s
+     Running tests/hosting_platform_ops.rs (target/debug/deps/hosting_platform_ops-27fc1fd25ce03143)
+
+running 4 tests
+test platform_ops_cannot_bypass_group_owner_credentials_or_force_takeover ... ok
+test platform_ops_snapshot_is_public_tenant_scoped_and_access_is_audited ... ok
+test platform_control_write_recovery_and_force_takeover_are_explicitly_refused_and_audited ... ok
+test platform_control_independent_approval_denies_missing_self_scope_and_unproven_isolation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests/hosting_storage_adapter.rs (target/debug/deps/hosting_storage_adapter-1e166f093e741f18)
+
+running 1 test
+test nd39_external_storage_without_strict_revocation_is_not_selected_for_write_or_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+

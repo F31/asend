@@ -1,0 +1,6 @@
+INFO: preparing remote Windows client package in C:\asend-acceptance\dual-machine\run-real-42-43-44d (SSH reverse tunnel HTTP port 46285)
+INFO: remote package SHA256 verified: 068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f
+INFO: remote asend-cli.exe SHA256 verified: 9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4
+INFO: running host42 (remote read-only platform status/events)
+PASS host42 object_id=8cbd2b50bf799a8f530f09be3c7156e8 local_listen=127.0.0.1:45677 remote_addr=127.0.0.1:45931
+FAIL: remote identity endpoint helper failed: /mnt/e/projects/asend/evidence/HOST-50/run-4/remote-identity-member.log

@@ -1,0 +1,11 @@
+$ ping -c 1 -W 2 192.168.124.18
+PING 192.168.124.18 (192.168.124.18) 56(84) bytes of data.
+
+--- 192.168.124.18 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+exit=1
+$ ip neigh show 192.168.124.18
+192.168.124.18 dev eth5 INCOMPLETE 
+$ ip -4 -o addr show dev eth5
+8: eth5    inet 192.168.124.5/24 brd 192.168.124.255 scope global noprefixroute eth5\       valid_lft forever preferred_lft forever

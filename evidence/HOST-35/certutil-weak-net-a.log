@@ -1,0 +1,5 @@
+# Source: Windows laptop 192.168.124.18 cmd window output / user paste 2026-12-27
+C:\asend>certutil -hashfile C:\asend-acceptance\node-b\files\output\weak-net-a.bin SHA256
+SHA256 hash of C:\asend-acceptance\node-b\files\output\weak-net-a.bin:
+74310f28f38f80483871a8441ce2c0128f5f0c691334677887a5f1e1b25cbcc1
+CertUtil: -hashfile command completed successfully.

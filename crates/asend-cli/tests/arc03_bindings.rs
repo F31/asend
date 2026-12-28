@@ -129,3 +129,56 @@ fn cli_send_fails_closed_on_corrupt_bindings_without_overwriting() {
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn node_ready_trusted_count_excludes_expired_pending_binding() {
+    let dir = temp_dir("host33-cli-expired-pending");
+    let path = dir.join("bindings.json");
+    let endpoint = [0x55; 32];
+    let now = SystemTime::now();
+    let past = now - Duration::from_secs(600);
+    let mut store = BindingStore::new();
+    store
+        .register_pending(
+            [0x11; 16],
+            [0x22; 16],
+            endpoint,
+            past,
+            past + Duration::from_secs(300),
+        )
+        .unwrap();
+    let repo = JsonBindingRepository::from_path(&path);
+    repo.save(0, &store).unwrap();
+
+    let mut node = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .arg("node")
+        .arg("--data-dir")
+        .arg(&dir)
+        .arg("--listen")
+        .arg("127.0.0.1:0")
+        .arg("--domain")
+        .arg("61".repeat(16))
+        .arg("--peer")
+        .arg("62".repeat(16))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(node.stdout.take().unwrap());
+    let mut ready = String::new();
+    reader.read_line(&mut ready).unwrap();
+    assert!(ready.starts_with("asend-node ready"), "ready={ready:?}");
+    assert!(ready.contains("accept=on trusted=0"), "ready={ready:?}");
+    let status = Command::new("kill")
+        .args(["-TERM", &node.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let _ = node.wait().unwrap();
+    let persisted = repo.load().unwrap();
+    let entries = persisted.store.entries(now);
+    assert_eq!(entries.len(), 1);
+    assert!(entries[0].expired);
+    assert_eq!(persisted.store.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

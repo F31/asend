@@ -1,0 +1,10 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.64s
+     Running tests/hosting_platform_workspace.rs (target/debug/deps/hosting_platform_workspace-61a2d009c9368918)
+
+running 1 test
+test platform_ops_and_self_hosted_workspace_stay_tenant_isolated_and_service_cannot_use_files101_actions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+

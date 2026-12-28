@@ -1,0 +1,29 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-cli v0.1.0 (/mnt/e/projects/asend/crates/asend-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 32.43s
+     Running tests/hosting_files101_cli.rs (target/debug/deps/hosting_files101_cli-d814ba2972525119)
+
+running 1 test
+test nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle ... FAILED
+
+failures:
+
+---- nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle stdout ----
+
+thread 'nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle' (706314) panicked at crates/asend-cli/tests/hosting_files101_cli.rs:324:5:
+asend-hosting status available=false state=degraded reason_code=HOSTING_NODE_REACHABILITY_UNKNOWN items=1 grants=3
+asend-hosting item assignment_id=4e9bfcc5c7c45c3d3a8d33aa5a278d8e group_id=cccccccccccccccccccccccccccccccc node_id=5abc37ad1dc428f2602723179df717cc state=ACTIVE health=unavailable quota_bytes=4096 used_bytes=18 revision=2 lease_id=1e5f560dd5b75bd98cebf4339e54a3c5 capacity=healthy(HOSTING_CAPACITY_AVAILABLE) device_allow=healthy(HOSTING_DEVICE_ALLOW_ACTIVE) discovery=healthy(HOSTING_NODE_REGISTERED) group_delegation=healthy(HOSTING_GROUP_DELEGATION_ACTIVE) reachability=unknown(HOSTING_NODE_REACHABILITY_UNKNOWN) replica_verification=healthy(HOSTING_REPLICAS_VERIFIED) retrieval_path=unavailable(HOSTING_SOURCE_UNREACHABLE) trust=unknown(HOSTING_NODE_TRUST_UNVERIFIED)
+asend-hosting grant grant_id=172ef2a9188444c49003265f9ca2a941 kind=device_allow group_id=- state=granted revision=1 expires_at_ms=1798336616973
+asend-hosting grant grant_id=da3223d2b08e88f9144f484469c240b4 kind=group_delegation group_id=cccccccccccccccccccccccccccccccc state=granted revision=1 expires_at_ms=1798336616973
+asend-hosting grant grant_id=e51a54db2e9eaeef5938d01dd227b222 kind=runtime_permit group_id=cccccccccccccccccccccccccccccccc state=active revision=1 expires_at_ms=1798336616973
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    nd45_nd46_nd47_files101_cli_local_save_and_contribution_lifecycle
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.90s
+
+error: test failed, to rerun pass `-p asend-cli --test hosting_files101_cli`

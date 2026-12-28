@@ -1,0 +1,7 @@
+INFO: preparing remote Windows client package in C:\asend-acceptance\dual-machine\run-real-42-43-44c
+INFO: remote package SHA256 verified: 068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f
+INFO: remote asend-cli.exe SHA256 verified: 9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4
+INFO: running host42 (remote read-only platform status/events)
+Active code page: 65001
+asend-hosting remote-status failed: remote ops operation timed out
+FAIL: remote command failed rc=1: hosting-platform-remote-status --data-dir C:\asend-acceptance\dual-machine\run-real-42-43-44c\platform-client --addr 192.168.124.5:45977 --domain 51515151515151515151515151515151 --peer 52525252525252525252525252525252 --tenant a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1 --node-endpoint 7978a3cc79162163c47c5f347158383e9cf623fcc783ad673ad55609f1ca91c9 --instance-generation 1 --operation-id dual-ssh-remote-status-1

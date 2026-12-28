@@ -1,0 +1,14 @@
+mode=dry-run
+user=asendlab
+host=192.168.124.18
+port=22
+remote_run_dir=C:\asend-acceptance\dual-machine\run-example-dry-run
+remote_bin=C:\asend-acceptance\dual-machine\run-example-dry-run\extracted\hosting-plan-b-windows-x64\asend-cli.exe
+listen=192.168.124.5
+cases=host42,host43,host44
+package=/mnt/e/projects/asend/target/hosting-plan-b-windows-x64.zip
+package_sha256=068842a92075ec1327214f7f20b216cebbb65d545776d809900eca58c8561d7f
+expected_cli_sha256=9ee847f737605999d605d4269d8ce40af22d4289359c238a33d648198341a9e4
+local_cli=/mnt/e/projects/asend/target/debug/asend-cli
+evidence_dir=target/win-accept-49/should-not-be-created
+steps=upload_package,verify_hash,extract,verify_cli,run_selected_cases,collect_logs

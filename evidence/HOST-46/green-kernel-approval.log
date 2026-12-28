@@ -1,0 +1,10 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.22s
+     Running tests/hosting_platform_approval.rs (target/debug/deps/hosting_platform_approval-c0570890a8ee060d)
+
+running 2 tests
+test platform_control_approval_covers_all_actions_without_implying_success ... ok
+test platform_control_approval_requires_independent_scope_time_and_isolation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

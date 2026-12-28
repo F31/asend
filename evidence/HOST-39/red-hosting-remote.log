@@ -1,0 +1,26 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+error[E0432]: unresolved imports `asend_kernel::validate_hosting_remote_request`, `asend_kernel::validate_hosting_remote_response`, `asend_kernel::HostingRemoteAction`, `asend_kernel::HostingRemoteChannel`, `asend_kernel::HostingRemoteMemberBinding`, `asend_kernel::HostingRemoteRequest`, `asend_kernel::HostingRemoteResponse`, `asend_kernel::HostingRemoteResultClass`, `asend_kernel::HostingRemoteValidationContext`, `asend_kernel::HostingRemoteValidationError`, `asend_kernel::HOSTING_REMOTE_LOGICAL_PROTOCOL_VERSION`
+ --> crates/asend-kernel/tests/hosting_remote_contract.rs:2:5
+  |
+2 |     validate_hosting_remote_request, validate_hosting_remote_response, HostingRemoteAction,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^ no `HostingRemoteAction` in the root
+  |     |                                |
+  |     |                                no `validate_hosting_remote_response` in the root
+  |     no `validate_hosting_remote_request` in the root
+3 |     HostingRemoteChannel, HostingRemoteMemberBinding, HostingRemoteRequest,
+  |     ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^ no `HostingRemoteRequest` in the root
+  |     |                     |
+  |     |                     no `HostingRemoteMemberBinding` in the root
+  |     no `HostingRemoteChannel` in the root
+4 |     HostingRemoteResponse, HostingRemoteResultClass, HostingRemoteValidationContext,
+  |     ^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `HostingRemoteValidationContext` in the root
+  |     |                      |
+  |     |                      no `HostingRemoteResultClass` in the root
+  |     no `HostingRemoteResponse` in the root
+5 |     HostingRemoteValidationError, Subject, HOSTING_REMOTE_LOGICAL_PROTOCOL_VERSION,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     |
+  |     no `HostingRemoteValidationError` in the root
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `asend-kernel` (test "hosting_remote_contract") due to 1 previous error

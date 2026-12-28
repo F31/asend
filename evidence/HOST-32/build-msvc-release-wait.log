@@ -1,0 +1,6 @@
+   Compiling asend-kernel v0.1.0 (E:\projects\asend\crates\asend-kernel)
+   Compiling asend-core v0.1.0 (E:\projects\asend\crates\asend-core)
+   Compiling asend-store-sqlite v0.1.0 (E:\projects\asend\crates\asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (E:\projects\asend\crates\asend-desktop)
+   Compiling asend-cli v0.1.0 (E:\projects\asend\crates\asend-cli)
+    Finished `release` profile [optimized] target(s) in 6m 10s

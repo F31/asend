@@ -6,16 +6,19 @@ use asend_kernel::config::{
     HOSTING_NODE_FRESH_MS, HOSTING_REMOTE_CONTROL_STATE,
 };
 use asend_kernel::{
-    blake3_32, check_hosting_capacity, compute_final_digest, evaluate_hosting_storage_candidate,
-    hosting_resource_ledger_id, FileManifest, HostNode, HostedObject, HostedReplica,
-    HostingAssignment, HostingAssignmentState, HostingCapacityBudget, HostingCapacityDenial,
-    HostingContentStoreError, HostingContribution, HostingContributionState, HostingError,
-    HostingEvent, HostingEventKind, HostingGrant, HostingGrantKind, HostingGrantState,
-    HostingHealthState, HostingLease, HostingLeaseState, HostingNodeState, HostingObjectState,
-    HostingProjectionState, HostingProviderKind, HostingReplicaState, HostingRepository,
-    HostingResourceLedger, HostingResourceScope, HostingStorageDecisionDenial,
-    HostingStorageProbeError, HostingStorageRequirement, HostingStorageSnapshot, HostingTargetKind,
-    HostingTenantScope, ManifestEntry, Subject, TransferKey, TransferState, HOSTING_MAX_EVENT_PAGE,
+    blake3_32, check_hosting_capacity, compute_final_digest,
+    evaluate_hosting_external_storage_candidate, hosting_resource_ledger_id, FileManifest,
+    HostNode, HostedObject, HostedReplica, HostingAssignment, HostingAssignmentState,
+    HostingCapacityBudget, HostingCapacityDenial, HostingContentStoreError, HostingContribution,
+    HostingContributionState, HostingError, HostingEvent, HostingEventKind, HostingGrant,
+    HostingGrantKind, HostingGrantState, HostingHealthState, HostingLease, HostingLeaseState,
+    HostingNodeState, HostingObjectState, HostingPlatformControlApproval,
+    HostingPlatformControlApprovalContext, HostingPlatformControlApprovalError,
+    HostingProjectionState, HostingProviderKind, HostingRemoteAction, HostingRemoteRequestRecord,
+    HostingReplicaState, HostingRepository, HostingResourceLedger, HostingResourceScope,
+    HostingStorageDecisionDenial, HostingStorageProbeError, HostingStorageRequirement,
+    HostingStorageSnapshot, HostingTargetKind, HostingTenantScope, ManifestEntry, Subject,
+    TransferKey, TransferState, HOSTING_MAX_EVENT_PAGE,
 };
 
 use super::{
@@ -305,6 +308,7 @@ pub struct HostingExpiryOutcome {
     pub expired_assignments: usize,
     pub expired_objects: usize,
     pub expired_contributions: usize,
+    pub expired_leases: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -333,6 +337,47 @@ impl HostingPlatformAccessAction {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostingPlatformControlAction {
+    LeaseRecovery,
+    ForceTakeover,
+    RemoteWrite,
+}
+
+impl HostingPlatformControlAction {
+    pub const fn result_code(self) -> &'static str {
+        match self {
+            Self::LeaseRecovery => "PLATFORM_LEASE_RECOVERY_REFUSED",
+            Self::ForceTakeover => "PLATFORM_FORCE_TAKEOVER_REFUSED",
+            Self::RemoteWrite => "PLATFORM_REMOTE_WRITE_REFUSED",
+        }
+    }
+
+    pub const fn remote_action(self) -> HostingRemoteAction {
+        match self {
+            Self::LeaseRecovery => HostingRemoteAction::PlatformLeaseRecovery,
+            Self::ForceTakeover => HostingRemoteAction::PlatformForceTakeover,
+            Self::RemoteWrite => HostingRemoteAction::PlatformRemoteWrite,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostingPlatformControlRequest {
+    pub operation_id: String,
+    pub caller: CallerContext,
+    pub tenant_id: [u8; 16],
+    pub action: HostingPlatformControlAction,
+    pub assignment_id: [u8; 16],
+    pub lease_id: Option<[u8; 16]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostingPlatformControlApprovalRequest {
+    pub control: HostingPlatformControlRequest,
+    pub approval: Option<HostingPlatformControlApproval>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostingPlatformLeaseSummary {
     pub lease_id: [u8; 16],
@@ -358,6 +403,8 @@ pub struct HostingPlatformOpsSnapshot {
     pub data_location: String,
     pub checked_at_ms: u64,
     pub health: HostingHealthProjection,
+    pub objects: Vec<HostingObjectSummary>,
+    pub contributions: Vec<HostingContributionSummary>,
     pub leases: Vec<HostingPlatformLeaseSummary>,
     pub audit: HostingPlatformAuditSummary,
     pub audit_events: Vec<HostingEvent>,
@@ -446,6 +493,21 @@ pub struct HostingLocalSaveOutcome {
     pub member_saved: bool,
     pub saved_evidence: bool,
     pub saved_barrier: &'static str,
+}
+
+#[derive(Debug, Clone)]
+pub struct HostingRemoteLocalSaveRequest {
+    pub operation_id: String,
+    pub caller: CallerContext,
+    pub object_id: [u8; 16],
+    pub manifest_id: [u8; 32],
+    pub hosted_final_digest: [u8; 32],
+    pub size_bytes: u64,
+    pub file_name: String,
+    pub origin_subject: Subject,
+    pub origin_endpoint_id: [u8; 32],
+    pub conversation_id: Option<[u8; 16]>,
+    pub bytes: Vec<u8>,
 }
 
 #[derive(Debug, Clone)]
@@ -1020,6 +1082,11 @@ impl AppService {
                 "operation_id already used for a different lease renewal",
             ));
         }
+        if lease.state == HostingLeaseState::Expired
+            || (lease.state == HostingLeaseState::Frozen && lease.expires_ms <= now)
+        {
+            return Err(lease_expired());
+        }
         if lease.state != HostingLeaseState::Held || assignment.lease_id != Some(lease.lease_id) {
             return Err(lease_conflict("lease is not the active writer lease"));
         }
@@ -1029,7 +1096,11 @@ impl AppService {
                 "lease revision changed; reload before renewing",
             ));
         }
-        if lease.expires_ms <= now || assignment.lease_until_ms <= now {
+        if lease.expires_ms <= now {
+            self.persist_expired_lease(&lease, request.caller.subject, now)?;
+            return Err(lease_expired());
+        }
+        if assignment.lease_until_ms <= now {
             return Err(lease_expired());
         }
         if lease.tenant_id != assignment.tenant_id {
@@ -1087,6 +1158,9 @@ impl AppService {
                 "operation_id already used for a different lease freeze",
             ));
         }
+        if lease.state == HostingLeaseState::Expired {
+            return Err(lease_expired());
+        }
         if lease.state != HostingLeaseState::Held || assignment.lease_id != Some(lease.lease_id) {
             return Err(lease_conflict("only the active held lease can be frozen"));
         }
@@ -1096,7 +1170,11 @@ impl AppService {
                 "lease revision changed; reload before freezing",
             ));
         }
-        if lease.expires_ms <= now || assignment.lease_until_ms <= now {
+        if lease.expires_ms <= now {
+            self.persist_expired_lease(&lease, request.caller.subject, now)?;
+            return Err(lease_expired());
+        }
+        if assignment.lease_until_ms <= now {
             return Err(lease_expired());
         }
         let frozen = HostingLease {
@@ -1153,6 +1231,9 @@ impl AppService {
                 "only the assignment's frozen active lease can be unfrozen",
             ));
         }
+        if lease.state == HostingLeaseState::Expired {
+            return Err(lease_expired());
+        }
         if lease.state != HostingLeaseState::Frozen {
             return Err(lease_conflict("only a frozen lease can be unfrozen"));
         }
@@ -1187,6 +1268,7 @@ impl AppService {
                 }
                 HostingLeaseState::Staged
                 | HostingLeaseState::Frozen
+                | HostingLeaseState::Expired
                 | HostingLeaseState::Blocked => {}
             }
         }
@@ -1291,9 +1373,12 @@ impl AppService {
                 "migration must start from the assignment's active lease",
             ));
         }
-        if previous.state != HostingLeaseState::Frozen {
+        if !matches!(
+            previous.state,
+            HostingLeaseState::Frozen | HostingLeaseState::Expired
+        ) {
             return Err(lease_conflict(
-                "previous lease must be frozen before staging",
+                "previous lease must be frozen or expired before staging",
             ));
         }
         if previous.revision != request.expected_previous_revision {
@@ -1402,7 +1487,10 @@ impl AppService {
             || lease.owner_node_id != assignment.node_id
             || lease.expires_ms <= now
             || previous.assignment_id != assignment.assignment_id
-            || previous.state != HostingLeaseState::Frozen
+            || !matches!(
+                previous.state,
+                HostingLeaseState::Frozen | HostingLeaseState::Expired
+            )
             || previous.writer_generation >= lease.writer_generation
             || assignment.lease_id != Some(previous.lease_id)
             || assignment.writer_generation != previous.writer_generation
@@ -1583,6 +1671,11 @@ impl AppService {
                 "writer generation is stale",
             ));
         }
+        if lease.state == HostingLeaseState::Expired
+            || (lease.state == HostingLeaseState::Frozen && lease.expires_ms <= now)
+        {
+            return Err(lease_expired());
+        }
         match lease.state {
             HostingLeaseState::Held => {}
             HostingLeaseState::Blocked => {
@@ -1593,7 +1686,11 @@ impl AppService {
             }
             _ => return Err(lease_conflict("lease state does not allow writes")),
         }
-        if lease.expires_ms <= now || assignment.lease_until_ms <= now {
+        if lease.expires_ms <= now {
+            self.persist_expired_lease(&lease, system_hosting_actor(), now)?;
+            return Err(lease_expired());
+        }
+        if assignment.lease_until_ms <= now {
             return Err(lease_expired());
         }
         self.ensure_assignment_grants_current(&assignment, now)?;
@@ -1786,10 +1883,11 @@ impl AppService {
                 now,
             )?;
             grant = updated;
-        } else if grant.operation_id != target_operation_id {
-            return Ok(grant);
         }
 
+        // Re-run the cascade even when the grant was already persisted as
+        // revoked, so a retry with a new operation id converges after a crash
+        // between the state write and child/assignment revocation.
         let grants = self
             .hosting
             .list_grants(tenant_scope(grant.tenant_id), None, None)
@@ -1877,13 +1975,13 @@ impl AppService {
         self.authorize_group_operator(assignment.group_id, &request.caller)?;
         let target_operation_id = derived_operation_id(&request.operation_id, "assignment.revoke");
         if assignment.state == HostingAssignmentState::Revoked {
-            self.freeze_assignment_lease_for_stop(
-                &assignment,
+            return self.revoke_assignment_record(
+                assignment,
                 request.caller.subject,
                 &target_operation_id,
                 now,
-            )?;
-            return Ok(assignment);
+                "REVOKED",
+            );
         }
         if assignment.revision != request.expected_revision {
             return Err(AppError::conflict(
@@ -1907,6 +2005,7 @@ impl AppService {
         let mut expired_assignments = 0usize;
         let mut expired_objects = 0usize;
         let mut expired_contributions = 0usize;
+        let mut expired_leases = 0usize;
 
         let grants = self
             .hosting
@@ -2112,11 +2211,24 @@ impl AppService {
             expired_contributions += 1;
         }
 
+        let leases = self
+            .hosting
+            .list_leases(HostingTenantScope::Any, None)
+            .map_err(map_hosting_error)?;
+        for lease in leases {
+            if lease.state != HostingLeaseState::Held || lease.expires_ms > now {
+                continue;
+            }
+            self.persist_expired_lease(&lease, actor, now)?;
+            expired_leases += 1;
+        }
+
         Ok(HostingExpiryOutcome {
             expired_grants,
             expired_assignments,
             expired_objects,
             expired_contributions,
+            expired_leases,
         })
     }
 
@@ -2298,6 +2410,32 @@ impl AppService {
             .map_err(map_hosting_error)
     }
 
+    pub(crate) fn record_hosting_member_access(
+        &self,
+        actor: Subject,
+        tenant_id: [u8; 16],
+        object_id: [u8; 16],
+        revision: u64,
+        replayed: bool,
+        at_ms: u64,
+    ) -> AppResult<()> {
+        let result_code = if replayed {
+            "MEMBER_RETRIEVE_REPLAYED"
+        } else {
+            "MEMBER_RETRIEVE_DELIVERED"
+        };
+        self.append_hosting_event(
+            HostingEventKind::MemberAccess,
+            actor,
+            HostingTargetKind::Object,
+            object_id,
+            result_code,
+            revision,
+            Some(tenant_id),
+            at_ms,
+        )
+    }
+
     pub fn record_platform_operator_access(
         &self,
         caller: &CallerContext,
@@ -2318,6 +2456,212 @@ impl AppService {
         )
     }
 
+    pub fn request_platform_control(
+        &self,
+        request: &HostingPlatformControlRequest,
+    ) -> AppResult<()> {
+        validate_caller(&request.caller)?;
+        validate_operation_id(&request.operation_id)?;
+        if request.assignment_id.iter().all(|byte| *byte == 0)
+            || request
+                .lease_id
+                .is_some_and(|lease_id| lease_id.iter().all(|byte| *byte == 0))
+        {
+            return Err(AppError::invalid(
+                "INVALID_HOSTING_REQUEST",
+                "zero control target id",
+            ));
+        }
+        self.authorize_platform_operator(&request.caller, request.tenant_id)?;
+        let now = self.now_ms();
+        self.append_hosting_event(
+            HostingEventKind::PlatformAccess,
+            request.caller.subject,
+            HostingTargetKind::Platform,
+            request.tenant_id,
+            request.action.result_code(),
+            1,
+            Some(request.tenant_id),
+            now,
+        )?;
+        Err(AppError::forbidden(
+            "HOSTING_PLATFORM_CONTROL_NOT_FROZEN",
+            "platform remote control actions require an independent frozen approval and audit contract",
+        ))
+    }
+
+    /// Validates an independent platform control approval and records its
+    /// refusal or acceptance in tenant-scoped audit. Even a complete approval
+    /// cannot execute remote control while the remote contract is NOT_FROZEN.
+    pub fn request_platform_control_with_approval(
+        &self,
+        request: &HostingPlatformControlApprovalRequest,
+    ) -> AppResult<()> {
+        let control = &request.control;
+        validate_caller(&control.caller)?;
+        validate_operation_id(&control.operation_id)?;
+        if control.assignment_id.iter().all(|byte| *byte == 0) {
+            return Err(AppError::invalid(
+                "INVALID_HOSTING_REQUEST",
+                "zero control target assignment id",
+            ));
+        }
+        let lease_id = control
+            .lease_id
+            .filter(|lease_id| lease_id.iter().any(|byte| *byte != 0))
+            .ok_or_else(|| {
+                AppError::invalid(
+                    "INVALID_HOSTING_REQUEST",
+                    "missing or zero control target lease id",
+                )
+            })?;
+        self.authorize_platform_operator(&control.caller, control.tenant_id)?;
+        let now = self.now_ms();
+        let assignment = self.load_hosting_assignment(control.assignment_id)?;
+        if assignment.tenant_id != Some(control.tenant_id) {
+            return Err(AppError::forbidden(
+                "HOSTING_TENANT_MISMATCH",
+                "control target assignment is outside the platform tenant",
+            ));
+        }
+        let lease = self.load_hosting_lease(lease_id)?;
+        if lease.assignment_id != assignment.assignment_id
+            || lease.tenant_id != Some(control.tenant_id)
+        {
+            return Err(AppError::conflict(
+                "HOSTING_LEASE_CONFLICT",
+                "control target lease does not belong to the tenant assignment",
+            ));
+        }
+        let context = HostingPlatformControlApprovalContext {
+            now_ms: now,
+            tenant_id: control.tenant_id,
+            operation_id: control.operation_id.clone(),
+            action: control.action.remote_action(),
+            assignment_id: assignment.assignment_id,
+            lease_id: lease.lease_id,
+            requester: control.caller.subject,
+            expected_revision: assignment.revision,
+            writer_generation: lease.writer_generation,
+        };
+        match asend_kernel::validate_hosting_platform_control_approval(
+            request.approval.as_ref(),
+            &context,
+        ) {
+            Ok(()) => {
+                self.append_hosting_event(
+                    HostingEventKind::PlatformAccess,
+                    control.caller.subject,
+                    HostingTargetKind::Platform,
+                    control.tenant_id,
+                    control.action.result_code(),
+                    1,
+                    Some(control.tenant_id),
+                    now,
+                )?;
+                Err(AppError::forbidden(
+                    "HOSTING_PLATFORM_CONTROL_NOT_FROZEN",
+                    "platform remote control actions require an independent frozen approval and audit contract",
+                ))
+            }
+            Err(error) => {
+                self.append_hosting_event(
+                    HostingEventKind::PlatformAccess,
+                    control.caller.subject,
+                    HostingTargetKind::Platform,
+                    control.tenant_id,
+                    error.audit_result_code(),
+                    1,
+                    Some(control.tenant_id),
+                    now,
+                )?;
+                Err(map_platform_control_approval_error(error))
+            }
+        }
+    }
+
+    pub fn load_hosting_remote_request(
+        &self,
+        tenant_id: [u8; 16],
+        operation_id: &str,
+    ) -> AppResult<Option<HostingRemoteRequestRecord>> {
+        self.hosting
+            .load_remote_request(tenant_id, operation_id)
+            .map_err(map_hosting_error)
+    }
+
+    pub fn save_hosting_remote_request(
+        &self,
+        record: &HostingRemoteRequestRecord,
+    ) -> AppResult<()> {
+        self.hosting
+            .save_remote_request(record)
+            .map_err(map_hosting_error)
+    }
+
+    pub(crate) fn save_hosting_platform_access_and_request(
+        &self,
+        caller: &CallerContext,
+        tenant_id: [u8; 16],
+        action: HostingPlatformAccessAction,
+        record: &HostingRemoteRequestRecord,
+    ) -> AppResult<Option<HostingEvent>> {
+        self.authorize_platform_operator(caller, tenant_id)?;
+        let mut event = HostingEvent {
+            event_id: 0,
+            kind: HostingEventKind::PlatformAccess,
+            actor: caller.subject,
+            service_subject: self.platform_service_subject_for_tenant(Some(tenant_id)),
+            target_kind: HostingTargetKind::Platform,
+            target_id: tenant_id,
+            result_code: action.result_code().to_string(),
+            revision: 1,
+            tenant_id: Some(tenant_id),
+            at_ms: record.created_ms,
+        };
+        event.validate_draft().map_err(map_hosting_error)?;
+        let event_id = self
+            .hosting
+            .save_remote_request_with_event(record, &event)
+            .map_err(map_hosting_error)?;
+        match event_id {
+            Some(event_id) => {
+                event.event_id = event_id;
+                event.validate_stored().map_err(map_hosting_error)?;
+                Ok(Some(event))
+            }
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn save_hosting_member_retrieval(
+        &self,
+        record: &HostingRemoteRequestRecord,
+        actor: Subject,
+        tenant_id: [u8; 16],
+        object_id: [u8; 16],
+        revision: u64,
+        at_ms: u64,
+    ) -> AppResult<()> {
+        let event = HostingEvent {
+            event_id: 0,
+            kind: HostingEventKind::MemberAccess,
+            actor,
+            service_subject: self.platform_service_subject_for_tenant(Some(tenant_id)),
+            target_kind: HostingTargetKind::Object,
+            target_id: object_id,
+            result_code: "MEMBER_RETRIEVE_DELIVERED".into(),
+            revision,
+            tenant_id: Some(tenant_id),
+            at_ms,
+        };
+        event.validate_draft().map_err(map_hosting_error)?;
+        self.hosting
+            .save_remote_request_with_event(record, &event)
+            .map(|_| ())
+            .map_err(map_hosting_error)
+    }
+
     pub fn hosting_platform_ops_snapshot(
         &self,
         caller: &CallerContext,
@@ -2328,6 +2672,24 @@ impl AppService {
         self.authorize_platform_operator(caller, tenant_id)?;
         let health = self.hosting_health_scoped(HostingTenantScope::Tenant(tenant_id))?;
         let checked_at_ms = health.checked_at_ms;
+        let mut objects = self
+            .hosting
+            .list_objects(HostingTenantScope::Tenant(tenant_id), None, None)
+            .map_err(map_hosting_error)?
+            .into_iter()
+            .filter(|object| object.tenant_id == Some(tenant_id))
+            .map(hosting_object_summary)
+            .collect::<Vec<_>>();
+        objects.sort_by_key(|object| object.object_id);
+        let mut contributions = self
+            .hosting
+            .list_contributions(HostingTenantScope::Tenant(tenant_id), None)
+            .map_err(map_hosting_error)?
+            .into_iter()
+            .filter(|contribution| contribution.tenant_id == Some(tenant_id))
+            .map(hosting_contribution_summary)
+            .collect::<Vec<_>>();
+        contributions.sort_by_key(|contribution| contribution.contribution_id);
         let mut leases = self
             .hosting
             .list_leases(HostingTenantScope::Tenant(tenant_id), None)
@@ -2376,6 +2738,8 @@ impl AppService {
             data_location,
             checked_at_ms,
             health,
+            objects,
+            contributions,
             leases,
             audit: HostingPlatformAuditSummary {
                 events_included: audit_events.len(),
@@ -2391,9 +2755,11 @@ impl AppService {
     }
 
     pub fn hosting_storage_adapter_decision(&self) -> Result<(), HostingStorageDecisionDenial> {
-        evaluate_hosting_storage_candidate(
+        evaluate_hosting_external_storage_candidate(
             &self.hosting_content.capabilities(),
             HostingStorageRequirement::StrictRevocation,
+            self.hosting_external_storage_review.as_ref(),
+            self.hosting_external_storage_enabled,
         )
     }
 
@@ -2828,6 +3194,24 @@ impl AppService {
         &self,
         request: &HostingObjectRetrieveRequest,
     ) -> AppResult<HostingRetrieveOutcome> {
+        self.retrieve_hosting_object_mode(request, true)
+    }
+
+    /// Replays an already-authorised remote member retrieval. All current
+    /// authorization, revocation, retention and content checks still run; only
+    /// the duplicate bandwidth charge is skipped.
+    pub(crate) fn retrieve_hosting_object_for_replay(
+        &self,
+        request: &HostingObjectRetrieveRequest,
+    ) -> AppResult<HostingRetrieveOutcome> {
+        self.retrieve_hosting_object_mode(request, false)
+    }
+
+    fn retrieve_hosting_object_mode(
+        &self,
+        request: &HostingObjectRetrieveRequest,
+        charge_bandwidth: bool,
+    ) -> AppResult<HostingRetrieveOutcome> {
         validate_caller(&request.caller)?;
         let now = self.now_ms();
         let object = self.load_hosted_object(request.object_id)?;
@@ -2931,6 +3315,13 @@ impl AppService {
                 ));
             }
             Err(HostingContentStoreError::Io) => {
+                self.degrade_hosted_content(
+                    &object,
+                    &replica,
+                    request.caller.subject,
+                    now,
+                    "READ_FAILED",
+                )?;
                 return Err(AppError::unavailable(
                     "HOSTING_CONTENT_READ_FAILED",
                     "hosted content bytes could not be read",
@@ -2952,7 +3343,9 @@ impl AppService {
             ));
         }
         let delivered_bytes = bytes.len() as u64;
-        self.charge_hosting_bandwidth(&assignment, delivered_bytes, now)?;
+        if charge_bandwidth {
+            self.charge_hosting_bandwidth(&assignment, delivered_bytes, now, None)?;
+        }
         Ok(HostingRetrieveOutcome {
             object,
             replica,
@@ -3024,38 +3417,52 @@ impl AppService {
             transfer_id,
         );
         let store = self.transfer_store()?;
+        let manager = self.transfer_operations()?;
         let existing = store
             .sanitized_transfers()
             .map_err(|error| AppError::internal("CORRUPT_FILES", error.to_string()))?
             .into_iter()
             .find(|transfer| transfer.transfer_id == transfer_id);
         if let Some(summary) = existing {
-            if summary.saved_evidence
-                && summary.total_bytes == object.size_bytes
-                && summary.local == key.local
-                && summary.origin == key.origin
-                && summary.endpoint_id == key.endpoint_id
+            let existing_manifest = manager
+                .manifest(&key)
+                .map_err(|error| AppError::internal("CORRUPT_FILES", error.to_string()))?;
+            if summary.total_bytes != object.size_bytes
+                || summary.local != key.local
+                || summary.origin != key.origin
+                || summary.endpoint_id != key.endpoint_id
+                || summary.conversation_id != request.conversation_id
+                || existing_manifest != manifest
             {
-                if let Some(final_digest) = summary.final_digest {
-                    return Ok(HostingLocalSaveOutcome {
-                        operation_id: request.operation_id.clone(),
-                        object_id: object.object_id,
-                        transfer_id,
-                        manifest_id: manifest.manifest_id,
-                        hosted_final_digest: object.final_digest,
-                        final_digest,
-                        delivered_bytes: summary.total_bytes,
-                        state: TransferState::Saved.as_str(),
-                        member_saved: true,
-                        saved_evidence: true,
-                        saved_barrier: "FILE_COMMIT_BARRIER_COMPLETED",
-                    });
-                }
+                return Err(AppError::conflict(
+                    "HOSTING_LOCAL_SAVE_CONFLICT",
+                    "existing local save transfer does not match this request",
+                ));
             }
-            return Err(AppError::conflict(
-                "HOSTING_LOCAL_SAVE_CONFLICT",
-                "existing local save transfer is incomplete or mismatched",
-            ));
+            if summary.saved_evidence {
+                let final_digest = summary.final_digest.ok_or_else(|| {
+                    AppError::internal(
+                        "CORRUPT_FILES",
+                        "SAVED local transfer is missing its final digest",
+                    )
+                })?;
+                return Ok(HostingLocalSaveOutcome {
+                    operation_id: request.operation_id.clone(),
+                    object_id: object.object_id,
+                    transfer_id,
+                    manifest_id: manifest.manifest_id,
+                    hosted_final_digest: object.final_digest,
+                    final_digest,
+                    delivered_bytes: summary.total_bytes,
+                    state: TransferState::Saved.as_str(),
+                    member_saved: true,
+                    saved_evidence: true,
+                    saved_barrier: "FILE_COMMIT_BARRIER_COMPLETED",
+                });
+            }
+            // A failed or incomplete attempt with the same operation id and
+            // manifest may be retried; save_local_object resets the transfer
+            // through the normal staging/digest/rename/SAVED barrier.
         }
         let retrieved = self.retrieve_hosting_object(&HostingObjectRetrieveRequest {
             caller: request.caller,
@@ -3069,7 +3476,6 @@ impl AppService {
         }
         let final_digest =
             compute_final_digest(&manifest.manifest_id, &[blake3_32(&retrieved.bytes)]);
-        let manager = self.transfer_operations()?;
         manager
             .save_local_object(
                 &key,
@@ -3088,6 +3494,146 @@ impl AppService {
             hosted_final_digest: object.final_digest,
             final_digest,
             delivered_bytes: retrieved.delivered_bytes,
+            state: TransferState::Saved.as_str(),
+            member_saved: true,
+            saved_evidence: true,
+            saved_barrier: "FILE_COMMIT_BARRIER_COMPLETED",
+        })
+    }
+
+    #[cfg(feature = "transfer")]
+    pub fn save_hosting_object_remote_local(
+        &self,
+        request: &HostingRemoteLocalSaveRequest,
+    ) -> AppResult<HostingLocalSaveOutcome> {
+        validate_caller(&request.caller)?;
+        validate_operation_id(&request.operation_id)?;
+        if request.file_name.is_empty()
+            || request.file_name.len() > 255
+            || request.file_name == "."
+            || request.file_name == ".."
+            || request.file_name.contains('/')
+            || request.file_name.contains('\\')
+            || request.file_name.chars().any(char::is_control)
+        {
+            return Err(AppError::invalid(
+                "INVALID_HOSTING_REQUEST",
+                "local save file_name must be a single safe file name",
+            ));
+        }
+        if request.object_id.iter().all(|byte| *byte == 0)
+            || request.manifest_id.iter().all(|byte| *byte == 0)
+            || request.hosted_final_digest.iter().all(|byte| *byte == 0)
+            || request.origin_endpoint_id.iter().all(|byte| *byte == 0)
+            || !request.origin_subject.valid()
+        {
+            return Err(AppError::invalid(
+                "INVALID_HOSTING_REQUEST",
+                "zero or invalid remote local save identifiers",
+            ));
+        }
+        if request
+            .conversation_id
+            .is_some_and(|id| id.iter().all(|byte| *byte == 0))
+        {
+            return Err(AppError::invalid(
+                "INVALID_HOSTING_REQUEST",
+                "zero conversation_id",
+            ));
+        }
+        let identity = self.identity()?;
+        self.validate_caller_identity(&request.caller, &identity)?;
+        if request.bytes.len() as u64 != request.size_bytes
+            || compute_final_digest(&request.manifest_id, &[blake3_32(&request.bytes)])
+                != request.hosted_final_digest
+        {
+            return Err(AppError::conflict(
+                "HOSTING_CONTENT_DIGEST_MISMATCH",
+                "retrieved hosted bytes do not match the published object",
+            ));
+        }
+        let transfer_id = hosting_id(&format!("hosting-remote-save:{}", request.operation_id));
+        let manifest = FileManifest::build(
+            transfer_id,
+            DEFAULT_FILE_BLOCK_BYTES,
+            vec![
+                ManifestEntry::new(1, &request.file_name, request.size_bytes, 1).map_err(
+                    |error| AppError::invalid("INVALID_HOSTING_REQUEST", error.to_string()),
+                )?,
+            ],
+        )
+        .map_err(|error| AppError::invalid("INVALID_HOSTING_REQUEST", error.to_string()))?;
+        let key = TransferKey::new(
+            request.caller.subject,
+            request.origin_subject,
+            request.origin_endpoint_id,
+            transfer_id,
+        );
+        let store = self.transfer_store()?;
+        let manager = self.transfer_operations()?;
+        let existing = store
+            .sanitized_transfers()
+            .map_err(|error| AppError::internal("CORRUPT_FILES", error.to_string()))?
+            .into_iter()
+            .find(|transfer| transfer.transfer_id == transfer_id);
+        if let Some(summary) = existing {
+            let existing_manifest = manager
+                .manifest(&key)
+                .map_err(|error| AppError::internal("CORRUPT_FILES", error.to_string()))?;
+            if summary.total_bytes != request.size_bytes
+                || summary.local != key.local
+                || summary.origin != key.origin
+                || summary.endpoint_id != key.endpoint_id
+                || summary.conversation_id != request.conversation_id
+                || existing_manifest != manifest
+            {
+                return Err(AppError::conflict(
+                    "HOSTING_LOCAL_SAVE_CONFLICT",
+                    "existing local save transfer does not match this request",
+                ));
+            }
+            if summary.saved_evidence {
+                let final_digest = summary.final_digest.ok_or_else(|| {
+                    AppError::internal(
+                        "CORRUPT_FILES",
+                        "SAVED local transfer is missing its final digest",
+                    )
+                })?;
+                return Ok(HostingLocalSaveOutcome {
+                    operation_id: request.operation_id.clone(),
+                    object_id: request.object_id,
+                    transfer_id,
+                    manifest_id: manifest.manifest_id,
+                    hosted_final_digest: request.hosted_final_digest,
+                    final_digest,
+                    delivered_bytes: summary.total_bytes,
+                    state: TransferState::Saved.as_str(),
+                    member_saved: true,
+                    saved_evidence: true,
+                    saved_barrier: "FILE_COMMIT_BARRIER_COMPLETED",
+                });
+            }
+        }
+        let final_digest =
+            compute_final_digest(&manifest.manifest_id, &[blake3_32(&request.bytes)]);
+        manager
+            .save_local_object(
+                &key,
+                &manifest,
+                &request.bytes,
+                final_digest,
+                self.now_ms(),
+                request.conversation_id,
+            )
+            .map_err(|error| AppError::failed("HOSTING_LOCAL_SAVE_FAILED", error.to_string()))?;
+        Ok(HostingLocalSaveOutcome {
+            operation_id: request.operation_id.clone(),
+            object_id: request.object_id,
+            transfer_id,
+            manifest_id: manifest.manifest_id,
+            hosted_final_digest: request.hosted_final_digest,
+            final_digest,
+            delivered_bytes: request.size_bytes,
             state: TransferState::Saved.as_str(),
             member_saved: true,
             saved_evidence: true,
@@ -3189,8 +3735,8 @@ impl AppService {
                 "contribution max_bandwidth_bps must be positive",
             ));
         }
-        let effective_bandwidth = self
-            .active_hosting_grants(&assignment, now)?
+        let active_grants = self.active_hosting_grants(&assignment, now)?;
+        let effective_bandwidth = active_grants
             .iter()
             .map(|grant| grant.bandwidth_limit_bps)
             .min()
@@ -3207,12 +3753,18 @@ impl AppService {
                 "contribution expires_at_ms must be in the future",
             ));
         }
+        let effective_expiry = active_grants
+            .iter()
+            .map(|grant| grant.expires_at_ms)
+            .min()
+            .unwrap_or(0);
         if request.expires_at_ms > object.retention_until_ms
             || request.expires_at_ms > assignment.retention_until_ms
+            || request.expires_at_ms > effective_expiry
         {
             return Err(AppError::conflict(
                 "HOSTING_RETENTION_EXCEEDED",
-                "contribution expiry exceeds hosted object or assignment retention",
+                "contribution expiry exceeds hosted object, assignment retention or active grant expiry",
             ));
         }
         let contribution_id = hosting_id(&format!("hosting-contribution:{}", request.operation_id));
@@ -3361,6 +3913,12 @@ impl AppService {
                 "hosted object is not published",
             ));
         }
+        self.charge_hosting_bandwidth(
+            &assignment,
+            request.bytes,
+            now,
+            Some(contribution.max_bandwidth_bps),
+        )?;
         let uploaded_bytes = contribution
             .uploaded_bytes
             .checked_add(request.bytes)
@@ -3634,6 +4192,7 @@ impl AppService {
         assignment: &HostingAssignment,
         delivered_bytes: u64,
         now: u64,
+        max_bps_cap: Option<u64>,
     ) -> AppResult<()> {
         let active_grants = self.active_hosting_grants(assignment, now)?;
         let mut updates = Vec::with_capacity(active_grants.len());
@@ -3678,7 +4237,10 @@ impl AppService {
                 }
                 None => (now, 0, 1, now),
             };
-            let capacity_bytes = grant.bandwidth_limit_bps / 8;
+            let effective_bps = max_bps_cap
+                .map(|cap| grant.bandwidth_limit_bps.min(cap))
+                .unwrap_or(grant.bandwidth_limit_bps);
+            let capacity_bytes = effective_bps / 8;
             let total = used_before.checked_add(delivered_bytes).ok_or_else(|| {
                 AppError::conflict(
                     "HOSTING_BANDWIDTH_LIMIT_EXCEEDED",
@@ -3831,39 +4393,10 @@ impl AppService {
         contributions.sort_by_key(|contribution| contribution.contribution_id);
         Ok(HostingWorkspaceProjection {
             health,
-            objects: objects
-                .into_iter()
-                .map(|object| HostingObjectSummary {
-                    object_id: object.object_id,
-                    manifest_id: object.manifest_id,
-                    final_digest: object.final_digest,
-                    size_bytes: object.size_bytes,
-                    group_id: object.group_id,
-                    assignment_id: object.assignment_id,
-                    state: object.state,
-                    retention_until_ms: object.retention_until_ms,
-                    replica_count: object.replica_count,
-                    verified_at_ms: object.verified_at_ms,
-                    revision: object.revision,
-                })
-                .collect(),
+            objects: objects.into_iter().map(hosting_object_summary).collect(),
             contributions: contributions
                 .into_iter()
-                .map(|contribution| HostingContributionSummary {
-                    contribution_id: contribution.contribution_id,
-                    object_id: contribution.object_id,
-                    assignment_id: contribution.assignment_id,
-                    group_id: contribution.group_id,
-                    node_id: contribution.node_id,
-                    member: contribution.member,
-                    max_bandwidth_bps: contribution.max_bandwidth_bps,
-                    expires_at_ms: contribution.expires_at_ms,
-                    uploaded_bytes: contribution.uploaded_bytes,
-                    state: contribution.state,
-                    revision: contribution.revision,
-                    created_ms: contribution.created_ms,
-                    updated_ms: contribution.updated_ms,
-                })
+                .map(hosting_contribution_summary)
                 .collect(),
         })
     }
@@ -4025,6 +4558,7 @@ impl AppService {
                 ));
             }
             Err(HostingContentStoreError::Io) => {
+                self.degrade_hosted_content(object, replica, actor, now, "READ_FAILED")?;
                 return Err(AppError::unavailable(
                     "HOSTING_CONTENT_READ_FAILED",
                     "hosted content bytes could not be read",
@@ -4101,6 +4635,7 @@ impl AppService {
             degraded_object.tenant_id,
             now,
         )?;
+        self.expire_contributions_for_object(degraded_object.object_id, actor, now)?;
         Ok(())
     }
 
@@ -4266,6 +4801,43 @@ impl AppService {
         Ok(expired)
     }
 
+    fn persist_expired_lease(
+        &self,
+        lease: &HostingLease,
+        actor: Subject,
+        now: u64,
+    ) -> AppResult<HostingLease> {
+        if lease.state != HostingLeaseState::Held || lease.expires_ms > now {
+            return Ok(lease.clone());
+        }
+        let operation_id = derived_operation_id(
+            &format!("{}:{}", hex(&lease.lease_id), lease.revision),
+            "lease.expire",
+        );
+        let frozen = HostingLease {
+            state: HostingLeaseState::Expired,
+            revision: lease.revision + 1,
+            operation_id,
+            updated_ms: now,
+            ..lease.clone()
+        };
+        frozen.validate().map_err(map_hosting_error)?;
+        self.hosting
+            .save_lease(&frozen)
+            .map_err(map_hosting_error)?;
+        self.append_hosting_event(
+            HostingEventKind::LeaseChanged,
+            actor,
+            HostingTargetKind::Lease,
+            frozen.lease_id,
+            "EXPIRED",
+            frozen.revision,
+            frozen.tenant_id,
+            now,
+        )?;
+        Ok(frozen)
+    }
+
     fn expire_contributions_for_assignment(
         &self,
         assignment_id: [u8; 16],
@@ -4279,6 +4851,29 @@ impl AppService {
         let mut expired = 0usize;
         for contribution in contributions {
             if contribution.assignment_id != assignment_id
+                || contribution.state != HostingContributionState::Active
+            {
+                continue;
+            }
+            self.expire_contribution_record(&contribution, actor, "contribution.expire", now)?;
+            expired += 1;
+        }
+        Ok(expired)
+    }
+
+    fn expire_contributions_for_object(
+        &self,
+        object_id: [u8; 16],
+        actor: Subject,
+        now: u64,
+    ) -> AppResult<usize> {
+        let contributions = self
+            .hosting
+            .list_contributions(HostingTenantScope::Any, None)
+            .map_err(map_hosting_error)?;
+        let mut expired = 0usize;
+        for contribution in contributions {
+            if contribution.object_id != object_id
                 || contribution.state != HostingContributionState::Active
             {
                 continue;
@@ -4609,6 +5204,40 @@ fn unavailable_hosting_health(now: u64, reason_code: &str) -> HostingHealthProje
         checks,
         grants: Vec::new(),
         items: Vec::new(),
+    }
+}
+
+fn hosting_object_summary(object: HostedObject) -> HostingObjectSummary {
+    HostingObjectSummary {
+        object_id: object.object_id,
+        manifest_id: object.manifest_id,
+        final_digest: object.final_digest,
+        size_bytes: object.size_bytes,
+        group_id: object.group_id,
+        assignment_id: object.assignment_id,
+        state: object.state,
+        retention_until_ms: object.retention_until_ms,
+        replica_count: object.replica_count,
+        verified_at_ms: object.verified_at_ms,
+        revision: object.revision,
+    }
+}
+
+fn hosting_contribution_summary(contribution: HostingContribution) -> HostingContributionSummary {
+    HostingContributionSummary {
+        contribution_id: contribution.contribution_id,
+        object_id: contribution.object_id,
+        assignment_id: contribution.assignment_id,
+        group_id: contribution.group_id,
+        node_id: contribution.node_id,
+        member: contribution.member,
+        max_bandwidth_bps: contribution.max_bandwidth_bps,
+        expires_at_ms: contribution.expires_at_ms,
+        uploaded_bytes: contribution.uploaded_bytes,
+        state: contribution.state,
+        revision: contribution.revision,
+        created_ms: contribution.created_ms,
+        updated_ms: contribution.updated_ms,
     }
 }
 
@@ -5566,6 +6195,30 @@ impl HostingRepository for UnavailableHostingRepository {
         save_resource_ledger(
             ledger: &asend_kernel::HostingResourceLedger
         ) -> Result<(), HostingError>;
+        save_remote_request(
+            record: &asend_kernel::HostingRemoteRequestRecord
+        ) -> Result<(), HostingError>;
+        save_remote_request_with_event(
+            record: &asend_kernel::HostingRemoteRequestRecord,
+            event: &asend_kernel::HostingEvent
+        ) -> Result<Option<u64>, HostingError>;
+        load_remote_request(
+            tenant_id: [u8; 16],
+            operation_id: &str
+        ) -> Result<Option<asend_kernel::HostingRemoteRequestRecord>, HostingError>;
+    }
+}
+
+fn map_platform_control_approval_error(error: HostingPlatformControlApprovalError) -> AppError {
+    match error {
+        HostingPlatformControlApprovalError::TakeoverBlocked => AppError::conflict(
+            error.as_reason_code(),
+            "old writer isolation was not proven; platform control remains blocked",
+        ),
+        _ => AppError::forbidden(
+            error.as_reason_code(),
+            "independent platform control approval was rejected",
+        ),
     }
 }
 
@@ -5621,6 +6274,10 @@ pub(crate) fn map_hosting_error(error: HostingError) -> AppError {
         HostingError::SchemaUnsupported { found, expected } => AppError::internal(
             "CORRUPT_HOSTING",
             format!("unsupported hosting schema version: found {found}, expected {expected}"),
+        ),
+        HostingError::ClockUntrusted => AppError::conflict(
+            "CLOCK_UNTRUSTED",
+            "hosting clock rollback detected while replaying request",
         ),
         HostingError::Storage(message) => AppError::internal("CORRUPT_HOSTING", message),
     }

@@ -1,0 +1,3 @@
+frontend contract ok: initial loads, auth header, filters, preferences save, validation
+conversation, device tabs and binding recovery ok
+create dialog capability matrix and focus restoration ok

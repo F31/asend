@@ -1,5 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readUiAsset } from "../../../ui/loader.mjs";
 
 export function buildV03Page() {
   const root = "crates/asend-desktop/";
@@ -87,9 +88,9 @@ window.fetch = async function (url, options = {}) {
   throw new Error("unexpected fetch " + method + " " + key);
 };
 `;
-  const page = read("assets/index.html")
-    .replace('<link rel="stylesheet" href="/style.css">', () => "<style>" + read("assets/style.css") + "</style>")
-    .replace('<script src="/app.js"></script>', () => "<script>" + setup + "\n" + read("assets/app.js") + "</script>");
+  const page = readUiAsset("index")
+    .replace('<link rel="stylesheet" href="/style.css">', () => "<style>" + readUiAsset("style") + "</style>")
+    .replace('<script src="/app.js"></script>', () => "<script>" + setup + "\n" + readUiAsset("app") + "</script>");
   const dir = mkdtempSync(resolve("target/v03-"));
   const path = dir + "/fixture.html";
   writeFileSync(path, page);

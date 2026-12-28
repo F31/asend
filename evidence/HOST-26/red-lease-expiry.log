@@ -1,0 +1,27 @@
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+error[E0609]: no field `expired_leases` on type `HostingExpiryOutcome`
+   --> crates/asend-core/tests/hosting_migration.rs:580:22
+    |
+580 |     assert_eq!(sweep.expired_leases, 1);
+    |                      ^^^^^^^^^^^^^^ unknown field
+    |
+help: a field with a similar name exists
+    |
+580 -     assert_eq!(sweep.expired_leases, 1);
+580 +     assert_eq!(sweep.expired_grants, 1);
+    |
+
+error[E0609]: no field `expired_leases` on type `HostingExpiryOutcome`
+   --> crates/asend-core/tests/hosting_migration.rs:595:23
+    |
+595 |     assert_eq!(replay.expired_leases, 0);
+    |                       ^^^^^^^^^^^^^^ unknown field
+    |
+help: a field with a similar name exists
+    |
+595 -     assert_eq!(replay.expired_leases, 0);
+595 +     assert_eq!(replay.expired_grants, 0);
+    |
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `asend-core` (test "hosting_migration") due to 2 previous errors

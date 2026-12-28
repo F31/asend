@@ -646,3 +646,61 @@ fn real_sqlite_contract_for_conversations_groups_and_file_operations() {
     drop(guard);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn binding_counts_exclude_expired_pending_entries() {
+    let now = SystemTime::now();
+    let fake = FakeBindings::default();
+    {
+        let mut inner = fake.inner.lock().unwrap();
+        inner
+            .store
+            .register_pending(
+                [0x11; 16],
+                [0x22; 16],
+                [0x33; 32],
+                now,
+                now + Duration::from_secs(300),
+            )
+            .unwrap();
+        inner
+            .store
+            .activate_after_agree([0x33; 32], now, true)
+            .unwrap();
+        inner
+            .store
+            .register_pending(
+                [0x11; 16],
+                [0x24; 16],
+                [0x55; 32],
+                now,
+                now + Duration::from_secs(300),
+            )
+            .unwrap();
+        let past = now - Duration::from_secs(600);
+        inner
+            .store
+            .register_pending(
+                [0x11; 16],
+                [0x26; 16],
+                [0x66; 32],
+                past,
+                past + Duration::from_secs(300),
+            )
+            .unwrap();
+        inner.revision = 1;
+    }
+    let app = fake_app(fake, FakeOperations::new(), now);
+    let counts = app.binding_counts(now).unwrap();
+    assert_eq!(counts.trusted, 2);
+    assert_eq!(counts.revoked, 0);
+    let (_snapshot, entries, view_counts) = app.binding_view(now).unwrap();
+    assert_eq!(entries.len(), 3);
+    assert_eq!(view_counts.trusted, 2);
+    let expired = entries
+        .iter()
+        .find(|entry| entry.endpoint_id == [0x66; 32])
+        .unwrap();
+    assert!(expired.expired);
+    assert_eq!(expired.state, asend_kernel::BindingState::Pending);
+}

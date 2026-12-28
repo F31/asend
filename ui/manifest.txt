@@ -1,0 +1,20 @@
+# canonical ordered UI asset manifest: <kind> <relative path>
+index desktop/index.html
+style shared/styles/00-base.css
+style desktop/styles/01-layout.css
+style desktop/styles/02-navigation-pages.css
+style desktop/styles/03-workspace.css
+style desktop/styles/04-dialogs-messages.css
+style desktop/styles/05-info-directory-devices.css
+style desktop/styles/06-files-settings-hosting.css
+app desktop/js/00-bootstrap.js
+app desktop/js/01-http-client.js
+app shared/js/01-dom-dialog.js
+app desktop/js/02-entry-dialogs.js
+app desktop/js/03-status-preferences.js
+app desktop/js/04-messages-thread.js
+app desktop/js/05-conversation-info.js
+app desktop/js/06-hosting-wizard.js
+app desktop/js/07-devices-directory-relay.js
+app desktop/js/08-inbox-actions-files.js
+app desktop/js/09-files-notifications-settings.js

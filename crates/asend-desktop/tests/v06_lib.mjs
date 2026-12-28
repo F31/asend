@@ -1,11 +1,15 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readUiAsset } from "../../../ui/loader.mjs";
 
 export function buildV06Page(options = {}) {
   const root = "crates/asend-desktop/";
-  const assetRoot = options.assetRoot || (root + "assets/");
+  const assetRoot = options.assetRoot || null;
   const read = file => readFileSync(root + file, "utf8");
-  const readAsset = file => readFileSync(assetRoot + file, "utf8");
+  const assetNames = { index: "index.html", style: "style.css", app: "app.js" };
+  const readAsset = kind => assetRoot
+    ? readFileSync(assetRoot + assetNames[kind], "utf8")
+    : readUiAsset(kind);
   const contract = read("tests/frontend_contract.mjs");
   const fixture = contract.slice(contract.indexOf("const prefs ="), contract.indexOf("\n};", contract.indexOf("const responses =")) + 3);
   const local = { domain_id: "11".repeat(16), peer_id: "12".repeat(16) };
@@ -207,9 +211,9 @@ window.fetch = async function (url, options = {}) {
   throw new Error("unexpected fetch " + method + " " + key);
 };
 `;
-  const page = readAsset("index.html")
-    .replace('<link rel="stylesheet" href="/style.css">', () => "<style>" + readAsset("style.css") + "</style>")
-    .replace('<script src="/app.js"></script>', () => "<script>" + setup + "\n" + readAsset("app.js") + "</script>");
+  const page = readAsset("index")
+    .replace('<link rel="stylesheet" href="/style.css">', () => "<style>" + readAsset("style") + "</style>")
+    .replace('<script src="/app.js"></script>', () => "<script>" + setup + "\n" + readAsset("app") + "</script>");
   const dir = mkdtempSync(resolve("target/v06-"));
   const path = dir + "/fixture.html";
   writeFileSync(path, page);

@@ -1,0 +1,4 @@
+asend-hosting event id=1 kind=object_created result=PREPARING target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=1 at_ms=1798351340397
+asend-hosting event id=2 kind=replica_recorded result=VERIFIED target_kind=replica target=610c2cd8f92a5832f673172d0e9b2dd7 revision=1 at_ms=1798351340402
+asend-hosting event id=3 kind=object_updated result=HOSTED target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=2 at_ms=1798351340402
+asend-hosting event id=4 kind=object_updated result=PUBLISHED target_kind=object target=e8b0338e051bd471032b6efb18d9a221 revision=3 at_ms=1798351340414

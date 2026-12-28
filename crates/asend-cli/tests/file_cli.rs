@@ -467,3 +467,158 @@ fn send_file_discovery_reports_no_receiver() {
     assert!(stderr.contains("no nearby receiver"), "stderr={stderr}");
     let _ = std::fs::remove_dir_all(base);
 }
+
+#[test]
+fn resume_file_send_cli_resumes_seeded_paused_transfer_over_new_connection() {
+    use asend_kernel::config::DEFAULT_FILE_BLOCK_BYTES;
+    use asend_kernel::{blake3_32, FileManifest, ManifestEntry, TransferKey};
+    use asend_store_sqlite::FileManager;
+
+    let base = uniq("resume-cli");
+    let sender_dir = base.join("sender");
+    let receiver_dir = base.join("receiver");
+    std::fs::create_dir_all(&sender_dir).unwrap();
+    std::fs::create_dir_all(&receiver_dir).unwrap();
+    let sender_identity = load_or_generate_in_dir(&sender_dir).unwrap();
+    let receiver_identity = load_or_generate_in_dir(&receiver_dir).unwrap();
+    let sender_domain = hex16(0x11);
+    let sender_peer = hex16(0x12);
+    let receiver_domain = hex16(0x21);
+    let receiver_peer = hex16(0x22);
+    let transfer_id = [0x5au8; 16];
+    let content: Vec<u8> = (0..(DEFAULT_FILE_BLOCK_BYTES as usize * 3 + 123))
+        .map(|i| (i % 251) as u8)
+        .collect();
+    let source_dir = base.join("source");
+    std::fs::create_dir_all(&source_dir).unwrap();
+    let source_file = source_dir.join("resume.bin");
+    std::fs::write(&source_file, &content).unwrap();
+    let manifest = FileManifest::build(
+        transfer_id,
+        DEFAULT_FILE_BLOCK_BYTES,
+        vec![ManifestEntry::new(1, "resume.bin", content.len() as u64, 1).unwrap()],
+    )
+    .unwrap();
+
+    // Seed a deterministic paused partial transfer on the receiver, as if an
+    // earlier connection had been interrupted after one full block.
+    let receiver_subject = asend_kernel::Subject::new([0x21; 16], [0x22; 16]);
+    let sender_subject = asend_kernel::Subject::new([0x11; 16], [0x12; 16]);
+    let key = TransferKey::new(
+        receiver_subject,
+        sender_subject,
+        receiver_identity.endpoint_id(),
+        transfer_id,
+    );
+    let manager = FileManager::open(
+        &receiver_dir.join("files.sqlite"),
+        &receiver_dir.join("files"),
+    )
+    .unwrap();
+    manager.create_offer(&key, &manifest, 1_000).unwrap();
+    manager.accept(&key, 1_000).unwrap();
+    manager.open_data(&key).unwrap();
+    let block = &content[..DEFAULT_FILE_BLOCK_BYTES as usize];
+    manager
+        .write_block(&key, 1, 0, blake3_32(block), block.to_vec())
+        .unwrap();
+    let paused = manager.pause_on_disconnect(&key).unwrap();
+    assert_eq!(paused.state.as_str(), "PAUSED");
+    assert_eq!(paused.epoch, 1);
+    drop(manager);
+
+    let mut receiver = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "receive-file",
+            "--data-dir",
+            receiver_dir.to_str().unwrap(),
+            "--control-listen",
+            "127.0.0.1:0",
+            "--data-listen",
+            "127.0.0.1:0",
+            "--domain",
+            &receiver_domain,
+            "--peer",
+            &receiver_peer,
+            "--trust",
+            &format!(
+                "{sender_domain}:{sender_peer}:{}",
+                hex(&sender_identity.endpoint_id())
+            ),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut receiver_out = BufReader::new(receiver.stdout.take().unwrap());
+    let mut ready = String::new();
+    receiver_out.read_line(&mut ready).unwrap();
+    assert!(
+        ready.starts_with("asend-receive-file ready "),
+        "ready={ready:?}"
+    );
+    let control_addr = ready
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("control_addr="))
+        .unwrap()
+        .to_string();
+    let data_addr = ready
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix("data_addr="))
+        .unwrap()
+        .to_string();
+
+    let sender = Command::new(env!("CARGO_BIN_EXE_asend-cli"))
+        .args([
+            "resume-file-send",
+            "--data-dir",
+            sender_dir.to_str().unwrap(),
+            "--addr",
+            &control_addr,
+            "--data-addr",
+            &data_addr,
+            "--domain",
+            &sender_domain,
+            "--peer",
+            &sender_peer,
+            "--trust",
+            &format!(
+                "{receiver_domain}:{receiver_peer}:{}",
+                hex(&receiver_identity.endpoint_id())
+            ),
+            "--transfer-id",
+            &hex(&transfer_id),
+            "--last-epoch",
+            "1",
+            "--file",
+            source_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        sender.status.success(),
+        "sender stderr={}",
+        String::from_utf8_lossy(&sender.stderr)
+    );
+    let sender_stdout = String::from_utf8_lossy(&sender.stdout);
+    assert!(
+        sender_stdout.contains("asend-resume-file-send saved transfer_id=")
+            && sender_stdout.contains(&format!("transfer_id={}", hex(&transfer_id))),
+        "stdout={sender_stdout}"
+    );
+    assert!(receiver.wait().unwrap().success());
+    let mut receiver_rest = String::new();
+    receiver_out.read_to_string(&mut receiver_rest).unwrap();
+    assert!(
+        receiver_rest.contains(&format!("transfer_id={}", hex(&transfer_id))),
+        "receiver stdout={receiver_rest}"
+    );
+    let saved = receiver_dir.join("files").join("output").join("resume.bin");
+    assert_eq!(std::fs::read(saved).unwrap(), content);
+    let summaries = FileManager::sanitized_transfers(&receiver_dir.join("files.sqlite")).unwrap();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].state.as_str(), "SAVED");
+    assert!(summaries[0].saved_evidence);
+    assert_eq!(summaries[0].epoch, 2);
+    let _ = std::fs::remove_dir_all(base);
+}

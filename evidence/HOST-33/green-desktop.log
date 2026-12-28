@@ -1,0 +1,16 @@
+   Compiling asend-kernel v0.1.0 (/mnt/e/projects/asend/crates/asend-kernel)
+   Compiling asend-core v0.1.0 (/mnt/e/projects/asend/crates/asend-core)
+   Compiling asend-store-sqlite v0.1.0 (/mnt/e/projects/asend/crates/asend-store-sqlite)
+   Compiling asend-desktop v0.1.0 (/mnt/e/projects/asend/crates/asend-desktop)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.19s
+     Running tests/arc03_bindings.rs (target/debug/deps/arc03_bindings-13ed4f87273a4c91)
+
+running 5 tests
+test desktop_rejects_corrupt_bindings_without_overwriting ... ok
+test desktop_revoke_reports_persistence_failure_without_success ... ok
+test desktop_and_other_adapter_share_versioned_bindings_sequentially ... ok
+test desktop_runtime_binding_counts_exclude_expired_pending_entries ... ok
+test desktop_runtime_exit_does_not_overwrite_newer_revoke ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
